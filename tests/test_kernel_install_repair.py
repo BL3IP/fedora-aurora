@@ -17,11 +17,11 @@ class KernelInstallRepairTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.entries = self.root / 'entries'
+        self.entries = self.root / 'boot/loader/entries'
         self.modules = self.root / 'modules'
         self.bin = self.root / 'bin'
         for path in (self.entries, self.modules, self.bin):
-            path.mkdir()
+            path.mkdir(parents=True)
         self.log = self.root / 'kernel-install.log'
         self.kernels = []
         self.stub('kernel-install', f'echo "$@" >> {self.log}\n')
@@ -185,6 +185,49 @@ esac
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse(self.log.exists())
         self.assertTrue(marker.exists())
+
+    def test_failed_add_leaves_an_entry_before_dracut_writes_the_image(self):
+        krel = '7.3.0-59.fc44.aurora.aarch64'
+        self.kernel('7.3.0-58.fc44.aurora.aarch64', entry=True)
+        self.kernel(krel)
+        entry = self.entries / f'abc-{krel}.conf'
+        image = self.root / 'boot' / f'initramfs-{krel}.img'
+        bls = f'version    {krel}\nlinux /vmlinuz-{krel}\ninitrd /{image.name}\n'
+        self.stub('kernel-install', f'echo "$@" >> {self.log}\ncat >{entry} <<EOF\n{bls}EOF\nexit 1\n')
+        self.assertEqual(len(self.run_repair(args=['--after-transaction'], returncode=1)), 1)
+        self.assertTrue(self.marker_left)
+        self.log.unlink()
+        # An existing entry is never rewritten, even on the service retry.
+        for state in ('missing', 'directory', 'empty', 'ready'):
+            with self.subTest(state=state):
+                if state == 'directory':
+                    image.mkdir()
+                elif state == 'empty':
+                    image.rmdir()
+                    image.touch()
+                elif state == 'ready':
+                    image.write_bytes(b'initrd')
+                self.assertEqual(self.run_repair(args=['--after-transaction'],
+                                                returncode=int(state != 'ready')), [])
+                self.assertEqual(self.marker_left, state != 'ready')
+                self.assertEqual(entry.read_text(), bls)
+
+    def test_inline_repair_keeps_pending_without_failing_the_rpm(self):
+        krel = '7.3.0-59.fc44.aurora.aarch64'
+        self.kernel(krel, tid=OWN_TID)
+        (self.entries / 'new.conf').write_text(
+            f'initrd\t/boot/initramfs-{krel}.img\nversion {krel}')
+        self.assertEqual(self.run_repair(), [])
+        self.assertTrue(self.marker_left)
+
+    def test_older_missing_image_and_custom_initrd_do_not_block_repair(self):
+        old, new = '7.3.0-58.fc44.aurora.aarch64', '7.3.0-59.fc44.aurora.aarch64'
+        self.kernel(old)
+        self.kernel(new)
+        (self.entries / 'old.conf').write_text(f'version {old}\ninitrd /initramfs-{old}.img\ninitrd /initramfs-{new}.img\n')
+        (self.entries / 'new.conf').write_text(f'version {new}\ninitrd /custom.img\n')
+        self.assertEqual(self.run_repair(args=['--after-transaction']), [])
+        self.assertFalse(self.marker_left)
 
     def test_a_failed_kernel_install_does_not_fail_the_transaction(self):
         self.stub('kernel-install', f'echo "$@" >> {self.log}\nexit 1\n')

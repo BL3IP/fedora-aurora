@@ -22,8 +22,14 @@ aurora_early_kms() {
         read -r alias < "$dev/modalias" || continue
         case "$alias" in
             *Capple,display-subsystem*|*Capple,dcp*) ;;
+            # Some trees supply only SoC-specific compatibles. The next C
+            # starts another compatible, so dcp-expert stays out of the queue.
+            *Capple,t[0-9][0-9][0-9][0-9]-display-subsystem|*Capple,t[0-9][0-9][0-9][0-9]-display-subsystemC*) ;;
+            *Capple,t[0-9][0-9][0-9][0-9]-dcp|*Capple,t[0-9][0-9][0-9][0-9]-dcpC*) ;;
+            *Capple,t[0-9][0-9][0-9][0-9]-dcpext|*Capple,t[0-9][0-9][0-9][0-9]-dcpextC*) ;;
             # The external DCPs' Type-C PHYs and the I2C controllers of
             # their retimers and PD controllers (see module-setup.sh).
+            *Capple,*-display-crossbar*) ;;
             *Capple,*atcphy*|*Capple,*-i2cC*|*Capple,i2c) ;;
             *) continue ;;
         esac

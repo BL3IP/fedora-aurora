@@ -1,6 +1,7 @@
 """kernel-install-repair finishes the kernels an older updater left without a
 boot entry, newest last, and leaves everything else alone."""
 
+import gzip
 import os
 import shutil
 from pathlib import Path
@@ -198,25 +199,54 @@ esac
         self.assertTrue(self.marker_left)
         self.log.unlink()
         # An existing entry is never rewritten, even on the service retry.
-        for state in ('missing', 'directory', 'empty', 'ready'):
+        self.stub('lsinitrd', 'test "$1" = -m && test "$(cat "$2")" = complete\n')
+        for state in ('missing', 'directory', 'empty', 'one-byte', 'partial', 'ready'):
             with self.subTest(state=state):
                 if state == 'directory':
                     image.mkdir()
                 elif state == 'empty':
                     image.rmdir()
                     image.touch()
+                elif state == 'one-byte':
+                    image.write_bytes(b'x')
+                elif state == 'partial':
+                    image.write_bytes(b'partial')
                 elif state == 'ready':
-                    image.write_bytes(b'initrd')
+                    image.write_bytes(b'complete')
                 self.assertEqual(self.run_repair(args=['--after-transaction'],
                                                 returncode=int(state != 'ready')), [])
                 self.assertEqual(self.marker_left, state != 'ready')
                 self.assertEqual(entry.read_text(), bls)
+
+    @unittest.skipUnless(shutil.which('lsinitrd') and shutil.which('cpio'), 'requires dracut and cpio')
+    def test_truncated_compressed_image_keeps_repair_pending(self):
+        krel = '7.3.0-59.fc44.aurora.aarch64'
+        self.kernel(krel, entry=True)
+        image = self.root / 'boot' / f'initramfs-{krel}.img'
+        (self.entries / f'abc-{krel}.conf').write_text(f'version {krel}\ninitrd /{image.name}\n')
+        (self.root / 'init').write_bytes(b'init')
+        archive = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], cwd=self.root,
+                                 input=b'init\n', stdout=subprocess.PIPE, check=True).stdout
+        complete = gzip.compress(archive)
+        # The last cut leaves a readable cpio trailer but no complete gzip footer.
+        for data in (complete[:1], complete[:len(complete) // 2], complete[:-1], complete):
+            with self.subTest(length=len(data)):
+                image.write_bytes(data)
+                self.assertEqual(self.run_repair(args=['--after-transaction'],
+                                                returncode=int(data != complete)), [])
+                self.assertEqual(self.marker_left, data != complete)
 
     def test_inline_repair_keeps_pending_without_failing_the_rpm(self):
         krel = '7.3.0-59.fc44.aurora.aarch64'
         self.kernel(krel, tid=OWN_TID)
         (self.entries / 'new.conf').write_text(
             f'initrd\t/boot/initramfs-{krel}.img\nversion {krel}')
+        self.assertEqual(self.run_repair(), [])
+        self.assertTrue(self.marker_left)
+
+        image = self.root / 'boot' / f'initramfs-{krel}.img'
+        image.write_bytes(b'x')
+        self.stub('lsinitrd', 'exit 1\n')
         self.assertEqual(self.run_repair(), [])
         self.assertTrue(self.marker_left)
 

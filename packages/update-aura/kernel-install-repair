@@ -106,9 +106,13 @@ done; exit "$status"; } || exit "$failure_status"
 # must not clear the marker on that partial result or call kernel-install
 # again over an existing entry, which can change the saved default.
 image="${entries%/loader/entries}/initramfs-$newest_installed.img"
-if [ -n "$newest_installed" ] && { [ ! -f "$image" ] || [ ! -s "$image" ]; } &&
-    has_entry "$newest_installed" check-initrd; then
-    echo "update-aura: $image is missing or empty. Keeping repair pending." >&2
+# A first dracut build can be interrupted copying the final image. cpio
+# can read the trailer before the decompressor reports a truncated footer,
+# so propagate failures from both sides of lsinitrd's pipeline.
+if [ -n "$newest_installed" ] && has_entry "$newest_installed" check-initrd &&
+    { [ ! -f "$image" ] || [ ! -s "$image" ] ||
+      ! env SHELLOPTS=pipefail lsinitrd -m "$image" >/dev/null; }; then
+    echo "update-aura: $image is missing, empty or unreadable. Keeping repair pending." >&2
     echo "Check /boot space and the saved boot selection before retrying kernel-install add $newest_installed $modules/$newest_installed/vmlinuz" >&2
     exit "$failure_status"
 fi

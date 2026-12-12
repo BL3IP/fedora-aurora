@@ -176,7 +176,7 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 
 %changelog
 * Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-11.3
-- Keep kernel repair pending when GRUB wrote the entry but dracut left no image.
+- Keep kernel repair pending when GRUB wrote the entry but the initramfs is missing or incomplete.
 
 * Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-11
 - Also hold legacy /run/lock/update-m1n1.lock (fd 8) after

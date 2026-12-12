@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 11.1%{?dist}.aurora
+Release: 11.2%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -175,6 +175,9 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/sysconfig/update-aura
 
 %changelog
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-11.2
+- Preserve the fallback when a direct Stage 2 update finds an aura-try marker.
+
 * Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-11.1
 - Honor inline GRUB defaults guarded by an empty boot_once when selecting DTBs.
 

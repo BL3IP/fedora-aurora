@@ -20,6 +20,10 @@ class EarlyKmsTriggerTests(unittest.TestCase):
                 '286e00000.dcp': 'of:NdcpT(null)Capple,t8132-dcpext',
                 '48ae00000.dcp': 'of:NdcpT(null)Capple,t8132-dcpext',
                 '41b04c000.mux': 'of:NmuxT(null)Capple,t8132-display-crossbar',
+                # A DCP may have no supplier link yet at pre-trigger.
+                '39a700000.phy': 'of:NphyT(null)Capple,t8132-dptx-phyCapple,t6050-dptx-phy',
+                'dptx': 'of:NphyT(null)Capple,t6050-dptx-phy',
+                'unrelated': 'of:NphyT(null)Capple,t8132-dptx-phy-test',
                 'internal': 'of:NdcpT(null)Capple,t8132-dcp',
                 'generic': 'of:NdcpT(null)Capple,dcp',
                 'expert': 'of:NexpertT(null)Capple,t8132-dcp-expert',
@@ -47,5 +51,5 @@ class EarlyKmsTriggerTests(unittest.TestCase):
                     self.assertEqual(args[-3:], ['trigger', '--action=add', '--subsystem-match=drm'])
                     expected = [str(devices / n) for n in ('display-subsystem', '286e00000.dcp',
                                                            '48ae00000.dcp', '41b04c000.mux',
-                                                           'internal', 'generic')]
+                                                           '39a700000.phy', 'dptx', 'internal', 'generic')]
                     self.assertCountEqual(args[2:-3], expected + [str(root / 'phy')])

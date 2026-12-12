@@ -27,6 +27,8 @@ aurora_early_kms() {
             *Capple,t[0-9][0-9][0-9][0-9]-display-subsystem|*Capple,t[0-9][0-9][0-9][0-9]-display-subsystemC*) ;;
             *Capple,t[0-9][0-9][0-9][0-9]-dcp|*Capple,t[0-9][0-9][0-9][0-9]-dcpC*) ;;
             *Capple,t[0-9][0-9][0-9][0-9]-dcpext|*Capple,t[0-9][0-9][0-9][0-9]-dcpextC*) ;;
+            # Fixed HDMI may lack a DCP supplier link at pre-trigger.
+            *Capple,t[0-9][0-9][0-9][0-9]-dptx-phy|*Capple,t[0-9][0-9][0-9][0-9]-dptx-phyC*) ;;
             # The external DCPs' Type-C PHYs and the I2C controllers of
             # their retimers and PD controllers (see module-setup.sh).
             *Capple,*-display-crossbar*) ;;

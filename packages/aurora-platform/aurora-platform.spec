@@ -418,7 +418,7 @@ fi
 
 %changelog
 * Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 44-69
-- Queue SoC-specific Apple display and DCP devices during early coldplug.
+- Queue SoC-specific Apple display, DCP and DPTX devices during early coldplug.
 
 * Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-67
 - Require aurora-cec from aurora-platform-core for built-in HDMI-CEC support.

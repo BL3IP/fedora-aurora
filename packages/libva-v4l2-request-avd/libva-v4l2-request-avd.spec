@@ -1,7 +1,7 @@
-%global commit bdb86cb5abba9a93e19f2be18f0d92d3bf1773b0
+%global commit 961df5dfeb9ebd7756106eb42edd12ebd584a5a2
 Name: libva-v4l2-request-avd
 Version: 1.3.r11
-Release: 4%{?dist}.aurora
+Release: 5%{?dist}.aurora
 Summary: VA-API driver for the AVD V4L2 Request decoder and AVE V4L2 M2M encoder
 License: GPL-3.0-or-later
 URL: https://github.com/aurora-silicon/libva-v4l2_request
@@ -53,6 +53,9 @@ ln -s v4l2_request_drv_video.so \
 %{_libdir}/dri/aurora_drv_video.so
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.3.r11-5
+- Refresh libva-v4l2-request-avd pin to aurora-silicon/libva-v4l2_request 961df5dfeb.
+
 * Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.3.r11-4.aurora
 - Pin aurora-silicon/libva-v4l2_request avd-fixes bdb86cb5: lands
   VAEntrypointEncSlice H.264/HEVC V4L2 M2M hardware encode, H.264 High 10

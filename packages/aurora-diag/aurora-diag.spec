@@ -1,7 +1,7 @@
-%global commit 8ea41548cd5292ec315964142672298bbacbd7b8
+%global commit 7a724495275624d7bc824c4e6780f66efbc8ecfb
 Name: aurora-diag
 Version: 0.6.0
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: Bring-up diagnostics for Apple silicon Macs (development only)
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-diag
@@ -53,6 +53,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_datadir}/applications/org.aurorasilicon.Diag.desktop
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.6.0-2
+- Refresh aurora-diag pin to aurora-silicon/aurora-diag 7a72449527.
+
 * Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.6.0-1
 - Refresh to aurora-diag 8ea41548: privacy-demo (camera, main and low-power
   microphone switches to see the privacy indicator; headless mode for tests).

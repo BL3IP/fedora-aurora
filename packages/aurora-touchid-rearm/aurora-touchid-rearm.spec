@@ -1,7 +1,7 @@
-%global commit 068b56677595bd5db90769c633f3cb21d91da27d
+%global commit 9f762250c4edd43a7193955bfad346a1268cf93a
 Name:           aurora-touchid-rearm
 Version:        1
-Release:        6%{?dist}
+Release: 7%{?dist}
 Summary:        Re-arm Touch ID with the password after a lockout
 
 License:        GPL-2.0-only
@@ -83,6 +83,9 @@ systemctl --no-reload preset aurora-touchid-boot.service >/dev/null 2>&1 || :
 %{_presetdir}/80-aurora-touchid-rearm.preset
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-7
+- Refresh aurora-touchid-rearm pin to aurora-silicon/aurora-sep-userspace 9f762250c4.
+
 * Sun Nov 29 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-6
 - The first password at the local login screen after a restart arms Touch ID
   even before the account has enrolled a finger (aurora-sep-userspace#47).

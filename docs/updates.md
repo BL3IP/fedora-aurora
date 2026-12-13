@@ -52,7 +52,18 @@ entry. The `15-update-aura.install` plugin runs `update-aura` with the kernel ve
 being added or removed. It prepares the versioned DTB directory and changes `/boot/dtb` only after
 validating the shared Stage 2 update. aura and U-Boot updates use the same updater through RPM file
 triggers on `/usr/lib/aurora-boot` and `/etc/aura.conf` (plus legacy `/usr/lib64/m1n1`,
-`/usr/share/uboot/apple_m1`, and `/etc/m1n1.conf`).
+`/usr/share/uboot/apple_m1`, and `/etc/m1n1.conf`). This boot input trigger returns the
+updater's exit status. A failed trigger can leave new RPMs installed while the live
+image stays unchanged. Resolve the reason shown by the updater before rebooting.
+A pending trial still needs a successful boot and commit. An image build with no
+device tree or target can install its boot inputs before its first kernel.
+
+Before installing boot inputs on a Mac, run `sudo update-aura --check` with
+an updater that supports it. This checks the current inputs and, on trial-capable
+systems, the mounted ESP for a conflicting trial. It does not arm a trial or
+reserve the slot. If another tool owns the marker, leave it in place and have
+that tool's owner finish the trial first. The RPM trigger checks again during
+apply. The check cannot predict whether new packages will compose or boot.
 
 ## Device trees and the next boot
 
@@ -83,20 +94,48 @@ without a uevent. A device that never binds, one whose probe ended in an error i
 trial uncommitted, to the guard below.
 The service also checks that the candidate still matches its recorded hash and that the booted trial
 path names that candidate. It saves `<target>.prev`, atomically renames `.next` over the live image,
-flushes the ESP, verifies the live image's SHA-256, and removes the marker. The backup remains available
-for recovery. If a write or read-back fails, it restores the previous live image and keeps the candidate.
+flushes the ESP, verifies the live image's SHA-256, and removes the marker.
+During rotation, an older backup is kept as `<target>.prev.saved` until the
+marker removal is flushed. On publication failure the updater restores the live
+image and older backup by renaming them before recreating the candidate. If
+the ESP is full or another write fails, the candidate may be missing. Preserve
+the receipt and attempt record for inspection. If interruption leaves a
+`.prev.saved` file, preserve it and the trial evidence for recovery. Further
+trials stop until the backup state has been reconciled.
+
+For the CTXR path the updater requires a Stage 1 that reports pin support and
+measures the selected image. Before rotating either file it writes the digest
+of the configured image to `m1n1/ctxr.pin`. Until the pin is removed Stage 1
+selects only that image from the configured path or its backup.
+
+After an interrupted CTXR publication, preserve the ESP and attempt records.
+On an ordinary boot of the measured saved image, use
+`sudo update-aura --recover-ctxr` on its own. It runs under the updater locks.
+With a pending receipt it restores the previous image and retains the candidate.
+With a committed record it verifies the publication and finishes cleanup.
+It does not arm a trial or reboot. An incomplete temporary pin, an unrelated
+marker or inconsistent records require inspection. Do not delete the pin or
+use this command to dispose of another tool's spent marker.
 
 The trial retains Stage 1's watchdog fallback. A twelve-minute `aurora-stage2-guard.timer` also reboots
 an uncommitted trial, covering a Linux boot that feeds the hardware watchdog but cannot pass the checks
 or reach the commit service. It does nothing after a successful commit or on an ordinary boot.
 
-If Stage 1 fell back, the commit service logs a notice saying so, keeps the working image, and
-leaves `.next` and `.next.json` for inspection. On an encrypted install, a trial boot that stops at
+When a marker is spent and the boot reports no trial, the commit service checks the
+candidate, receipt and pending attempt. It compares the configured file with the SHA-256
+recorded before arming. This checks the previous image on disk. It cannot establish which
+image ran. An interrupted backup rotation, inconsistent files or an older receipt without
+the previous hash requires inspection. The service leaves the files untouched.
+
+On an encrypted install, a trial boot that stops at
 the disk passphrase prompt (for example, powered off or left unattended) spends `aura-try` the same
 way as a failed Stage 2, because Stage 1 cannot distinguish the two. Before arming the marker, the
 updater records the attempt under `/var/lib/aurora-stage2/attempts/<candidate sha256>`. Package
 triggers and later boots never automatically try a candidate that fell back or whose arming was
-interrupted. To retry a fell-back candidate explicitly (for example after a trial boot stopped at
+interrupted. If only the attempt record remains, the updater reports the live Stage 2 as
+unchanged. An explicit retry requires the matching spent marker, candidate and receipt.
+Keep the attempt record even if the trial files are gone. A changed payload gets its own
+trial once the ESP marker is free. To retry a fell-back candidate explicitly (for example after a trial boot stopped at
 the LUKS passphrase prompt), run `sudo update-aura --retry` (or `sudo update-m1n1 --retry` on Arch
 Linux ARM): it re-validates the candidate, receipt, recorded attempt, kernel selection and DT ABI
 generation, and rearms `aura-try` for one more boot. Any change to the Stage 2 inputs (kernel

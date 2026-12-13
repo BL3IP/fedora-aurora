@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 69%{?dist}
+Release: 70%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -75,6 +75,8 @@ Source147: aurora-topbar-geometry.js
 Source148: aurora-topbar-stylesheet.css
 Source149: aurora-topbar-metadata.json
 Source150: 60_aurora-topbar.gschema.override
+Source151: aurora-topbar-prefs.js
+Source152: org.gnome.shell.extensions.aurora-topbar.gschema.xml
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -211,8 +213,11 @@ Requires: gnome-shell >= 50
 GNOME Shell extension (aurora-topbar@aurorasilicon.org) that splits the
 top-bar date and time around the display notch or camera cutout using the
 panel's real aperture geometry, keeping both sides clear of the capture
-privacy indicator. On notchless displays, cropped (notch-hidden) mode, or
-external primary monitors it leaves GNOME's centred clock unchanged.
+privacy indicator, and optionally sizes the top bar to enclose the cutout
+band for the active resolution and display scale across user sessions, the
+GDM login screen, and the lock screen. On notchless displays, cropped
+(notch-hidden) mode, or external primary monitors it leaves GNOME's centred
+clock and top-bar height unchanged.
 
 %prep
 %setup -q -c -T
@@ -266,7 +271,9 @@ install -Dm644 %{SOURCE146} %{buildroot}%{_datadir}/gnome-shell/extensions/auror
 install -Dm644 %{SOURCE147} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/geometry.js
 install -Dm644 %{SOURCE148} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/stylesheet.css
 install -Dm644 %{SOURCE149} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/metadata.json
+install -Dm644 %{SOURCE151} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/prefs.js
 install -Dm644 %{SOURCE150} %{buildroot}%{_datadir}/glib-2.0/schemas/60_aurora-topbar.gschema.override
+install -Dm644 %{SOURCE152} %{buildroot}%{_datadir}/glib-2.0/schemas/org.gnome.shell.extensions.aurora-topbar.gschema.xml
 install -Dm644 %{SOURCE127} %{buildroot}%{_unitdir}/aurora-power-defaults.service
 # Wanted by sysinit.target itself: a preset would not reach Macs that
 # already have aurora-platform-core. ConditionFirmware skips machines that
@@ -414,11 +421,27 @@ fi
 %{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/geometry.js
 %{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/stylesheet.css
 %{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/metadata.json
+%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/prefs.js
 %{_datadir}/glib-2.0/schemas/60_aurora-topbar.gschema.override
+%{_datadir}/glib-2.0/schemas/org.gnome.shell.extensions.aurora-topbar.gschema.xml
 
 %changelog
-* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 44-69
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 44-70
 - Queue SoC-specific Apple display, DCP and DPTX devices during early coldplug.
+
+* Sat Dec 12 2026 Cameron VanNatta <33290963+Noremacam@users.noreply.github.com> - 44-69
+- aurora-gnome-topbar: enable aurora-topbar@aurorasilicon.org in gdm and
+  unlock-dialog session modes and decouple top-bar height sizing from
+  centered dateMenu visibility so the GDM login screen splits the clock and
+  sizes the top bar around the display cutout, and the lock screen keeps the
+  cutout panel height.
+
+* Sat Dec 12 2026 Cameron VanNatta <33290963+Noremacam@users.noreply.github.com> - 44-68
+- aurora-gnome-topbar: size GNOME's top bar to the projected display cutout
+  band (accounting for display resolution and scaling) when taller than the
+  theme height, with a GSettings preference (match-cutout-height) and prefs UI
+  to disable height management completely so GNOME defaults or other
+  height-modifying extensions remain untouched.
 
 * Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-67
 - Require aurora-cec from aurora-platform-core for built-in HDMI-CEC support.

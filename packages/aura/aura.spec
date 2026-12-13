@@ -1,16 +1,19 @@
 %global debug_package %{nil}
-%global commit faaeed17ca249a81b1a377b64afef770c19c7b6b
+%global commit 92bd56f8a310bd7d0858cb7b1dd4745e406ef95b
+# Keep both Stage 1 variants and their tools on the existing handoff.
+%global stage1_commit faaeed17ca249a81b1a377b64afef770c19c7b6b
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
 # moves the kernel into the CTXR window, so it requires a kernel built with
 # CONFIG_ARM64_CTXR_EXECMEM, which kernel-aurora-core provides as aurora-ctxr-execmem.
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b20
-Release: 2%{?dist}
+Release: 4%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
 Source0: aura-%{commit}.tar.gz
+Source1: aura-stage1-%{stage1_commit}.tar.gz
 ExclusiveArch: aarch64
 BuildRequires: clang llvm lld rust rust-src cargo make python3
 Provides: m1n1 = 1.6.1
@@ -26,7 +29,8 @@ Requires: aurora-ctxr-execmem
 Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n aura-faaeed17ca249a81b1a377b64afef770c19c7b6b
+%autosetup -n aura-92bd56f8a310bd7d0858cb7b1dd4745e406ef95b
+tar -xzf %{SOURCE1} -C ..
 found=0
 if [ -f src/ctxr_exec.c ] || [ ! -f src/monitor.c ]; then found=1; fi
 if [ "$found" != %{monitor_free} ]; then
@@ -36,7 +40,8 @@ fi
 
 %build
 export RUSTC_BOOTSTRAP=1
-make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 USE_CLANG=1 BUILTIN_LOGO=aurora %{?release_tag:AURA_VERSION_TAG=%{release_tag}}
+cd ../aura-%{stage1_commit}
+make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 USE_CLANG=1 BUILTIN_LOGO=aurora
 mkdir -p ../aurora-stage1
 cp build/aura.bin ../aurora-stage1/aura-raw.bin
 cp build/aura.macho ../aurora-stage1/aura.macho
@@ -47,10 +52,11 @@ make clean
 # fresh one whose private half is never written down, so an unfilled image
 # verifies nothing.
 python3 -c 'import os, sys; sys.path.insert(0, "tools"); import secboot_sign; sys.stdout.buffer.write(secboot_sign.pubkey(os.urandom(32)))' > ../aurora-stage1/nobody.pub
-make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 USE_CLANG=1 BUILTIN_LOGO=aurora SECBOOT=audit SECBOOT_FLAVOUR=secure SECBOOT_PUBKEY=../aurora-stage1/nobody.pub %{?release_tag:AURA_VERSION_TAG=%{release_tag}}
+make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 USE_CLANG=1 BUILTIN_LOGO=aurora SECBOOT=audit SECBOOT_FLAVOUR=secure SECBOOT_PUBKEY=../aurora-stage1/nobody.pub
 cp build/aura.bin ../aurora-stage1/aura-secure-raw.bin
 cp build/aura-boot.macho ../aurora-stage1/aura-secure-boot.macho
 make clean
+cd ../aura-%{commit}
 make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 ESP_STAGE2=1 USE_CLANG=1 BUILTIN_LOGO=aurora %{?release_tag:AURA_VERSION_TAG=%{release_tag}}
 
 %install
@@ -71,9 +77,9 @@ install -Dm644 ../aurora-stage1/aura-secure-raw.bin %{buildroot}%{_datadir}/aura
 install -Dm644 ../aurora-stage1/aura-secure-boot.macho %{buildroot}%{_datadir}/aura/stage1/aura-secure-boot.macho
 # aura's own Stage 1 and signing tools, for aurora-secboot stage1 build and stage2 sign.
 for t in fill_stage1_config.py secboot_sign.py macho_boot_object.py; do
-  install -Dm644 tools/$t %{buildroot}%{_datadir}/aura/tools/$t
+  install -Dm644 ../aura-%{stage1_commit}/tools/$t %{buildroot}%{_datadir}/aura/tools/$t
 done
-install -Dm644 tools/recovery/enroll-stage1.sh %{buildroot}%{_datadir}/aura/tools/enroll-stage1.sh
+install -Dm644 ../aura-%{stage1_commit}/tools/recovery/enroll-stage1.sh %{buildroot}%{_datadir}/aura/tools/enroll-stage1.sh
 
 %files
 %license LICENSE 3rdparty_licenses/*
@@ -83,6 +89,12 @@ install -Dm644 tools/recovery/enroll-stage1.sh %{buildroot}%{_datadir}/aura/tool
 %{_datadir}/aura/
 
 %changelog
+* Sat Dec 12 2026 Aurora Silicon <hey@djdev.me> - 1.0.0~b20-4
+- Refresh ESP Stage 2 to 92bd56f8a310 and retain the Stage 1 sources.
+
+* Sat Dec 12 2026 Aurora Silicon <hey@djdev.me> - 1.0.0~b20-3
+- Refresh ESP Stage 2 only. Keep both Stage 1 builds and tools at faaeed17.
+
 * Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b20-2
 - Install aura.bin under /usr/lib/aurora-boot/aura.bin with legacy symlinks
   at %{_libdir}/m1n1/m1n1.bin and /usr/lib/asahi-boot/m1n1.bin

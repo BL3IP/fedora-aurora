@@ -538,6 +538,29 @@ class SpecTests(unittest.TestCase):
             conf.write_text('GRUB_TERMINAL_OUTPUT="gfxterm"\n')
             run()
             self.assertEqual(conf.read_text(), 'GRUB_TERMINAL_OUTPUT="gfxterm"\n')
+    def test_aura_refresh_keeps_stage1_builds_and_tools_on_their_own_source(self):
+        pin = json.loads((ROOT / 'sources.json').read_text())['aura']
+        stage1 = pin['extra_sources']['aura-stage1']
+        commit = stage1['commit']
+        self.assertEqual(stage1['archive_root'], 'aura-' + commit)
+        self.assertEqual(stage1['source_url'], pin['repository'].replace(
+            'https://github.com/', 'https://codeload.github.com/') + '/tar.gz/' + commit)
+        self.assertRegex(stage1['sha256'], r'^[0-9a-f]{64}$')
+        spec = (ROOT / 'packages/aura/aura.spec').read_text()
+        self.assertIn(f'%global stage1_commit {commit}\n', spec)
+        self.assertIn('Source1: aura-stage1-%{stage1_commit}.tar.gz\n', spec)
+        self.assertIn('tar -xzf %{SOURCE1} -C ..\n', spec)
+        build, install = spec.split('%build\n', 1)[1].split('%install\n', 1)
+        before, after = build.split('cd ../aura-%{commit}\n')
+        setup, builds = before.split('cd ../aura-%{stage1_commit}\n')
+        self.assertNotIn('make ', setup)
+        self.assertEqual(builds.count('make %{?_smp_mflags}'), 2)
+        self.assertNotIn('ESP_STAGE2', builds)
+        self.assertNotIn('release_tag', builds)
+        self.assertIn('ESP_STAGE2=1', after)
+        self.assertIn('../aura-%{stage1_commit}/tools/$t ', install)
+        self.assertIn('../aura-%{stage1_commit}/tools/recovery/enroll-stage1.sh ', install)
+
     def test_aura_ships_both_stage1_forms_from_the_stage1_build(self):
         spec = (ROOT / 'packages' / 'aura' / 'aura.spec').read_text()
         # Both come from the Stage 1 build, before `make clean` rebuilds for Stage 2.
@@ -665,6 +688,17 @@ class SpecTests(unittest.TestCase):
         self.assertIn('Requires: mesa-dri-drivers = %{epoch}:%{version}-%{release}', guest)
         self.assertIn('Requires: mesa-vulkan-drivers = %{epoch}:%{version}-%{release}', guest)
 
+    def test_mesa_disables_amd_llvm_with_empty_option_list(self):
+        # Mesa 27 forwards the old boolean to an array, where "false" is invalid.
+        for name, array in (('mesa-aurora', 'options'), ('mesa-aurora-fex-guest', 'common')):
+            for overlay in ('', 'f45'):
+                with self.subTest(package=name, release=overlay or 'f44'):
+                    spec = (ROOT / 'packages' / name / overlay / (name + '.spec')).read_text()
+                    args = shlex.split(spec.split(array + '=(', 1)[1].split(')', 1)[0])
+                    self.assertEqual([arg for arg in args if arg.startswith('-Damd-options=')],
+                                     ['-Damd-options='])
+                    self.assertNotIn('-Damd-use-llvm=', spec)
+
     def test_mesa_aurora_ships_vulkan_device_select_layer(self):
         import sys
         sys.path.insert(0, str(ROOT / 'scripts'))
@@ -682,6 +716,20 @@ class SpecTests(unittest.TestCase):
                           'vulkan/implicit_layer\\.d/VkLayer_MESA_device_select\\.json'):
                 self.assertIn(token, vulkan_line, (release, token))
                 self.assertIn(token, dri_line, (release, token))
+
+    def test_flatpak_gl_supplies_wayland_protocols_before_mesa(self):
+        manifest = (ROOT / 'packages/aurora-flatpak-gl/org.freedesktop.Platform.GL.aurora.yml.in').read_text()
+        before, mesa = manifest.split('  - name: mesa\n')
+        self.assertIn('-Dplatforms=x11,wayland', mesa)
+        self.assertIn('/GL/aurora/share/pkgconfig', before)
+        modules = before.split('  - name: ')[1:]
+        matches = [m for m in modules if m.startswith('wayland-protocols\n')]
+        self.assertEqual(len(matches), 1)
+        protocols = matches[0]
+        self.assertIn('-Dtests=false', protocols)
+        self.assertIn('wayland-protocols-1.50.tar.xz', protocols)
+        self.assertRegex(protocols, r'sha256: [0-9a-f]{64}\n')
+        self.assertIn("cleanup: ['*']", protocols)
 
     def test_flatpak_gl_settings_name_the_files_the_extension_ships(self):
         d = ROOT / 'packages' / 'aurora-flatpak-gl'
@@ -1918,9 +1966,8 @@ class SpecTests(unittest.TestCase):
         self.assertIn('enable aurora-cec-sleep.service', spec)
         self.assertIn('%systemd_post aurora-cec-sleep.service', spec)
         self.assertIn('%{_udevrulesdir}/70-aurora-cec.rules', spec)
-        self.assertIn('Patch0: 0001-cec-mixed-adapters.patch', spec)
-        patch = (ROOT / 'packages/aurora-cec/0001-cec-mixed-adapters.patch').read_text()
-        self.assertIn('test_mixed_apple_then_usb_selects_builtin', patch)
+        self.assertNotIn('Patch0: 0001-cec-mixed-adapters.patch', spec)
+        self.assertFalse((ROOT / 'packages/aurora-cec/0001-cec-mixed-adapters.patch').exists())
         platform = (ROOT / 'packages/aurora-platform/aurora-platform.spec').read_text()
         core = platform.split('%package core', 1)[1].split('%description core', 1)[0]
         self.assertRegex(core, r'(?m)^Requires: .*\baurora-cec\b')

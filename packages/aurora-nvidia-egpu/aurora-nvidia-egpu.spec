@@ -1,8 +1,8 @@
-%global commit a7c2fbf1f9c0c75d080a952c6a369b77f78bc8a3
+%global commit f7123d2206302dcad092262823fc374973e72c84
 
 Name: aurora-nvidia-egpu
 Version: 0.1.14
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: Opt-in Thunderbolt/USB4 NVIDIA eGPU bring-up and desktop session integration
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -69,6 +69,9 @@ fi
 %{_datadir}/doc/aurora-nvidia-egpu/
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.14-2
+- Refresh aurora-nvidia-egpu pin to aurora-silicon/aurora-platform f7123d2206.
+
 * Tue Dec 08 2026 DjDeveloperr <hey@djdev.me> - 0.1.14-1
 - Package opt-in aurora-nvidia-egpu integration from aurora-platform a7c2fbf1,
   gating service activation on installed NVIDIA userspace (nvidia_icd.json).

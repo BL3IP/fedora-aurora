@@ -6,9 +6,17 @@ set -euo pipefail
 [[ ! -f /etc/sysconfig/update-m1n1 ]] || source /etc/sysconfig/update-m1n1
 # shellcheck disable=SC1091
 [[ ! -f /etc/sysconfig/update-aura ]] || source /etc/sysconfig/update-aura
-if [[ -n ${AURA_UPDATE_DISABLED+x} ]]; then
-    [[ -z $AURA_UPDATE_DISABLED ]] || exit 0
-elif [[ -n ${M1N1_UPDATE_DISABLED:-} ]]; then
+for arg in "$@"; do
+    if [[ $arg == --recover-ctxr && $# != 1 ]]; then
+        echo 'update-aura: CTXR recovery must run alone' >&2
+        exit 2
+    fi
+done
+if [[ -n ${AURA_UPDATE_DISABLED-${M1N1_UPDATE_DISABLED:-}} ]]; then
+    if [[ ${1:-} == --check || ${1:-} == --recover-ctxr ]]; then
+        echo 'update-aura: updates disabled, ESP not checked' >&2
+        exit 1
+    fi
     exit 0
 fi
 # shellcheck disable=SC1091
@@ -61,7 +69,7 @@ if [[ ${1:-} == --allow-downgrade ]]; then
 fi
 mode=${1:-}
 case $mode in
-    --commit|--guard|--retry|--transaction-begin|--transaction-end)
+    --check|--commit|--guard|--retry|--recover-ctxr|--transaction-begin|--transaction-end)
         ! $allow_downgrade || [[ $mode == --retry ]] || { echo "unknown update-aura option" >&2; exit 2; }
         export AURORA_KERNEL_ACTION=refresh AURORA_KERNEL_VERSION=
         export TARGET=${TARGET:-}
@@ -104,7 +112,7 @@ trap cleanup EXIT
 
 # Preflight before mounting the ESP. The apply pass checks again under the lock.
 refused=false
-if [[ $mode != --commit && $mode != --guard && $mode != --retry ]] && ! python3 /usr/libexec/aurora/bootchain.py --check; then
+if [[ $mode != --commit && $mode != --guard && $mode != --retry && $mode != --recover-ctxr ]] && ! python3 /usr/libexec/aurora/bootchain.py --check; then
     case ${AURORA_KERNEL_ACTION:-} in
         remove)
             python3 /usr/libexec/aurora/bootchain.py --cleanup-remove
@@ -119,7 +127,7 @@ if [[ $mode != --commit && $mode != --guard && $mode != --retry ]] && ! python3 
 fi
 # An image build has no device tree and no ESP: the check above validated
 # every board, and the image builder writes Stage 2 itself.
-if [[ -z $TARGET && $mode != --commit && $mode != --guard && $mode != --retry && ! -e $AURORA_DEVICE_TREE_COMPATIBLE ]]; then
+if [[ -z $TARGET && $mode != --commit && $mode != --guard && $mode != --retry && $mode != --recover-ctxr && ! -e $AURORA_DEVICE_TREE_COMPATIBLE ]]; then
     ! $refused || exit 1
     echo "update-aura: no device tree; Stage 2 is left to the image builder" >&2
     exit 0
@@ -137,7 +145,7 @@ ESP_DEVICE=$(findmnt -nro SOURCE --target "$ESP_ROOT")
 ESP_FSTYPE=$(findmnt -nro FSTYPE --target "$ESP_ROOT")
 export ESP_ROOT ESP_DEVICE ESP_FSTYPE
 args=()
-[[ $mode != --commit && $mode != --guard && $mode != --retry ]] || args+=("$mode")
+[[ $mode != --check && $mode != --commit && $mode != --guard && $mode != --retry && $mode != --recover-ctxr ]] || args+=("$mode")
 ! $refused || args=(--finish-add)
 ! $allow_downgrade || args+=(--allow-downgrade)
 if ! python3 /usr/libexec/aurora/bootchain.py "${args[@]}"; then

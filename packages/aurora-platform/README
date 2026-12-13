@@ -40,7 +40,11 @@ and the user of the active local session gets an ACL on it
 On GNOME desktops, aurora-gnome-topbar ships the aurora-topbar@aurorasilicon.org
 extension and enables it by default (60_aurora-topbar.gschema.override) to split
 the top-bar date (left) and time (right) around the panel's real notch or camera
-cutout geometry while staying clear of the capture privacy indicator. Notchless
-displays, cropped (notch-hidden) mode, and external primary monitors keep
-GNOME's centred clock. Users can disable the extension in Extensions or remove
+cutout geometry while staying clear of the capture privacy indicator, and
+optionally size the top bar to match the cutout band for the active resolution
+and display scale across user sessions, the GDM login screen, and the lock
+screen (configurable via Extension Preferences; when turned off, top bar height
+is left untouched for GNOME or other extensions). Notchless displays, cropped
+(notch-hidden) mode, and external primary monitors keep GNOME's centred clock
+and default height. Users can disable the extension in Extensions or remove
 aurora-gnome-topbar.

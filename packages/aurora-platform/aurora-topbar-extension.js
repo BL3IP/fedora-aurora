@@ -19,6 +19,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {
+    computePanelHeight,
     computeSplitLayout,
     projectCutout,
     readCutouts,
@@ -213,6 +214,9 @@ export default class AuroraTopBar extends Extension {
     enable() {
         this._enabled = true;
         this._active = false;
+        this._syncing = false;
+        this._appliedPanelHeight = null;
+        this._panelStyleChangedId = 0;
         this._splitBox = null;
         this._origBox = null;
         this._indicatorIndex = -1;
@@ -222,10 +226,22 @@ export default class AuroraTopBar extends Extension {
         this._origCanFocus = true;
         this._origLabelActor = null;
         this._savedGeometryReader = null;
+        this._connectedDateMenu = null;
+        this._dateMenuSignals = [];
+
+        this._settings = this.getSettings();
+        this._matchCutoutHeight = this._settings.get_boolean('match-cutout-height');
 
         this._timeClock = new GnomeDesktop.WallClock({time_only: true});
         this._signals = [];
 
+        this._connect(this._settings, 'changed::match-cutout-height', () => {
+            this._matchCutoutHeight = this._settings.get_boolean('match-cutout-height');
+            this._syncHeightMonitoring();
+            this._syncLayout();
+        });
+        this._connect(Main.sessionMode, 'updated',
+            () => this._syncLayout());
         this._connect(Main.layoutManager, 'monitors-changed',
             () => this._syncLayout());
         this._connect(global.display, 'workareas-changed',
@@ -234,16 +250,10 @@ export default class AuroraTopBar extends Extension {
             St.ThemeContext.get_for_stage(global.stage),
             'notify::scale-factor',
             () => this._syncLayout());
+        this._connect(this._timeClock, 'notify::clock',
+            () => this._updateClockText());
 
-        const {dateMenu} = Main.panel.statusArea;
-        if (dateMenu) {
-            this._connect(dateMenu._clock, 'notify::clock',
-                () => this._updateClockText());
-            this._connect(this._timeClock, 'notify::clock',
-                () => this._updateClockText());
-            this._connect(dateMenu.menu, 'open-state-changed',
-                (_menu, open) => this._splitBox?.setChecked(open));
-        }
+        this._syncHeightMonitoring();
 
         // Reuse GNOME Shell's saved-kernel aperture helper when present
         // (Aurora Fedora builds) without hard-coding any panel list here.
@@ -316,27 +326,158 @@ export default class AuroraTopBar extends Extension {
         };
     }
 
-    _syncLayout() {
-        if (!this._enabled)
+    _syncHeightMonitoring() {
+        if (this._matchCutoutHeight) {
+            if (!this._panelStyleChangedId && Main.panel) {
+                this._panelStyleChangedId = Main.panel.connect(
+                    'style-changed', () => this._syncLayout());
+            }
+        } else {
+            if (this._panelStyleChangedId) {
+                try {
+                    Main.panel.disconnect(this._panelStyleChangedId);
+                } catch {
+                    // Ignore if actor was already torn down on shell exit.
+                }
+                this._panelStyleChangedId = 0;
+            }
+            this._resetPanelHeight();
+        }
+    }
+
+    _resetPanelHeight() {
+        if (this._appliedPanelHeight !== null) {
+            Main.panel.set_height(-1);
+            this._appliedPanelHeight = null;
+        }
+    }
+
+    _getNaturalPanelHeight() {
+        let natural = 0;
+
+        if (Main.panel.mapped || Main.panel.realized) {
+            try {
+                const themeNode = Main.panel.get_theme_node();
+                const themeHeight = themeNode.get_height();
+                const themeMinHeight = themeNode.get_min_height();
+                if (themeHeight > 0)
+                    natural = Math.max(natural, themeHeight);
+                if (themeMinHeight > 0)
+                    natural = Math.max(natural, themeMinHeight);
+            } catch {
+                // Theme node may not be ready during early startup.
+            }
+        }
+
+        for (const box of [Main.panel._leftBox, Main.panel._centerBox, Main.panel._rightBox]) {
+            if (!box)
+                continue;
+            const [, natHeight] = box.get_preferred_height(-1);
+            if (natHeight > 0)
+                natural = Math.max(natural, natHeight);
+        }
+
+        return natural;
+    }
+
+    _applyPanelHeight(targetHeight) {
+        const desired = Number.isInteger(targetHeight) && targetHeight > 0
+            ? targetHeight
+            : null;
+        if (desired === this._appliedPanelHeight)
             return;
 
-        const {dateMenu} = Main.panel.statusArea;
+        if (desired !== null) {
+            Main.panel.set_height(desired);
+            this._appliedPanelHeight = desired;
+        } else {
+            this._resetPanelHeight();
+        }
+    }
+
+    _disconnectDateMenuSignals() {
+        for (const [obj, id] of this._dateMenuSignals) {
+            try {
+                obj.disconnect(id);
+            } catch {
+                // Ignore if actor was already torn down on shell exit.
+            }
+        }
+        this._dateMenuSignals = [];
+        this._connectedDateMenu = null;
+    }
+
+    _syncDateMenuSignals(dateMenu) {
+        if (dateMenu === this._connectedDateMenu)
+            return;
+
+        this._disconnectDateMenuSignals();
         if (!dateMenu)
             return;
 
-        const active = this._findActiveCutout();
-        if (!active) {
-            this._deactivateSplit();
-            return;
+        this._connectedDateMenu = dateMenu;
+        if (dateMenu._clock) {
+            const id = dateMenu._clock.connect('notify::clock',
+                () => this._updateClockText());
+            this._dateMenuSignals.push([dateMenu._clock, id]);
         }
+        if (dateMenu.menu) {
+            const id = dateMenu.menu.connect('open-state-changed',
+                (_menu, open) => this._splitBox?.setChecked(open));
+            this._dateMenuSignals.push([dateMenu.menu, id]);
+        }
+    }
 
-        if (!this._active)
-            this._activateSplit(dateMenu);
+    _getCenterDateMenu() {
+        const {dateMenu} = Main.panel.statusArea;
+        if (!dateMenu)
+            return null;
+        const centerItems = Main.sessionMode?.panel?.center;
+        if (Array.isArray(centerItems) && !centerItems.includes('dateMenu'))
+            return null;
+        if (dateMenu.container && !dateMenu.container.visible)
+            return null;
+        return dateMenu;
+    }
 
-        this._splitBox.setGeometry(
-            active.geometry, active.panelWidth, active.workAreaOffset);
-        this._updateClockText();
-        Main.panel.queue_relayout();
+    _syncLayout() {
+        if (!this._enabled || this._syncing)
+            return;
+
+        this._syncing = true;
+        try {
+            const active = this._findActiveCutout();
+            if (!active) {
+                this._deactivateSplit();
+                return;
+            }
+
+            const dateMenu = this._getCenterDateMenu();
+            if (dateMenu) {
+                this._syncDateMenuSignals(dateMenu);
+                if (!this._active)
+                    this._activateSplit(dateMenu);
+
+                if (this._splitBox) {
+                    this._splitBox.setGeometry(
+                        active.geometry, active.panelWidth, active.workAreaOffset);
+                    this._updateClockText();
+                }
+            } else {
+                this._deactivateClockSplit();
+            }
+
+            if (this._matchCutoutHeight) {
+                const targetPanelHeight = computePanelHeight(
+                    active.geometry.minPanelHeight,
+                    this._getNaturalPanelHeight());
+                this._applyPanelHeight(targetPanelHeight);
+            }
+
+            Main.panel.queue_relayout();
+        } finally {
+            this._syncing = false;
+        }
     }
 
     _activateSplit(dateMenu) {
@@ -386,7 +527,7 @@ export default class AuroraTopBar extends Extension {
         this._active = true;
     }
 
-    _deactivateSplit() {
+    _deactivateClockSplit() {
         if (!this._active)
             return;
 
@@ -430,6 +571,11 @@ export default class AuroraTopBar extends Extension {
         Main.panel.queue_relayout();
     }
 
+    _deactivateSplit() {
+        this._resetPanelHeight();
+        this._deactivateClockSplit();
+    }
+
     _updateClockText() {
         if (!this._active || !this._splitBox)
             return;
@@ -446,6 +592,15 @@ export default class AuroraTopBar extends Extension {
 
     disable() {
         this._enabled = false;
+        this._disconnectDateMenuSignals();
+        if (this._panelStyleChangedId) {
+            try {
+                Main.panel.disconnect(this._panelStyleChangedId);
+            } catch {
+                // Ignore if actor was already torn down on shell exit.
+            }
+            this._panelStyleChangedId = 0;
+        }
         for (const [obj, id] of this._signals) {
             try {
                 obj.disconnect(id);
@@ -455,6 +610,8 @@ export default class AuroraTopBar extends Extension {
         }
         this._signals = [];
         this._deactivateSplit();
+        this._matchCutoutHeight = false;
+        this._settings = null;
         this._timeClock = null;
         this._savedGeometryReader = null;
     }

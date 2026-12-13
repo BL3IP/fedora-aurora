@@ -121,6 +121,18 @@ modules:
         url: https://files.pythonhosted.org/packages/05/8e/961c0007c59b8dd7729d542c61a4d537767a59645b82a0b521206e1e25c2/pyyaml-6.0.3.tar.gz
         sha256: d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f
 
+  # The 25.08 SDK ships 1.48. Use Mesa's wrap pin at build time so
+  # configuring Wayland never needs a download inside the sandbox.
+  - name: wayland-protocols
+    buildsystem: meson
+    config-opts:
+      - -Dtests=false
+    cleanup: ['*']
+    sources:
+      - type: archive
+        url: https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.50/downloads/wayland-protocols-1.50.tar.xz
+        sha256: 4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5
+
   - name: mesa
     buildsystem: meson
     builddir: true

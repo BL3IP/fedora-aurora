@@ -423,6 +423,18 @@ class Recipes(unittest.TestCase):
         self.assertIn('%{_kernel_install_dir}/15-update-aura.install', spec)
         self.assertIn('%transfiletriggerin -- /usr/lib/aurora-boot /etc/aura.conf /usr/lib/m1n1 /usr/lib64/m1n1 /usr/share/uboot/apple_m1 /etc/m1n1.conf', spec)
 
+    def test_boot_input_trigger_propagates_updater_refusal(self):
+        body = SPEC.read_text().split('%transfiletriggerin -- /usr/lib/aurora-boot ', 1)[1]
+        script = body.split('\n', 1)[1].split('\n%', 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            updater = Path(directory) / 'update-aura'
+            updater.write_text('#!/bin/sh\nexit "$result"\n')
+            updater.chmod(0o755)
+            for status in (0, 1, 37):
+                result = subprocess.run(['sh', '-c', script.replace('%{_sbindir}', '"$bindir"')],
+                                        env=dict(os.environ, bindir=directory, result=str(status)))
+                self.assertEqual(result.returncode, status)
+
     def test_kernel_transactions_are_recorded_before_and_closed_after(self):
         spec = SPEC.read_text()
         # Before the transaction, with the rpm process that runs it.
@@ -631,6 +643,29 @@ class Recipes(unittest.TestCase):
             result = subprocess.run(['bash', str(root / 'update-m1n1'), *args], env=settings,
                                     capture_output=True, text=True)
             return result, calls.read_text().split() if calls.exists() else []
+
+    def test_recover_ctxr_routes_only_to_mounted_recovery(self):
+        mode = '--recover-ctxr'
+        target = '/esp/m1n1/boot.bin'
+        result, calls = self.run_entry_point(mode, target=target, check=1)
+        self.assertEqual((result.returncode, calls), (0, [mode]), result.stderr)
+        result, calls = self.run_entry_point(mode)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('MOUNTED', result.stdout)
+        self.assertEqual(calls, [])
+        result, calls = self.run_entry_point(mode, target=target, AURA_UPDATE_DISABLED='1')
+        self.assertEqual((result.returncode, calls), (1, []))
+        for args in ((mode, '--commit'), ('--retry', mode), ('--allow-downgrade', mode)):
+            result, calls = self.run_entry_point(*args, target=target)
+            self.assertEqual((result.returncode, calls), (2, []))
+
+    def test_explicit_check_reaches_mounted_esp_without_apply(self):
+        result, calls = self.run_entry_point('--check', target='/esp/m1n1/boot.bin')
+        self.assertEqual((result.returncode, calls), (0, ['--check', '--check']), result.stderr)
+
+    def test_disabled_updater_cannot_report_a_successful_check(self):
+        result, calls = self.run_entry_point('--check', AURA_UPDATE_DISABLED='1')
+        self.assertEqual((result.returncode, calls), (1, []))
 
     def test_a_removal_inside_a_package_transaction_stops_before_the_esp(self):
         result, calls = self.run_entry_point(defer=0, AURORA_KERNEL_ACTION='remove',

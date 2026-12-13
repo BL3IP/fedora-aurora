@@ -289,7 +289,8 @@ export function projectCutout(cutout, monitorWidth, monitorHeight, transform = 0
         return null;
 
     const scale = monitorWidth / cutout.panelWidth;
-    if (!Number.isFinite(scale) || scale <= 0)
+    const scaleY = monitorHeight / cutout.panelHeight;
+    if (!Number.isFinite(scale) || scale <= 0 || !Number.isFinite(scaleY) || scaleY <= 0)
         return null;
 
     const fullHeight = cutout.panelHeight * scale;
@@ -306,6 +307,10 @@ export function projectCutout(cutout, monitorWidth, monitorHeight, transform = 0
 
     const left = cutout.x * scale;
     const right = (cutout.x + cutout.width) * scale;
+    const top = cutout.y * scaleY;
+    const height = cutout.height * scaleY;
+    const notchHeight = cutout.notchRows * scaleY;
+    const minPanelHeight = Math.ceil(Math.max(notchHeight, top + height) - 1e-6);
     const indicatorClearance = Math.max(
         KERNEL_PRIVACY_MARGIN_PX * scale,
         SHELL_PRIVACY_MARGIN_LOGICAL);
@@ -320,14 +325,33 @@ export function projectCutout(cutout, monitorWidth, monitorHeight, transform = 0
         right,
         center: (left + right) / 2,
         width: cutout.width * scale,
-        top: cutout.y * scale,
-        height: cutout.height * scale,
+        top,
+        height,
+        notchHeight,
+        minPanelHeight,
         attached: cutout.y === 0,
         scale,
+        scaleY,
         indicatorClearance,
         visibleClearance,
         actorGap,
     };
+}
+
+/**
+ * Determine whether Main.panel needs an explicit height override to enclose
+ * the display cutout/notch band in logical stage pixels. Returns the integer
+ * target height when the cutout band exceeds the panel's natural height, or
+ * null to leave GNOME's theme height untouched.
+ */
+export function computePanelHeight(minPanelHeight, naturalPanelHeight = 0) {
+    if (!Number.isFinite(minPanelHeight) || minPanelHeight <= 0)
+        return null;
+    const target = Math.ceil(minPanelHeight - 1e-6);
+    const natural = Number.isFinite(naturalPanelHeight) && naturalPanelHeight > 0
+        ? naturalPanelHeight
+        : 0;
+    return target > natural ? target : null;
 }
 
 /**

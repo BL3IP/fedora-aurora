@@ -1,7 +1,7 @@
-%global commit 6d816cf53952fffecca9f576dbca6e228ae14c27
+%global commit 1b727a47696fe2f5d25e4ccd00ee1e42f9b1b94e
 Name: aurora-neo-platform-config
 Version: 0.1.0
-Release: 5%{?dist}
+Release: 6%{?dist}
 Summary: MacBook Neo network and trackpad configuration
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-neo-platform-config
@@ -13,7 +13,7 @@ BuildRequires: make
 MacBook Neo network and trackpad configuration. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n aurora-neo-platform-config-6d816cf53952fffecca9f576dbca6e228ae14c27
+%autosetup -n aurora-neo-platform-config-1b727a47696fe2f5d25e4ccd00ee1e42f9b1b94e
 
 %build
 
@@ -30,6 +30,9 @@ sh tests/run.sh
 %{_datadir}/libinput/60-aurora-neo-j700.quirks
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-6
+- Refresh aurora-neo-platform-config pin to aurora-silicon/aurora-neo-platform-config 1b727a4769.
+
 * Tue Dec 01 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-5
 - Track aurora-neo-platform-config main at 6d816cf5 (release 5 clears installed 0.1.0-4).
 

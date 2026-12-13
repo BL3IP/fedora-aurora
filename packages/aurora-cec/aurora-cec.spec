@@ -1,15 +1,12 @@
-%global commit 3d59ce931228b83fa37771e0837bbc3f02254908
+%global commit f7123d2206302dcad092262823fc374973e72c84
 
 Name: aurora-cec
 Version: 0.1.13
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: HDMI-CEC TV power, input switch, and volume control for the built-in HDMI port
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
 Source0: aurora-cec-%{commit}.tar.gz
-# Upstream PR aurora-silicon/aurora-platform#64: keep built-in apple-dcp
-# adapter selection working when non-Apple CEC devices are also present.
-Patch0: 0001-cec-mixed-adapters.patch
 BuildArch: noarch
 BuildRequires: make python3 systemd-rpm-macros
 Requires: bash coreutils gawk grep systemd v4l-utils
@@ -56,6 +53,9 @@ EOF
 %{_datadir}/doc/aurora-cec/
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-2
+- Refresh aurora-cec pin to aurora-silicon/aurora-platform f7123d2206. Drop 0001-cec-mixed-adapters.patch (merged upstream in aurora-platform#64).
+
 * Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-1
 - Package aurora-cec from aurora-platform 3d59ce93 (aurora-platform#32):
   HDMI-CEC TV power, input switch, and volume control on built-in HDMI ports.

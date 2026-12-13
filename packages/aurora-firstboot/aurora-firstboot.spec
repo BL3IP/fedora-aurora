@@ -1,8 +1,8 @@
-%global commit b3018bb4893e9bb785c2ebe19e80b8c0b8a27605
+%global commit f7123d2206302dcad092262823fc374973e72c84
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 12%{?dist}
+Release: 13%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -212,6 +212,9 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-13
+- Refresh aurora-firstboot pin to aurora-silicon/aurora-platform f7123d2206.
+
 * Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-12
 - Pin aurora-platform b3018bb4 (aurora-platform#55, merged): first
   boot can seal the encrypted root to the owner's password in the Secure

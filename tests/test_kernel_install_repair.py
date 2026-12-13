@@ -1,6 +1,7 @@
 """kernel-install-repair finishes the kernels an older updater left without a
 boot entry, newest last, and leaves everything else alone."""
 
+import gzip
 import os
 import shutil
 from pathlib import Path
@@ -8,7 +9,8 @@ import subprocess
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'packages/update-aura/kernel-install-repair'
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = Path(os.environ.get('AURORA_REPAIR_HELPER', ROOT / 'packages/update-aura/kernel-install-repair'))
 OWN_TID = '200'
 
 
@@ -17,11 +19,11 @@ class KernelInstallRepairTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.entries = self.root / 'entries'
+        self.entries = self.root / 'boot/loader/entries'
         self.modules = self.root / 'modules'
         self.bin = self.root / 'bin'
         for path in (self.entries, self.modules, self.bin):
-            path.mkdir()
+            path.mkdir(parents=True)
         self.log = self.root / 'kernel-install.log'
         self.kernels = []
         self.stub('kernel-install', f'echo "$@" >> {self.log}\n')
@@ -185,6 +187,117 @@ esac
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse(self.log.exists())
         self.assertTrue(marker.exists())
+
+    def test_failed_add_leaves_an_entry_before_dracut_writes_the_image(self):
+        krel = '7.3.0-59.fc44.aurora.aarch64'
+        self.kernel('7.3.0-58.fc44.aurora.aarch64', entry=True)
+        self.kernel(krel)
+        entry = self.entries / f'abc-{krel}.conf'
+        image = self.root / 'boot' / f'initramfs-{krel}.img'
+        bls = f'version    {krel}\nlinux /vmlinuz-{krel}\ninitrd /{image.name}\n'
+        self.stub('kernel-install', f'echo "$@" >> {self.log}\ncat >{entry} <<EOF\n{bls}EOF\nexit 1\n')
+        self.assertEqual(len(self.run_repair(args=['--after-transaction'], returncode=1)), 1)
+        self.assertTrue(self.marker_left)
+        self.log.unlink()
+        # An existing entry is never rewritten, even on the service retry.
+        self.stub('lsinitrd', 'test "$1" = -m && test "$(cat "$2")" = complete\n')
+        for state in ('missing', 'directory', 'empty', 'one-byte', 'partial', 'ready'):
+            with self.subTest(state=state):
+                if state == 'directory':
+                    image.mkdir()
+                elif state == 'empty':
+                    image.rmdir()
+                    image.touch()
+                elif state == 'one-byte':
+                    image.write_bytes(b'x')
+                elif state == 'partial':
+                    image.write_bytes(b'partial')
+                elif state == 'ready':
+                    image.write_bytes(b'complete')
+                self.assertEqual(self.run_repair(args=['--after-transaction'],
+                                                returncode=int(state != 'ready')), [])
+                self.assertEqual(self.marker_left, state != 'ready')
+                self.assertEqual(entry.read_text(), bls)
+
+    @unittest.skipUnless(shutil.which('lsinitrd') and shutil.which('cpio'), 'requires dracut and cpio')
+    def test_truncated_compressed_image_keeps_repair_pending(self):
+        krel = '7.3.0-59.fc44.aurora.aarch64'
+        self.kernel(krel, entry=True)
+        image = self.root / 'boot' / f'initramfs-{krel}.img'
+        (self.entries / f'abc-{krel}.conf').write_text(f'version {krel}\ninitrd /{image.name}\n')
+        (self.root / 'init').write_bytes(b'init')
+        archive = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], cwd=self.root,
+                                 input=b'init\n', stdout=subprocess.PIPE, check=True).stdout
+        complete = gzip.compress(archive)
+        # The last cut leaves a readable cpio trailer but no complete gzip footer.
+        for data in (complete[:1], complete[:len(complete) // 2], complete[:-1], complete):
+            with self.subTest(length=len(data)):
+                image.write_bytes(data)
+                self.assertEqual(self.run_repair(args=['--after-transaction'],
+                                                returncode=int(data != complete)), [])
+                self.assertEqual(self.marker_left, data != complete)
+
+    def test_inline_repair_keeps_pending_without_failing_the_rpm(self):
+        krel = '7.3.0-59.fc44.aurora.aarch64'
+        self.kernel(krel, tid=OWN_TID)
+        (self.entries / 'new.conf').write_text(
+            f'initrd\t/boot/initramfs-{krel}.img\nversion {krel}')
+        self.assertEqual(self.run_repair(), [])
+        self.assertTrue(self.marker_left)
+
+        image = self.root / 'boot' / f'initramfs-{krel}.img'
+        image.write_bytes(b'x')
+        self.stub('lsinitrd', 'exit 1\n')
+        self.assertEqual(self.run_repair(), [])
+        self.assertTrue(self.marker_left)
+
+    def test_older_missing_image_and_custom_initrd_do_not_block_repair(self):
+        old, new = '7.3.0-58.fc44.aurora.aarch64', '7.3.0-59.fc44.aurora.aarch64'
+        self.kernel(old)
+        self.kernel(new)
+        (self.entries / 'old.conf').write_text(f'version {old}\ninitrd /initramfs-{old}.img\ninitrd /initramfs-{new}.img\n')
+        (self.entries / 'new.conf').write_text(f'version {new}\ninitrd /custom.img\n')
+        self.assertEqual(self.run_repair(args=['--after-transaction']), [])
+        self.assertFalse(self.marker_left)
+
+    def test_entryless_repair_preserves_existing_dracut_outputs(self):
+        krel = '7.3.0-59.fc44.aurora.aarch64'
+        self.kernel('7.3.0-58.fc44.aurora.aarch64', entry=True)
+        self.kernel(krel)
+        image = self.root / 'boot' / f'initramfs-{krel}.img'
+        temporary = image.with_suffix('.img.tmp')
+        for path in (image, temporary):
+            for state in ('empty', 'partial', 'dangling'):
+                with self.subTest(path=path.name, state=state):
+                    if state == 'dangling':
+                        path.symlink_to('missing')
+                    else:
+                        path.write_bytes(b'' if state == 'empty' else b'partial')
+                    before = path.lstat()
+                    try:
+                        self.assertEqual(self.run_repair(args=['--after-transaction'], returncode=1), [])
+                        self.assertTrue(self.marker_left)
+                        self.assertEqual(self.run_repair(), [])
+                        self.assertTrue(self.marker_left)
+                        self.assertEqual(path.lstat(), before)
+                    finally:
+                        path.unlink(missing_ok=True)
+                        self.log.unlink(missing_ok=True)
+        self.assertEqual(self.run_repair(args=['--after-transaction']),
+                         [f'add {krel} {self.modules}/{krel}/vmlinuz'])
+        self.assertFalse(self.marker_left)
+
+    def test_blocked_repair_does_not_advance_to_a_newer_default(self):
+        krel = '7.3.0-59.fc44.aurora.aarch64'
+        self.kernel(krel)
+        self.kernel('7.3.0-60.fc44.aurora.aarch64')
+        image = self.root / 'boot' / f'initramfs-{krel}.img'
+        image.write_bytes(b'original')
+        image.with_suffix('.img.tmp').write_bytes(b'interrupted')
+        self.assertEqual(self.run_repair(), [])
+        self.assertTrue(self.marker_left)
+        self.assertEqual(image.read_bytes(), b'original')
+        self.assertEqual(image.with_suffix('.img.tmp').read_bytes(), b'interrupted')
 
     def test_a_failed_kernel_install_does_not_fail_the_transaction(self):
         self.stub('kernel-install', f'echo "$@" >> {self.log}\nexit 1\n')

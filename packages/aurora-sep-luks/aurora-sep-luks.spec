@@ -1,7 +1,7 @@
-%global commit 068b56677595bd5db90769c633f3cb21d91da27d
+%global commit 9f762250c4edd43a7193955bfad346a1268cf93a
 Name: aurora-sep-luks
 Version: 0.3.0
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: Unlock LUKS2 volumes with the Apple Secure Enclave
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-sep-userspace
@@ -70,6 +70,9 @@ make -C luks test/test-seal CFLAGS="%{optflags}"
 %{_unitdir}/multi-user.target.wants/aurora-sep-initrd-check.service
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.3.0-3
+- Refresh aurora-sep-luks pin to aurora-silicon/aurora-sep-userspace 9f762250c4.
+
 * Tue Dec 01 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.3.0-2
 - Align aurora-sep-userspace source pin to 068b5667.
 

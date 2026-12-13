@@ -1,7 +1,7 @@
-%global commit a2bf6c5a3df020bc63648666aeca75bf3b4a1f05
+%global commit aab219ccc3cb2ec15f525b7ee2a9d71b79c0f5ed
 Name: alsa-ucm-conf-aurora
 Version: 10
-Release: 12%{?dist}
+Release: 13%{?dist}
 Summary: Aurora ALSA use-case profiles
 License: BSD-3-Clause
 URL: https://github.com/aurora-silicon/alsa-ucm-conf-asahi
@@ -36,6 +36,9 @@ cp -a ucm2 %{buildroot}%{_datadir}/alsa/
 %{_datadir}/alsa/ucm2/*
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 10-13
+- Refresh alsa-ucm-conf-aurora pin to aurora-silicon/alsa-ucm-conf-asahi aab219ccc3.
+
 * Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 10-12
 - Move to alsa-ucm-conf-asahi a2bf6c5a: macOS-style External Headphones jack
   label (#39), J704/J715 microphone profiles (#40, #23), upstream cs42l84

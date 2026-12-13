@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 11%{?dist}.aurora
+Release: 19%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -139,7 +139,7 @@ else
 fi
 
 %transfiletriggerin -- /usr/lib/aurora-boot /etc/aura.conf /usr/lib/m1n1 /usr/lib64/m1n1 /usr/share/uboot/apple_m1 /etc/m1n1.conf
-%{_sbindir}/update-aura || :
+AURORA_RPM_BOOT_INPUT=1 %{_sbindir}/update-aura
 
 # A transaction runs kernel-install remove for every kernel it erases, also
 # for one it reinstalls, before the kernels it installs are added. Record the
@@ -175,6 +175,38 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/sysconfig/update-aura
 
 %changelog
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-19
+- Recheck CTXR selection before arming and report successful retries.
+
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-18
+- Recheck CTXR selection before committing and releasing the fallback.
+
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-17
+- Preserve existing initramfs outputs during automatic kernel repair.
+
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-16
+- Match CTXR trials to the selected kernel and measured device tree.
+
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-15
+- Require kernel images before accepting retained Stage 2 device trees.
+
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-14
+- Retain interrupted initramfs repairs across CTXR updater upgrades.
+- Honor inline GRUB defaults and keep direct updates clear of trial markers.
+
+* Sat Dec 12 2026 Aurora Silicon <hey@djdev.me> - 20261124-13
+- Verify the previous Stage 2 on fallback and pin CTXR publication.
+- Add explicit recovery for a measured boot with a matching pin.
+
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-11.3
+- Keep kernel repair pending when GRUB wrote the entry but the initramfs is missing or incomplete.
+
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-11.2
+- Preserve the fallback when a direct Stage 2 update finds an aura-try marker.
+
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-11.1
+- Honor inline GRUB defaults guarded by an empty boot_once when selecting DTBs.
+
 * Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-11
 - Also hold legacy /run/lock/update-m1n1.lock (fd 8) after
   /run/lock/update-aura.lock (fd 9) in fixed order so an in-flight

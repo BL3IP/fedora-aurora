@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / 'packages' / 'aurora-platform'
@@ -18,7 +19,9 @@ class AuroraTopBarTests(unittest.TestCase):
             'aurora-topbar-geometry.js',
             'aurora-topbar-stylesheet.css',
             'aurora-topbar-metadata.json',
+            'aurora-topbar-prefs.js',
             '60_aurora-topbar.gschema.override',
+            'org.gnome.shell.extensions.aurora-topbar.gschema.xml',
         ):
             self.assertTrue((PKG / name).is_file(), f'missing {name}')
             self.assertRegex(spec, rf'(?m)^Source\d+: {re.escape(name)}$')
@@ -33,21 +36,46 @@ class AuroraTopBarTests(unittest.TestCase):
             '%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/geometry.js',
             '%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/stylesheet.css',
             '%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/metadata.json',
+            '%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/prefs.js',
             '%{_datadir}/glib-2.0/schemas/60_aurora-topbar.gschema.override',
+            '%{_datadir}/glib-2.0/schemas/org.gnome.shell.extensions.aurora-topbar.gschema.xml',
         ):
             self.assertIn(path + '\n', files_block)
 
         meta = json.loads((PKG / 'aurora-topbar-metadata.json').read_text())
         self.assertEqual(meta['uuid'], 'aurora-topbar@aurorasilicon.org')
+        self.assertEqual(meta['settings-schema'], 'org.gnome.shell.extensions.aurora-topbar')
         self.assertIn('50', meta['shell-version'])
         self.assertIn('51', meta['shell-version'])
+        for mode in ('user', 'gdm', 'unlock-dialog'):
+            self.assertIn(mode, meta['session-modes'])
+
+        schema_xml = PKG / 'org.gnome.shell.extensions.aurora-topbar.gschema.xml'
+        tree = ET.parse(schema_xml)
+        schema = tree.find("./schema[@id='org.gnome.shell.extensions.aurora-topbar']")
+        self.assertIsNotNone(schema)
+        self.assertEqual(schema.attrib.get('path'), '/org/gnome/shell/extensions/aurora-topbar/')
+        key = schema.find("./key[@name='match-cutout-height']")
+        self.assertIsNotNone(key)
+        self.assertEqual(key.attrib.get('type'), 'b')
+        self.assertEqual((key.findtext('default') or '').strip(), 'true')
+
+        compiler = shutil.which('glib-compile-schemas')
+        if compiler:
+            with tempfile.TemporaryDirectory() as tmp:
+                shutil.copy(schema_xml, Path(tmp) / schema_xml.name)
+                res = subprocess.run(
+                    [compiler, '--strict', '--dry-run', tmp],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
         override = (PKG / '60_aurora-topbar.gschema.override').read_text()
         self.assertIn('[org.gnome.shell]', override)
         self.assertIn("enabled-extensions=['aurora-topbar@aurorasilicon.org']", override)
 
     def test_no_model_gates_in_extension_sources(self):
-        for name in ('aurora-topbar-extension.js', 'aurora-topbar-geometry.js'):
+        for name in ('aurora-topbar-extension.js', 'aurora-topbar-geometry.js', 'aurora-topbar-prefs.js'):
             text = (PKG / name).read_text()
             for forbidden in ('j713', 'j615', 'j616', 'j413', 'k114', 'k116', 'j700', 'panel-k114', 'panel-j'):
                 self.assertNotIn(forbidden, text.lower(), f'per-model gate {forbidden} in {name}')
@@ -61,6 +89,7 @@ import assert from 'node:assert/strict';
 import {{
     KERNEL_PRIVACY_MARGIN_PX,
     SHELL_PRIVACY_MARGIN_LOGICAL,
+    computePanelHeight,
     computeSplitLayout,
     deriveNotchBandCutout,
     isValidCutout,
@@ -91,6 +120,8 @@ for (const p of panels) {{
         assert.equal(proj.attached, p.attached);
         assert.equal(projectCutout(c, w, hHidden, 0), null);
         assert.equal(projectCutout(c, w, hShown, 2), null);
+        assert.ok(proj.minPanelHeight >= proj.top + proj.height - 1e-6);
+        assert.ok(proj.minPanelHeight >= proj.notchHeight - 1e-6);
 
         const layout = computeSplitLayout({{
             panelWidth: w,
@@ -143,6 +174,22 @@ assert.deepEqual(splitClockText('Tue Dec 8\\u200215:23:09', '15:23:09'), {{date:
 assert.deepEqual(splitClockText('\\u20073:23 PM', '\\u20073:23 PM'), {{date: '', time: '3:23 PM'}});
 assert.deepEqual(splitClockText('15:23\\u2002Dec 8', '15:23'), {{date: 'Dec 8', time: '15:23'}});
 assert.deepEqual(splitClockText('Dec 8\\u2002\\u20073:24 PM', '\\u20073:23 PM'), {{date: 'Dec 8', time: '3:24 PM'}});
+
+const pill = parseCutoutGeometry('3024 1986 1453 16 118 64 32 32 96');
+assert.equal(projectCutout(pill, 1512, 993, 0).minPanelHeight, 48);
+assert.equal(projectCutout(pill, 2016, 1324, 0).minPanelHeight, 64);
+assert.equal(projectCutout(pill, 3024, 1986, 0).minPanelHeight, 96);
+assert.equal(projectCutout(pill, 1008, 662, 0).minPanelHeight, 32);
+assert.equal(projectCutout(pill, 1680, 1104, 0).minPanelHeight, 54);
+assert.equal(projectCutout(pill, 2268, 1490, 0).minPanelHeight, 73);
+assert.equal(projectCutout(pill, 1738, 1142, 0).minPanelHeight, 56);
+assert.equal(projectCutout(pill, 1815, 1191, 0).minPanelHeight, 58);
+assert.equal(computePanelHeight(48, 32), 48);
+assert.equal(computePanelHeight(32, 32), null);
+assert.equal(computePanelHeight(48, 52), null);
+assert.equal(computePanelHeight(48.0000000001, 32), 48);
+assert.equal(computePanelHeight(0, 32), null);
+assert.equal(computePanelHeight(NaN, 32), null);
 """
         with tempfile.TemporaryDirectory() as tmp:
             test_file = Path(tmp) / 'run.mjs'

@@ -12,14 +12,18 @@ class PowerProfilesDaemonTest(unittest.TestCase):
         self.assertTrue(patch.is_file())
         self.assertIn('/sys/class/platform-profile', patch.read_text())
 
+        two_profiles = '0002-platform-profile-allow-low-power-without-performance.patch'
+        self.assertTrue((patch.parent / two_profiles).is_file())
+
         f44 = (ROOT / 'packages/power-profiles-daemon/power-profiles-daemon.spec').read_text()
         f45 = (ROOT / 'packages/power-profiles-daemon/f45/power-profiles-daemon.spec').read_text()
 
-        self.assertIn('Release:        3%{?dist}.aurora1', f44)
-        self.assertIn('Release:        4%{?dist}.aurora1', f45)
+        self.assertIn('Release:        3%{?dist}.aurora2', f44)
+        self.assertIn('Release:        4%{?dist}.aurora2', f45)
         for text in (f44, f45):
             self.assertIn('Version:        0.30', text)
             self.assertIn(f'Patch0:         {patch_name}', text)
+            self.assertIn(f'Patch1:         {two_profiles}', text)
             self.assertIn('%meson_test', text)
             self.assertIn('Provides:       ppd-service', text)
             self.assertIn('Conflicts:      ppd-service', text)

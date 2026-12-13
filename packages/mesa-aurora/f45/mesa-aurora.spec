@@ -1,10 +1,10 @@
-%global commit e186063e44a8d8191fdb74af5631d13b198a65c2
+%global commit a4a28276bee9be8ddcc8641e11a5c2d94090a121
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Epoch: 1
-Version: 26.3.0
-Release: 47%{?dist}.aurora
+Version: 27.0.0
+Release: 1%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -169,7 +169,7 @@ install -pm644 "%{SOURCE10}" LICENSE.mesa-libclc
 export MESA_GIT_SHA1_OVERRIDE=%{commit}
 options=(--prefix=/usr --libdir=lib64 --libexecdir=libexec --buildtype=release --wrap-mode=nodownload
   -Dplatforms=x11,wayland -Dgallium-drivers=asahi,radeonsi,r600,r300,iris,crocus,nouveau,zink,softpipe -Dvulkan-drivers=asahi,amd,intel,intel_hasvk,nouveau
-  -Damd-use-llvm=false -Dgallium-va=enabled
+  -Damd-options= -Dgallium-va=enabled
   -Degl=enabled -Dgbm=enabled -Dglx=dri -Dgles1=enabled -Dgles2=enabled
   -Dglvnd=enabled -Dvideo-codecs=all -Dvulkan-layers=device-select
   -Dexpat=enabled -Dzstd=enabled -Dlmsensors=enabled -Dlibunwind=disabled -Dvalgrind=disabled)
@@ -252,6 +252,9 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Sun Dec 13 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-1
+- Track Mesa a4a28276bee9 with device selection retained.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:26.3.0-47
 - Build and ship Mesa's Vulkan device-select implicit layer in
   mesa-aurora-vulkan-drivers so Wayland/X11 desktop clients prefer the

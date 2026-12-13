@@ -17,9 +17,9 @@
 #
 # Source10 is mandatory. scripts/build-rpm builds it for both supported
 # runtimes (or consumes AURORA_FLATPAK_GL_REPO_TAR). Never publish settings alone.
-%{!?commit:%global commit e186063e44a8d8191fdb74af5631d13b198a65c2}
-%{!?host_version:%global host_version 26.3.0}
-%{!?host_release:%global host_release 47%{?dist}.aurora}
+%{!?commit:%global commit a4a28276bee9be8ddcc8641e11a5c2d94090a121}
+%{!?host_version:%global host_version 27.0.0}
+%{!?host_release:%global host_release 1%{?dist}.aurora}
 %global shortcommit %{sub %{commit} 1 12}
 %global debug_package %{nil}
 %global __requires_exclude_from ^%{_datadir}/aurora-flatpak-gl/
@@ -84,6 +84,9 @@ fi
 %{_datadir}/aurora-flatpak-gl/
 
 %changelog
+* Sun Dec 13 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-1
+- Track Mesa a4a28276bee9 with device selection retained.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 26.3.0-47
 - Move with mesa-aurora 26.3.0-47 (device-select implicit Vulkan layer).
 

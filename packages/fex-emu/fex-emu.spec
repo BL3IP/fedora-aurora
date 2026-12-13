@@ -4,7 +4,7 @@
 # fex-emu.spec (f44, FEX 2604); the sysroot, its macros and the toolchain files
 # are Fedora's. The fork's submodules are pinned as extra sources in
 # sources.json at the gitlinks of %%{commit}.
-%global commit d0165c3130ad38d3a0d9903fbec46b8cb07b2d8b
+%global commit 83f95809e5bab652de97389456ef5e6d21c2c297
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 %global fex_describe FEX-%{version}-aurora-g%{shortcommit}
 %global steamtool %{_datadir}/steam/compatibilitytools.d/fex-aurora
@@ -19,7 +19,7 @@
 
 Name:       fex-emu
 Version:    2610
-Release:    13%{?dist}.aurora
+Release: 14%{?dist}.aurora
 Summary:    Fast usermode x86 and x86-64 emulator for ARM64
 
 # FEX itself is MIT, see below for the bundled libraries
@@ -382,6 +382,9 @@ fi
 %endif
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 2610-14
+- Refresh fex-emu pin to aurora-silicon/fex 83f95809e5. Rebase 0002-FEXServer native-page FUSE helper patch for upstream SquashFS.cpp changes.
+
 * Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 2610-13.aurora
 - aurora-fex-rootfs: accept the Mesa layer's x86-64 Vulkan driver as
   libvulkan_aurora.so or, before Mesa's rename, libvulkan_asahi.so.

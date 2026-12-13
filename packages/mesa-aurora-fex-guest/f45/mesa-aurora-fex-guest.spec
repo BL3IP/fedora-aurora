@@ -11,9 +11,9 @@
 #            --define 'host_release 0.12.aurora.borealis.<12-hex>%%{?dist}' ...
 # Both lines provide mesa-dri-drivers and mesa-vulkan-drivers at their own
 # version-release, which is what this package requires.
-%{!?commit:%global commit e186063e44a8d8191fdb74af5631d13b198a65c2}
-%{!?host_version:%global host_version 26.3.0}
-%{!?host_release:%global host_release 47%{?dist}.aurora}
+%{!?commit:%global commit a4a28276bee9be8ddcc8641e11a5c2d94090a121}
+%{!?host_version:%global host_version 27.0.0}
+%{!?host_release:%global host_release 1%{?dist}.aurora}
 %{!?host_epoch:%global host_epoch 1}
 %global debug_package %{nil}
 # Fedora's x86_64 build flags carry -m64 and would turn the i686 build into a
@@ -104,7 +104,7 @@ unset PKG_CONFIG_PATH
 export MESA_GIT_SHA1_OVERRIDE=%{commit}
 common=(--prefix=/usr --buildtype=release -Db_ndebug=true --wrap-mode=nodownload
   -Dplatforms=x11,wayland -Dgallium-drivers=asahi,radeonsi,r600,r300,iris,crocus,nouveau,zink,softpipe -Dvulkan-drivers=asahi,amd,intel,intel_hasvk
-  -Damd-use-llvm=false -Ddraw-use-llvm=false
+  -Damd-options= -Ddraw-use-llvm=false
   -Dvulkan-layers= -Dglx=dri -Degl=enabled -Dgbm=enabled -Dgles1=disabled -Dgles2=enabled -Dopengl=true
   -Dglvnd=enabled -Dgallium-rusticl=false -Dtools= -Dbuild-tests=false
   -Dvalgrind=disabled -Dvideo-codecs= -Dmicrosoft-clc=disabled -Dlibunwind=disabled -Dlmsensors=disabled)
@@ -215,6 +215,9 @@ fi
 %{_presetdir}/80-aurora-fex-mesa.preset
 
 %changelog
+* Sun Dec 13 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-1
+- Track Mesa a4a28276bee9 with device selection retained.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:26.3.0-47
 - Move with mesa-aurora 1:26.3.0-47 (device-select implicit Vulkan layer).
 

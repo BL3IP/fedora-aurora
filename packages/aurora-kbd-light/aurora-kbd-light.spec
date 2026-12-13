@@ -1,7 +1,7 @@
-%global commit 619dc6a05ac7f82542969e8690142f7f8e7f274b
+%global commit 0dd5c3b2e604418df078587a82d1093337e7228a
 Name: aurora-kbd-light
 Version: 0.1.0
-Release: 5%{?dist}
+Release: 6%{?dist}
 Summary: Keyboard backlight and display brightness that follow the ambient light sensor
 License: MIT
 URL: https://github.com/aurora-silicon/kbd-light
@@ -66,6 +66,9 @@ systemctl --no-reload --global --preset-mode=enable-only preset aurora-display-l
 %{_udevrulesdir}/90-aurora-kbd-light.rules
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-6
+- Refresh aurora-kbd-light pin to aurora-silicon/kbd-light 0dd5c3b2e6.
+
 * Sun Nov 29 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-5
 - Refresh to kbd-light 619dc6a0 (kbd-light#2): ship aurora-display-light user service and preset alongside aurora-kbd-light, and run make check.
 * Fri Nov 27 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-4

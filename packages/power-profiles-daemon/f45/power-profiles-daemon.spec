@@ -1,6 +1,6 @@
 Name:           power-profiles-daemon
 Version:        0.30
-Release:        4%{?dist}.aurora1
+Release:        4%{?dist}.aurora2
 Summary:        Makes power profiles handling available over D-Bus
 
 License:        GPL-3.0-or-later
@@ -9,6 +9,7 @@ Source0:        %{url}/-/archive/%{version}/%{name}-%{version}.tar.bz2
 
 # Aurora: use /sys/class/platform-profile on device tree boots without ACPI
 Patch0:         0001-platform-profile-use-the-class-interface-without-acpi.patch
+Patch1:         0002-platform-profile-allow-low-power-without-performance.patch
 
 BuildRequires:  meson
 BuildRequires:  gcc
@@ -92,6 +93,9 @@ mkdir -p %{buildroot}/%{_localstatedir}/lib/power-profiles-daemon
 %{_datadir}/gtk-doc/html/%{name}/
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.30-4.aurora2
+- Keep native Low Power switching on class devices without Performance.
+
 * Wed Nov 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.30-4.aurora1
 - Fall back to /sys/class/platform-profile when /sys/firmware/acpi/platform_profile
   is absent (device tree boots on Apple silicon, such as apple-clpc).

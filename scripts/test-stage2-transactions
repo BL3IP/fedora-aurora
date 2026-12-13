@@ -16,11 +16,13 @@ cleanup() {
 }
 trap cleanup EXIT
 dnf install -y --setopt=tsflags=noscripts rpm-build systemd-rpm-macros dtc python3 \
-    coreutils bash util-linux gzip grubby asahi-scripts createrepo_c systemd ShellCheck git gcc make
+    coreutils bash util-linux gzip dracut cpio grubby asahi-scripts createrepo_c systemd ShellCheck git gcc make
 shellcheck packages/update-aura/update-aura packages/update-aura/aurora-stage2-commit \
-    packages/update-aura/*.install scripts/test-stage2-transactions scripts/test-bootchain-upgrade > "$proof/shellcheck.log" 2>&1
+    packages/update-aura/*.install scripts/test-stage2-transactions scripts/test-kernel-repair-upgrade \
+    scripts/test-bootchain-upgrade > "$proof/shellcheck.log" 2>&1
 python3 packages/update-aura/test_bootchain.py -v > "$proof/updater-tests.log" 2>&1
 bash scripts/build-rpm update-aura > "$proof/rpmbuild.log" 2>&1
+bash scripts/test-kernel-repair-upgrade out/rpms/update-aura-*.noarch.rpm > "$proof/repair-upgrade.log" 2>&1
 # Build tiny RPMs with the kernel's real add/remove scriptlets and marker
 # installation, avoiding any kernel compilation or physical boot device.
 python3 - <<'PY'

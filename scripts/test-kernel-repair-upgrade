@@ -1,0 +1,39 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Run inside the disposable Fedora transaction container. A fresh install
+# cannot catch a release that sorts below the CTXR updater already installed.
+set -euo pipefail
+[[ $# == 1 && $(id -u) == 0 ]]
+candidate=$(realpath "$1")
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+root=$tmp/root
+mkdir "$root"
+cat > "$tmp/previous.spec" <<'SPEC'
+Name: update-aura
+Version: 20261124
+Release: 13.fc44.aurora
+Summary: Previous updater for the kernel repair upgrade test
+License: MIT
+BuildArch: noarch
+%description
+Placeholder for the old repair helper.
+%install
+mkdir -p %{buildroot}/usr/libexec/aurora
+printf '#!/bin/sh\nexit 99\n' > %{buildroot}/usr/libexec/aurora/kernel-install-repair
+chmod 755 %{buildroot}/usr/libexec/aurora/kernel-install-repair
+%files
+/usr/libexec/aurora/kernel-install-repair
+%changelog
+* Sat Dec 12 2026 Aurora Silicon <hey@djdev.me> - 20261124-13.fc44.aurora
+- Model the previous CTXR release.
+SPEC
+rpmbuild -bb --define "_topdir $tmp" "$tmp/previous.spec"
+# This root has neither a service manager nor a kernel. Run the upgraded
+# helper explicitly with the test suite's temporary BLS entries and RPM stub.
+rpm --root "$root" -i --nodeps --noscripts --notriggers "$tmp"/RPMS/noarch/update-aura-*.rpm
+rpm --root "$root" -U --nodeps --noscripts --notriggers "$candidate"
+rpm --root "$root" -q update-aura
+helper=$root/usr/libexec/aurora/kernel-install-repair
+[[ -x $helper ]]
+AURORA_REPAIR_HELPER="$helper" python3 tests/test_kernel_install_repair.py -v

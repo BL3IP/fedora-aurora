@@ -1,0 +1,30 @@
+Subject: [PATCH] drm: keep aspect scaling for Apple panel modes
+
+KWin imports the virtual modes advertised by Apple DCP without the
+Generated flag. Switching to one then disables the scaler in the same
+commit and the kernel rejects the non-physical timing.
+
+Use Full aspect for non-preferred Apple panel modes when offered.
+DCP resolves exact internal timings to themselves. Keep explicit
+overrides, custom modelines, preferred modes and external outputs on
+their existing paths.
+
+Signed-off-by: Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
+---
+--- a/src/backends/drm/drm_pipeline.cpp
++++ b/src/backends/drm/drm_pipeline.cpp
+@@ -451,8 +451,12 @@
+             }
+         } else if (m_connector->isInternal()
+                    && m_connector->scalingMode.hasEnum(DrmConnector::ScalingMode::Full_Aspect)
+-                   && (m_pending.mode->flags() & OutputModeline::Flag::Generated)
+-                   && !(m_pending.mode->flags() & OutputModeline::Flag::Custom)) {
++                   && !(m_pending.mode->flags() & OutputModeline::Flag::Custom)
++                   // Apple DCP also lists scaled modes as non-preferred connector
++                   // modes. Selecting one with scaling disabled fails the modeset.
++                   && ((m_pending.mode->flags() & OutputModeline::Flag::Generated)
++                       || (!(m_pending.mode->flags() & OutputModeline::Flag::Preferred)
++                           && gpu()->drmDevice()->driverName() == "apple"))) {
+             commit->addEnum(m_connector->scalingMode, DrmConnector::ScalingMode::Full_Aspect);
+         } else if (m_connector->scalingMode.hasEnum(DrmConnector::ScalingMode::None)) {
+             commit->addEnum(m_connector->scalingMode, DrmConnector::ScalingMode::None);

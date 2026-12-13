@@ -1,6 +1,6 @@
 Name:    kwin
 Version: 6.8.2
-Release: 3%{?dist}.aurora3
+Release: 3%{?dist}.aurora4
 Summary: KDE Window manager
 
 License: BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only) AND MIT
@@ -26,6 +26,8 @@ Patch0: 0001-nightlight-ambient-white-point.patch
 # Aurora: the Mission Control key (F3 on Apple keyboards, Qt::Key_LaunchA)
 # also toggles the overview, next to Meta+W
 Patch2: 0002-overview-mission-control-key.patch
+# Apple DCP lists scaled panel modes alongside physical timings (Linux #5987).
+Patch3: 0003-drm-apple-panel-scaling.patch
 
 
 # Base
@@ -301,6 +303,9 @@ sed -i \
 
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 6.8.2-3.aurora4
+- Keep full-aspect scaling when selecting virtual Apple panel modes
+
 * Mon Nov 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.2-3.aurora3
 - Turn the ambient white point on by default (AmbientWhitePoint in kwinrc).
   KWin claims the light sensor for it only when an IIO device has the

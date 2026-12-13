@@ -39,13 +39,20 @@ if [ -r "$dt/aliases/wifi0" ]; then
 fi
 if [ -n "$wifi" ] && tr '\000' '\n' < "$dt$wifi/compatible" | grep -qxF pci14c3,7932; then
   radio_ready=true
+  # Match bt7932_b1_names in mt7932_bt_pcie.c. The driver validates
+  # the image and selects the first usable file in this order.
+  if ! has_firmware mediatek/mt7932/bt-b1.bin &&
+     ! has_firmware mediatek/MT7932B1_OS_TypeB_2.0.177.0_260706180356.bin &&
+     ! has_firmware mediatek/MT7932B1_OS_TypeB_0.1.133.0_260128190103.bin; then
+    echo "Aurora: MT7932 B1 firmware missing; peripheral probe deferred" >&2
+    radio_ready=false
+  fi
   for name in \
     mediatek/mt7932/IZUBA_WIFI_MT7932_patch_mcu_1_2_hdr.bin \
     mediatek/mt7932/IZUBA_W7932_2.bin \
     mediatek/mt7932/ppr.bin mediatek/mt7932/oca2.bin \
     mediatek/mt7932/wcal.bin mediatek/mt7932/config-original.bin \
     mediatek/MT7932B0_OS_TypeB_0.1.44.0_241001003711.bin \
-    mediatek/MT7932B1_OS_TypeB_0.1.133.0_260128190103.bin \
     mediatek/MT7932_PTB_IzubaA_0.1.0.0_20251021141303.ptx \
     mediatek/j700-mt7932-btcal.bin mediatek/j700-mt7932-bdaddr.bin \
     mediatek/mt7932/policy/world-XZ.bin; do

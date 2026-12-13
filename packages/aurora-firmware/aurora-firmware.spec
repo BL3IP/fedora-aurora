@@ -1,6 +1,6 @@
 Name: aurora-firmware
 Version: 44
-Release: 9%{?dist}
+Release: 10%{?dist}
 Summary: Aurora device firmware and peripheral ordering
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -49,6 +49,9 @@ install -Dm644 %{_sourcedir}/90-aurora-peripherals.preset %{buildroot}/usr/lib/s
 /usr/lib/systemd/system-preset/90-aurora-peripherals.preset
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-10
+- Accept all MT7932 B1 firmware names supported by the Bluetooth driver.
+
 * Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-9
 - Depend on the renamed aurora-firmware dracut module from
   aurora-vendor-firmware >= 20261207.

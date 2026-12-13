@@ -120,6 +120,31 @@ class PeripheralAdmissionTests(unittest.TestCase):
             self.assertEqual(calls, ['dockchannel-hid', 'aop'])
             self.assertIn(b'required firmware is missing: ' + MT7932_FIRMWARE[0].encode(), stderr)
 
+    def test_mt7932_b1_names_follow_the_driver(self):
+        old = 'mediatek/MT7932B1_OS_TypeB_0.1.133.0_260128190103.bin'
+        new = 'mediatek/MT7932B1_OS_TypeB_2.0.177.0_260706180356.bin'
+        stable = 'mediatek/mt7932/bt-b1.bin'
+        for prefix in ('', 'vendor/'):
+            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                self.firmware(root, *(prefix + f for f in MT7932_FIRMWARE if f != old))
+                # A similarly named file and an empty alias cannot satisfy B1.
+                self.firmware(root, prefix + new + '.bak')
+                alias = root / 'firmware' / (prefix + stable)
+                alias.touch()
+                calls, stderr = self.admit(root, M2, radio='pci14c3,7932', bluetooth=True)
+                self.assertEqual(calls, ['dockchannel-hid', 'aop'])
+                self.assertIn(b'B1', stderr)
+                for image in (new, stable, old):
+                    with self.subTest(image=image):
+                        self.firmware(root, prefix + image)
+                        calls, stderr = self.admit(root, M2)
+                        self.assertEqual(calls, ['dockchannel-hid', 'aop', 'mt7932-fullmac'], stderr)
+                        calls, stderr = self.admit(root, M2, bluetooth=True)
+                        self.assertEqual(calls, ['dockchannel-hid', 'aop', 'mt7932-fullmac',
+                                                 'mt7932_bt_pcie'], stderr)
+                        (root / 'firmware' / (prefix + image)).unlink()
+
     def test_selection_follows_the_device_tree_not_the_board(self):
         # The same board name with a Broadcom radio and an ALS that names no
         # calibration file: aop loads and the MT7932 drivers stay out.

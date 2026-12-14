@@ -180,10 +180,16 @@ tools_options=("${tools_options[@]/#-Dvulkan-layers=*/-Dvulkan-layers=}")
 meson setup tools "${tools_options[@]}" \
   --pkg-config-path="$PWD/mesa-libclc" -Dstatic-libclc=all \
   -Dllvm=enabled -Ddraw-use-llvm=true -Dgallium-rusticl=true -Dbuild-tests=false
-ninja -C tools %{?_smp_mflags} src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 src/asahi/clc/asahi_clc src/gallium/targets/rusticl/libRusticlOpenCL.so.1.0.0 \
+# Mesa moves the AGX sources from src/asahi to src/aurora; the tool keeps its name.
+if [ -d src/aurora/clc ]; then
+  asahi_clc=src/aurora/clc/asahi_clc
+else
+  asahi_clc=src/asahi/clc/asahi_clc
+fi
+ninja -C tools %{?_smp_mflags} src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 "$asahi_clc" src/gallium/targets/rusticl/libRusticlOpenCL.so.1.0.0 \
   src/gallium/targets/lavapipe/libvulkan_lvp.so src/gallium/targets/lavapipe/lvp_icd.aarch64.json
 printf "[binaries]\nmesa_clc = '%s'\nvtn_bindgen2 = '%s'\nasahi_clc = '%s'\n" \
-  "$PWD/tools/src/compiler/clc/mesa_clc" "$PWD/tools/src/compiler/spirv/vtn_bindgen2" "$PWD/tools/src/asahi/clc/asahi_clc" > tools.ini
+  "$PWD/tools/src/compiler/clc/mesa_clc" "$PWD/tools/src/compiler/spirv/vtn_bindgen2" "$PWD/tools/$asahi_clc" > tools.ini
 meson setup build "${options[@]}" --native-file tools.ini -Dgallium-rusticl=false -Dllvm=disabled -Ddraw-use-llvm=false -Dspirv-tools=disabled -Dmesa-clc=system -Dprecomp-compiler=system -Dbuild-tests=true
 ninja -C build %{?_smp_mflags}
 

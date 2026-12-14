@@ -112,12 +112,18 @@ drivers=(-Dllvm=disabled -Dspirv-tools=disabled -Dmesa-clc=system -Dprecomp-comp
   --native-file tools.ini)
 # The CL compilers run on the build machine and need LLVM.
 PKG_CONFIG_LIBDIR=/usr/lib64/pkgconfig:/usr/share/pkgconfig meson setup tools "${common[@]}" --libdir=lib64 -Dllvm=enabled
-ninja -C tools %{?_smp_mflags} src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 src/asahi/clc/asahi_clc
+# Mesa moves the AGX sources from src/asahi to src/aurora; the tool keeps its name.
+if [ -d src/aurora/clc ]; then
+  asahi_clc=src/aurora/clc/asahi_clc
+else
+  asahi_clc=src/asahi/clc/asahi_clc
+fi
+ninja -C tools %{?_smp_mflags} src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 "$asahi_clc"
 cat > tools.ini <<X
 [binaries]
 mesa_clc = '$PWD/tools/src/compiler/clc/mesa_clc'
 vtn_bindgen2 = '$PWD/tools/src/compiler/spirv/vtn_bindgen2'
-asahi_clc = '$PWD/tools/src/asahi/clc/asahi_clc'
+asahi_clc = '$PWD/tools/$asahi_clc'
 X
 PKG_CONFIG_LIBDIR=/usr/lib64/pkgconfig:/usr/share/pkgconfig meson setup b64 "${common[@]}" "${drivers[@]}" --libdir=lib64
 ninja -C b64 %{?_smp_mflags}

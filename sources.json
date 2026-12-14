@@ -693,6 +693,15 @@
     "archive_file": "power-profiles-daemon-0.30.tar.bz2",
     "sha256": "528ee5b8ca0a27d8d66128ebf850e23be9571dc130cf2a82dd2463dac7d3a92f"
   },
+  "fwupd": {
+    "repository": "https://github.com/fwupd/fwupd",
+    "commit": "985c4cdc618377cd8aac96a3866230ed5a8602a2",
+    "version": "2.1.10",
+    "source_url": "https://github.com/fwupd/fwupd/releases/download/2.1.10/fwupd-2.1.10.tar.xz",
+    "archive_root": "fwupd-2.1.10",
+    "archive_file": "fwupd-2.1.10.tar.xz",
+    "sha256": "cb23ab505cabaf616dacfc199f710f883329e8782ca3aa67548bdb7181d62fab"
+  },
   "gnome-control-center": {
     "repository": "https://gitlab.gnome.org/GNOME/gnome-control-center",
     "commit": "40a03b9566ccf352206ed3375a8c6c753ebfe915",

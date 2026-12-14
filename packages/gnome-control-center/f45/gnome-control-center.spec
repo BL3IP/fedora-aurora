@@ -16,7 +16,7 @@
 
 Name:           gnome-control-center
 Version:        51.1
-Release:        1%{?dist}.aurora4
+Release:        1%{?dist}.aurora5
 Summary:        Utilities to configure the GNOME desktop
 
 License:        GPL-2.0-or-later AND CC0-1.0
@@ -41,6 +41,9 @@ Patch2:         0003-mouse-Offer-host-trackpad-click-levels.patch
 Patch3:         0004-privacy-bolt-Restore-the-D-Bus-property-names-in-the.patch
 
 %gnome_check_version
+
+Patch4:         device-security.patch
+Requires:       fwupd >= 2.1.10-1%{?dist}.aurora1
 
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  blueprint-compiler >= %{blueprint_compiler_version}

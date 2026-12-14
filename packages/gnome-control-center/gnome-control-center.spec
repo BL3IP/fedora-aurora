@@ -18,7 +18,7 @@
 
 Name:           gnome-control-center
 Version:        50.4
-Release:        1%{?dist}.aurora3
+Release:        1%{?dist}.aurora4
 Summary:        Utilities to configure the GNOME desktop
 
 License:        GPL-2.0-or-later AND CC0-1.0
@@ -38,6 +38,9 @@ Patch1:         0002-mouse-Add-a-touchpad-scroll-speed-slider.patch
 
 # Aurora: host-driven Force Touch presets
 Patch2:         0003-mouse-Offer-host-trackpad-click-levels.patch
+
+Patch3:         device-security.patch
+Requires:       fwupd >= 2.1.10-1%{?dist}.aurora1
 
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  blueprint-compiler >= %{blueprint_compiler_version}

@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 74%{?dist}
+Release: 75%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -465,6 +465,12 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-75
+- aurora-gnome-topbar: compute native-to-logical scale for live kernel
+  capture_indicator on cutout-less panels from logical_width / native_panel_width
+  so fractional scaling and display-controller scaled HiDPI modes keep the
+  dot keepout centred accurately.
+
 * Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-74
 - aurora-gnome-topbar: tighten dot-to-pill clearance and split-button horizontal
   padding (6 px) so a live kernel capture dot sits centred in its slot with ~1

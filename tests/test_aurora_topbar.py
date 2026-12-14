@@ -103,6 +103,7 @@ import {{
     KERNEL_PRIVACY_MARGIN_PX,
     SHELL_PRIVACY_MARGIN_LOGICAL,
     computeIndicatorKeepout,
+    computeNativeIndicatorScale,
     computePanelHeight,
     computeSplitLayout,
     deriveNotchBandCutout,
@@ -111,6 +112,7 @@ import {{
     parseCaptureIndicator,
     parseCutoutGeometry,
     parseDtCutout,
+    parsePreferredPanelWidth,
     projectCutout,
     splitClockText,
 }} from {json.dumps(geom_url)};
@@ -268,6 +270,20 @@ assert.equal(normalizeLayoutMode('right'), 'right');
 assert.equal(normalizeLayoutMode(''), 'split');
 assert.equal(normalizeLayoutMode('unknown'), 'split');
 assert.equal(normalizeLayoutMode(null), 'split');
+
+// Cutout-less panel (2408x1506 native) across fractional & DCP-scaled modes (100-200%):
+// capture_indicator is always in native panel pixels, so monitorWidth / nativePanelWidth
+// keeps the dot keepout centred even when logicalScale is 1x or 2x on a scaled mode.
+assert.equal(parsePreferredPanelWidth('2408x1506\\n4816x3012\\n1928x1204\\n'), 2408);
+const dotNative = parseCaptureIndicator('camera 1197 25 14 14 dot');
+for (const [mw, rawScale] of [[2408, 1], [1928, 1], [1606, 2], [1384, 2], [1204, 2]]) {{
+    const s = computeNativeIndicatorScale({{
+        cutoutProj: null, nativePanelWidth: 2408, monitorWidth: mw, logicalScale: rawScale,
+    }});
+    const keep = computeIndicatorKeepout(null, dotNative, {{scale: s, panelWidth: mw}});
+    assert.ok(keep);
+    assert.ok(Math.abs(keep.center - mw / 2) <= 1.0, `dot centre off at mw=${{mw}}`);
+}}
 """
         with tempfile.TemporaryDirectory() as tmp:
             test_file = Path(tmp) / 'run.mjs'

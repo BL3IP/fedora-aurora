@@ -1,7 +1,7 @@
-%global commit d5b3dcdbc25aa2aef29f973ba2c57bc3d1264f2d
+%global commit 5c213d0323b8fdc298e44f91ca46b512ec4a7b1d
 Name: aurora-audio
 Version: 4.1
-Release: 26%{?dist}
+Release: 27%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio

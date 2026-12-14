@@ -11,9 +11,9 @@
 #            --define 'host_release 0.12.aurora.borealis.<12-hex>%%{?dist}' ...
 # Both lines provide mesa-dri-drivers and mesa-vulkan-drivers at their own
 # version-release, which is what this package requires.
-%{!?commit:%global commit a4a28276bee9be8ddcc8641e11a5c2d94090a121}
+%{!?commit:%global commit 53d0ae50e04548032bc649f8d0fae3baca530808}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 2%{?dist}.aurora}
+%{!?host_release:%global host_release 3%{?dist}.aurora}
 %{!?host_epoch:%global host_epoch 1}
 %global debug_package %{nil}
 # Fedora's x86_64 build flags carry -m64 and would turn the i686 build into a
@@ -215,6 +215,9 @@ fi
 %{_presetdir}/80-aurora-fex-mesa.preset
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-3
+- Track aurora-silicon/mesa aurora-wip at 53d0ae50e045.
+
 * Sun Dec 13 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-2
 - Keep Mesa builds in sync with the Flatpak driver search path fix.
 

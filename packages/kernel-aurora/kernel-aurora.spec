@@ -212,6 +212,10 @@ fi
 * Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-62
 - Bump kernel-aurora to aurora-silicon/linux 488bd03352d9 (T6040/T6000 27.2 GPU support).
 
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-61
+- Track aurora-silicon/linux main at acc5677327eb (#6020 T6041 nub_spmi3/nub_spmi4,
+  #6005, #5983 THP, #6014, #6018, #6008, #6017, #5991, #6022).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-60
 - kernel-aurora-core requires update-m1n1 >= 20261107-6 (satisfied by
   update-aura, which provides update-m1n1 = 20261124-19 and later). An

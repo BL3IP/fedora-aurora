@@ -1,7 +1,7 @@
-%global commit 9f762250c4edd43a7193955bfad346a1268cf93a
+%global commit 461e3d81ae55bb3079c094106be1c1de4c9bc242
 Name: aurora-fido
 Version: 0.2.0
-Release: 5%{?dist}
+Release: 6%{?dist}
 Summary: Touch ID as a FIDO2/U2F security key (opt in)
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-sep-userspace

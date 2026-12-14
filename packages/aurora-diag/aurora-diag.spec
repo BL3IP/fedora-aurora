@@ -1,7 +1,7 @@
-%global commit 7a724495275624d7bc824c4e6780f66efbc8ecfb
+%global commit 36b412e55329193769d093087ed5e57db0c150f2
 Name: aurora-diag
 Version: 0.6.0
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: Bring-up diagnostics for Apple silicon Macs (development only)
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-diag
@@ -53,6 +53,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_datadir}/applications/org.aurorasilicon.Diag.desktop
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.6.0-3
+- Track aurora-silicon/aurora-diag main at 36b412e55329 (#47-#54).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.6.0-2
 - Refresh aurora-diag pin to aurora-silicon/aurora-diag 7a72449527.
 

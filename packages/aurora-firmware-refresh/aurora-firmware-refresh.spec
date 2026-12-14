@@ -1,9 +1,9 @@
-%global commit adfb62f3f703a2f78d0954e48cfa1b76b1db6762
+%global commit fe437af44aa22775d876441a9afb70adcccc8f8a
 %global refreshdir %{_prefix}/lib/aurora-firmware-refresh
 
 Name: aurora-firmware-refresh
 Version: 20261213
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: Refresh the firmware supplied by the Aurora installer
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -54,6 +54,9 @@ PYTHONPATH=%{buildroot}%{refreshdir} %{python3} -B %{SOURCE2}
 %{refreshdir}/
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261213-2
+- Track aurora-silicon/aurora-installer main at fe437af44aa2 (#404).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261213-1
 - Refresh aurora-firmware-refresh pin to aurora-silicon/aurora-installer adfb62f3f7.
 

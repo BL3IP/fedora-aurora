@@ -17,9 +17,9 @@
 #
 # Source10 is mandatory. scripts/build-rpm builds it for both supported
 # runtimes (or consumes AURORA_FLATPAK_GL_REPO_TAR). Never publish settings alone.
-%{!?commit:%global commit 53d0ae50e04548032bc649f8d0fae3baca530808}
+%{!?commit:%global commit b1866b40098ce17927a7673756095c72dc4e79dd}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 3%{?dist}.aurora}
+%{!?host_release:%global host_release 4%{?dist}.aurora}
 %global shortcommit %{sub %{commit} 1 12}
 %global debug_package %{nil}
 %global __requires_exclude_from ^%{_datadir}/aurora-flatpak-gl/
@@ -102,6 +102,9 @@ fi
 %{_datadir}/aurora-flatpak-gl/
 
 %changelog
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 27.0.0-4
+- Track aurora-silicon/mesa aurora-wip at b1866b40098c.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-3
 - Track aurora-silicon/mesa aurora-wip at 53d0ae50e045.
 

@@ -16,7 +16,7 @@
 
 Name:           gnome-control-center
 Version:        51.1
-Release:        1%{?dist}.aurora4
+Release:        1%{?dist}.aurora5
 Summary:        Utilities to configure the GNOME desktop
 
 License:        GPL-2.0-or-later AND CC0-1.0
@@ -39,6 +39,9 @@ Patch2:         0003-mouse-Offer-host-trackpad-click-levels.patch
 
 # Upstream GNOME #3842 (f499bf38): restore bolt D-Bus property nicks broken in 51.1
 Patch3:         0004-privacy-bolt-Restore-the-D-Bus-property-names-in-the.patch
+
+# Thunderbolt page: "No Thunderbolt Devices Connected" when the USB4 domain is on demand (Apple Silicon)
+Patch4:         0005-privacy-bolt-Say-No-Thunderbolt-Devices-Connected-on-demand.patch
 
 %gnome_check_version
 
@@ -251,6 +254,12 @@ rm -rf $RPM_BUILD_ROOT%{_datadir}/gnome/cursor-fonts
 %dir %{_datadir}/gnome/wm-properties
 
 %changelog
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora5
+- Thunderbolt page: with nothing connected, Apple Silicon Macs have no USB4
+  domain yet (it is registered on connect), so say "No Thunderbolt Devices
+  Connected" instead of "No Thunderbolt Support" when the kernel's
+  thunderbolt bus exists.
+
 * Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora4
 - Backport upstream GNOME #3842 (f499bf38) restoring bolt D-Bus property names
   in GParamSpec nicks so Privacy > Thunderbolt detects active boltd domains

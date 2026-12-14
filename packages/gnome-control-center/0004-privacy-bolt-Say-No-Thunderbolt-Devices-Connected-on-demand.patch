@@ -1,0 +1,58 @@
+From fec3cebec00eda29fc58621d0930daa39a970908 Mon Sep 17 00:00:00 2001
+From: Ryan Murray <ryan@aurorasilicon.org>
+Date: Mon, 14 Dec 2026 14:33:19 +1100
+Subject: [PATCH] privacy/bolt: say "No Thunderbolt Devices Connected" when the
+ domain is on demand
+
+When boltd reports an unknown security level the page says "No
+Thunderbolt Support". Some USB4 controllers (Apple Silicon) only power
+up and register their Thunderbolt domain while a device is connected, so
+with nothing plugged in boltd has no domain and no security level even
+though the kernel supports Thunderbolt/USB4 and /sys/bus/thunderbolt
+exists. Show "No Thunderbolt Devices Connected" in that case; the page
+already updates when the security level changes, so it switches to the
+device list once a device is connected.
+---
+ panels/privacy/bolt/cc-bolt-page.c | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/panels/privacy/bolt/cc-bolt-page.c b/panels/privacy/bolt/cc-bolt-page.c
+index cb31434..35537a1 100644
+--- a/panels/privacy/bolt/cc-bolt-page.c
++++ b/panels/privacy/bolt/cc-bolt-page.c
+@@ -508,6 +508,7 @@ cc_bolt_page_set_no_thunderbolt (CcBoltPage *self,
+               "an unsupported security level in the BIOS.");
+     }
+ 
++  adw_status_page_set_title (self->notb_page, _("No Thunderbolt Support"));
+   adw_status_page_set_description (self->notb_page, msg);
+   gtk_stack_set_visible_child_name (self->container, "no-thunderbolt");
+ }
+@@ -554,6 +555,24 @@ cc_bolt_page_name_owner_changed (CcBoltPage *self)
+       break;
+     }
+ 
++  if (notb && sl == BOLT_SECURITY_UNKNOWN &&
++      g_file_test ("/sys/bus/thunderbolt", G_FILE_TEST_IS_DIR))
++    {
++      /* The kernel supports Thunderbolt/USB4 but no domain exists yet.
++       * Some controllers (Apple Silicon USB4) only power up and register
++       * their domain while a device is connected, so the security level
++       * stays unknown until then: say that nothing is connected rather
++       * than that the system lacks support. The page updates when the
++       * security level changes. */
++      adw_status_page_set_title (self->notb_page, _("No Thunderbolt Devices Connected"));
++      adw_status_page_set_description (self->notb_page,
++                                       _("Connect a Thunderbolt or USB4 device to see it here."));
++      gtk_stack_set_visible_child_name (self->container, "no-thunderbolt");
++      devices_table_clear_entries (self->devices, self);
++      gtk_widget_set_visible (GTK_WIDGET (self->headerbar_box), FALSE);
++      return;
++    }
++
+   if (notb)
+     {
+       /* security level is unknown or un-handled */
+-- 
+2.54.0
+

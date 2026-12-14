@@ -18,7 +18,7 @@
 
 Name:           gnome-control-center
 Version:        50.4
-Release:        1%{?dist}.aurora3
+Release:        1%{?dist}.aurora4
 Summary:        Utilities to configure the GNOME desktop
 
 License:        GPL-2.0-or-later AND CC0-1.0
@@ -38,6 +38,9 @@ Patch1:         0002-mouse-Add-a-touchpad-scroll-speed-slider.patch
 
 # Aurora: host-driven Force Touch presets
 Patch2:         0003-mouse-Offer-host-trackpad-click-levels.patch
+
+# Thunderbolt page: "No Thunderbolt Devices Connected" when the USB4 domain is on demand (Apple Silicon)
+Patch3:         0004-privacy-bolt-Say-No-Thunderbolt-Devices-Connected-on-demand.patch
 
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  blueprint-compiler >= %{blueprint_compiler_version}
@@ -250,6 +253,12 @@ rm -rf $RPM_BUILD_ROOT%{_datadir}/gnome/cursor-fonts
 %dir %{_datadir}/gnome/wm-properties
 
 %changelog
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.4-1.aurora4
+- Thunderbolt page: with nothing connected, Apple Silicon Macs have no USB4
+  domain yet (it is registered on connect), so say "No Thunderbolt Devices
+  Connected" instead of "No Thunderbolt Support" when the kernel's
+  thunderbolt bus exists.
+
 * Sat Dec 12 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.4-1.aurora3
 - Offer Light, Medium and Firm on host-controlled Force Touch trackpads
 

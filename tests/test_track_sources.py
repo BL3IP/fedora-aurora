@@ -67,9 +67,11 @@ class FedoraSpecTests(unittest.TestCase):
     def test_aura_bumps_release_and_records_a_changelog_entry(self):
         before = int(module.tl.spec_field(self.spec('aura'), 'Release').split('%')[0])
         version = module.tl.spec_field(self.spec('aura'), 'Version')
+        stage1 = self.pins['aura']['extra_sources']['aura-stage1']['commit']
         notes = module.update_recipe(self.root, self.item('aura'), TODAY)
         text = self.spec('aura')
         self.assertIn(f'%global commit {NEW}\n', text)
+        self.assertIn(f'%global stage1_commit {stage1}\n', text)
         self.assertIn(f'%autosetup -n aura-{NEW}\n', text)
         self.assertEqual(int(module.tl.spec_field(text, 'Release').split('%')[0]), before + 1)
         self.assertIn(f'%changelog\n* Fri Oct 23 2026 Aurora Silicon <hey@djdev.me> - {version}-{before + 1}\n'

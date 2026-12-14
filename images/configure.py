@@ -39,6 +39,8 @@ PACKAGES = {
     "components/base.xml": ("Common", [
         "aurora-release", "aurora-repos", "aurora-logos", "aurora-platform", "aurora-remix-scripts",
         "aurora-firstboot", "aurora-secboot", "aurora-sep",
+        # First boot needs Wi-Fi sync even when weak dependencies are disabled.
+        "aurora-wifisync",
         # Secure Enclave disk passwords: first boot seals an encrypted root to
         # the owner's password where the enclave can open it at boot.
         "aurora-sep-luks",

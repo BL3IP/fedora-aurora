@@ -1,9 +1,9 @@
-%global commit 0110d2299a7056d5494f5054795b06ab661a971a
+%global commit 1f64fff6dd0608df4f5aba63e3513a38d4da7dc6
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Version: 27.0.0
-Release: 5%{?dist}.aurora
+Release: 6%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa

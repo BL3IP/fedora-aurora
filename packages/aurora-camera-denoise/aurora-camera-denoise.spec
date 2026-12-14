@@ -1,7 +1,7 @@
-%global commit 3e9afc483fa1ca5108de7ced760a368ab85aecb8
+%global commit f869f1d978667b19d3a66ee18a4cc9c9c2e13d96
 Name: aurora-camera-denoise
 Version: 0.1.0
-Release: 16%{?dist}
+Release: 17%{?dist}
 Summary: Noise filter for the built-in camera on Apple silicon
 License: MIT
 URL: https://github.com/aurora-silicon/camera-denoise
@@ -85,6 +85,9 @@ install -Dm644 %{SOURCE1} %{buildroot}%{_userpresetdir}/80-aurora-camera-denoise
 %{_datadir}/aurora-camera-denoise/framing/
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-17
+- Track aurora-silicon/camera-denoise main at f869f1d97866 (#31).
+
 * Fri Dec 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-16
 - Update to 3e9afc48 so Center Stage is available on the K114s right after a
   boot (camera-denoise#30).

@@ -1,10 +1,10 @@
-%global commit adfb62f3f703a2f78d0954e48cfa1b76b1db6762
+%global commit fe437af44aa22775d876441a9afb70adcccc8f8a
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
 %global snapdate 20261213
 
 Name: aurora-wifi-firmware
 Version: 0.3
-Release: 7.%{snapdate}git%{shortcommit}%{?dist}
+Release: 8.%{snapdate}git%{shortcommit}%{?dist}
 Summary: Keep the Wi-Fi and Bluetooth firmware on the stub firmware's restore image
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-installer/tree/main/tools/wifi-firmware
@@ -59,6 +59,9 @@ install -Dm644 %{SOURCE1} %{buildroot}%{_presetdir}/80-aurora-wifi-firmware.pres
 %{_presetdir}/80-aurora-wifi-firmware.preset
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.3-8.20261213gitfe437af
+- Track aurora-silicon/aurora-installer main at fe437af44aa2 (#404).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.3-7
 - Refresh aurora-wifi-firmware pin to aurora-silicon/aurora-installer adfb62f3f7.
 

@@ -1,11 +1,11 @@
 # Aurora's Steam: the aurora-steam-native launcher for Valve's native ARM64
 # Linux client, plus `steam` so that `dnf install steam` installs it. Valve's
 # client is downloaded per user on the first start; nothing from Valve ships.
-%global commit d435b60da69ddcb8c251daf5a92e4e1f7600bfd1
+%global commit 911fe1fc5b4a1c65435dbae590aa636a18a32751
 %global lib %{_libexecdir}/aurora-steam-native
 Name: aurora-steam-native
 Version: 0
-Release: 8.gitd435b60%{?dist}
+Release: 9.git911fe1f%{?dist}
 Summary: Valve's native ARM64 Steam client in a 4 KiB page process tree
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-steam-native
@@ -126,6 +126,9 @@ python3 %{SOURCE6} install-steam-arm64.py
 %{_datadir}/applications/steam.desktop
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0-9.git911fe1f
+- Track aurora-silicon/aurora-steam-native main at 911fe1fc5b4a (#45).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0-8.gitd435b60
 - Refresh aurora-steam-native pin to aurora-silicon/aurora-steam-native d435b60da6.
 

@@ -40,6 +40,9 @@ ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nod
 * Mon Dec 14 2026 Aurora Silicon - 2026.07-22
 - Map all Apple DRAM banks and support T8152 EFI boot (870bd78147dd).
 
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-21
+- Track aurora-silicon/u-boot aurora-wip at c34d0d8c0a92 (#84, #87).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-20
 - Refresh uboot-aurora pin to aurora-silicon/u-boot 44d2a3e624.
 

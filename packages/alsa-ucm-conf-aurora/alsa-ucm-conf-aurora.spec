@@ -1,7 +1,7 @@
-%global commit aab219ccc3cb2ec15f525b7ee2a9d71b79c0f5ed
+%global commit 8a44b54f2c10495f3b123d741dfc54e75dfd950f
 Name: alsa-ucm-conf-aurora
 Version: 10
-Release: 13%{?dist}
+Release: 14%{?dist}
 Summary: Aurora ALSA use-case profiles
 License: BSD-3-Clause
 URL: https://github.com/aurora-silicon/alsa-ucm-conf-asahi
@@ -36,6 +36,9 @@ cp -a ucm2 %{buildroot}%{_datadir}/alsa/
 %{_datadir}/alsa/ucm2/*
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 10-14
+- Track aurora-silicon/alsa-ucm-conf-asahi main at aae9ee77ad71 (#34).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 10-13
 - Refresh alsa-ucm-conf-aurora pin to aurora-silicon/alsa-ucm-conf-asahi aab219ccc3.
 

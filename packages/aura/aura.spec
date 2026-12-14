@@ -94,6 +94,9 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 * Mon Dec 14 2026 Aurora Silicon - 1.0.0~b21-1
 - Build both stages and the matching tools from the b21 release.
 
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b20-5
+- Refresh ESP Stage 2 to b8c198bdd3c1 (#797, #825) and retain Stage 1 at faaeed17.
+
 * Sat Dec 12 2026 Aurora Silicon <hey@djdev.me> - 1.0.0~b20-4
 - Refresh ESP Stage 2 to 92bd56f8a310 and retain the Stage 1 sources.
 

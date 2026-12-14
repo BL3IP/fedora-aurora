@@ -1,9 +1,9 @@
-%global commit 1f64fff6dd0608df4f5aba63e3513a38d4da7dc6
+%global commit e6b8a5cf4c1112d951fc7861685786d459cc3c0d
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Version: 27.0.0
-Release: 6%{?dist}.aurora
+Release: 7%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -250,8 +250,11 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
-* Mon Dec 14 2026 Aurora Silicon - 27.0.0-3
-- Track aurora-silicon/mesa aurora-wip at b5b114b.
+* Tue Dec 15 2026 Aurora Silicon - 27.0.0-7
+- Bump Mesa, FEX guest, and Flatpak GL to aurora-wip e6b8a5cf4c11 (includes mesa#2747 GCC LTO test fix).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-3
+- Track aurora-silicon/mesa aurora-wip at 53d0ae50e045.
 
 * Sun Dec 13 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-2
 - Keep Mesa builds in sync with the Flatpak driver search path fix.

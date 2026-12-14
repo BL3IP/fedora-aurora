@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.77.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.78.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,8 +256,11 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
-* Mon Dec 14 2026 Aurora Silicon - 1.0.0~alpha.2-0.77.20261214git4091f39967ae
-- Track aurora-silicon/speakerguardd main at 4091f39.
+* Tue Dec 15 2026 Aurora Silicon - 1.0.0~alpha.2-0.78.20261214git4091f39967ae
+- Track speakerguardd 4091f39967ae.
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.77.20261213gite64f21f
+- Track aurora-silicon/speakerguardd main at e64f21f41e55 (#361, #383, #393).
 
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.76.20261213gitc7c47c818ec2
 - Refresh speakerguardd-v2 pin to aurora-silicon/speakerguardd c7c47c818e.

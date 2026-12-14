@@ -1,7 +1,7 @@
-%global commit d5b3dcdbc25aa2aef29f973ba2c57bc3d1264f2d
+%global commit 832d5a3f08f890d2b2f0347be46ae95bd0e4f317
 Name: aurora-audio
 Version: 4.1
-Release: 26%{?dist}
+Release: 28%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -82,9 +82,9 @@ python3 -I %{SOURCE7} %{SOURCE4} legacy-full legacy-speakers
 %check
 make install DESTDIR="$PWD/check-root" PREFIX=/usr
 wp=check-root/usr/share/wireplumber/wireplumber.conf.d/99-asahi.conf
-# No speaker graph, speaker FIR or speaker rule of the Asahi stack.
+# No speaker graph, speaker FIR or speaker rule of the Asahi stack (ignore comments).
 test -z "$(find check-root/usr/share/asahi-audio \( -name 'graph*.json' -o -name '*.wav' \) -print)"
-if grep -Eq 'graph[^"/]*\.json|RawSpeakers|asahi-lock-volume' "$wp"; then
+if grep -Ev '^[[:space:]]*#' "$wp" | grep -Eq 'graph[^"/]*\.json|RawSpeakers|asahi-lock-volume'; then
     echo '99-asahi.conf still creates or locks a speaker path' >&2; exit 1
 fi
 test ! -e check-root/usr/share/wireplumber/scripts/device/asahi-lock-volume.lua
@@ -147,6 +147,13 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-28
+- Move to asahi-audio 832d5a3f: plugging headphones into a Mac's built-in
+  jack always gives sound. A mute or a zero volume stored for the jack is
+  not applied when something is plugged in, and the jack starts at 50 %
+  instead of 40 % (asahi-audio#65, #66). The Mac's own sound cards are named
+  after the Mac (asahi-audio#59).
+
 * Fri Dec 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-26
 - Move to asahi-audio d5b3dcdb: S/PDIF outputs stay below the built-in
   speakers, so a dock no longer takes the default output before one is

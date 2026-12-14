@@ -1,0 +1,35 @@
+PCI functions behind an MSI-only host may have no legacy interrupt.
+Allow a conventional MSI-capable function past probe when PCI MSI is
+enabled. First open still has to allocate a vector or find a wired IRQ.
+Keep the existing Hyper-V and MSI-X paths.
+
+--- a/kernel-open/nvidia/nv-pci.c
++++ b/kernel-open/nvidia/nv-pci.c
+@@ -450,9 +450,17 @@
+ #endif
+ }
+ 
+-static NvBool nv_treat_missing_irq_as_error(void)
++static NvBool nv_treat_missing_irq_as_error(struct pci_dev *pci_dev)
+ {
+ #if defined(NV_LINUX_PCIE_MSI_SUPPORTED)
++    /*
++     * An MSI-only host can leave the legacy IRQ at zero. Defer the
++     * decision to first open, which enables MSI and still fails if
++     * neither an interrupt vector nor a wired IRQ is available.
++     */
++    if (pci_dev->msi_cap && pci_msi_enabled())
++        return NV_FALSE;
++
+     return (nv_get_hypervisor_type() != OS_HYPERVISOR_HYPERV);
+ #else
+     return NV_TRUE;
+@@ -1105,7 +1113,7 @@
+     }
+ 
+     if ((pci_dev->irq == 0 && !pci_find_capability(pci_dev, PCI_CAP_ID_MSIX))
+-        && nv_treat_missing_irq_as_error())
++        && nv_treat_missing_irq_as_error(pci_dev))
+     {
+         nv_printf(NV_DBG_ERRORS, "NVRM: Can't find an IRQ for your NVIDIA card!\n");
+         nv_printf(NV_DBG_ERRORS, "NVRM: Please check your BIOS settings.\n");

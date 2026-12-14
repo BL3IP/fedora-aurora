@@ -36,6 +36,26 @@ class NvidiaEgpuSpecTests(unittest.TestCase):
         self.assertIn('remap_pfn_range_offset', patch)
         self.assertIn('RM_PAGE_SIZE', patch)
 
+    def test_dkms_applies_the_tunnel_patches_in_order(self):
+        pkg = ROOT / 'packages/nvidia-open-aurora-dkms'
+        spec = (pkg / f'{pkg.name}.spec').read_text()
+        self.assertIn('%autosetup -p1', spec)
+        patches = re.findall(r'^Patch(\d+):\s+(\S+)$', spec, re.M)
+        self.assertEqual([int(n) for n, _ in patches], list(range(len(patches))))
+        paths = [pkg / name for _, name in patches]
+        self.assertEqual(paths, sorted(pkg.glob('*.patch')))
+        additions = '\n'.join(line[1:] for path in paths
+                              for line in path.read_text().splitlines()
+                              if line.startswith('+') and not line.startswith('+++'))
+        self.assertIn('case RM_PAGE_SIZE_16K:', additions)
+        self.assertIn('pci_dev->msi_cap && pci_msi_enabled()', additions)
+        self.assertIn('nv_treat_missing_irq_as_error(pci_dev)', additions)
+        self.assertIn('PDB_PROP_CL_DISABLE_IOMAP_WC, NV_TRUE', additions)
+        # Both the setup table and the ARM allowlist need each tunnel ID.
+        for port in ('100F', '101A'):
+            entry = rf'PCI_VENDOR_ID_APPLE,\s+0x{port},\s+CS_APPLE_PCIE_TUNNEL_ROOT_PORT'
+            self.assertEqual(len(re.findall(entry, additions)), 2, port)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,0 +1,22 @@
+Use the Apple tunnel setup for 106b:101a in both chipset tables.
+This root port was observed above two Intel bridges and a GA107.
+
+--- a/src/nvidia/arch/nvalloc/common/inc/nvcst.h
++++ b/src/nvidia/arch/nvalloc/common/inc/nvcst.h
+@@ -330,6 +330,8 @@
+     //
+     {PCI_VENDOR_ID_APPLE,       0x100F, CS_APPLE_PCIE_TUNNEL_ROOT_PORT,
+      "Apple PCIe tunnel root port",    Apple_TunnelRootPort_setupFunc},
++    {PCI_VENDOR_ID_APPLE,       0x101A, CS_APPLE_PCIE_TUNNEL_ROOT_PORT,
++     "Apple PCIe tunnel root port",    Apple_TunnelRootPort_setupFunc},
+ 
+ ///////////////////////////////////////////////////////////////////////////////////////////////////
+ 
+@@ -466,6 +468,7 @@
+     {PCI_VENDOR_ID_NVIDIA,      0x22D1, CS_NVIDIA_T254},
+     {PCI_VENDOR_ID_NVIDIA,      0x2F88, CS_NVIDIA_T256},        // NVIDIA T256 (N1)
+     {PCI_VENDOR_ID_APPLE,       0x100F, CS_APPLE_PCIE_TUNNEL_ROOT_PORT}, // Apple PCIe tunnel root port
++    {PCI_VENDOR_ID_APPLE,       0x101A, CS_APPLE_PCIE_TUNNEL_ROOT_PORT}, // Apple PCIe tunnel root port
+ 
+     // last element must have chipset CS_UNKNOWN (zero)
+     {0,                         0,      CS_UNKNOWN}

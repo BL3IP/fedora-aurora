@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 import re
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +57,66 @@ class NvidiaEgpuSpecTests(unittest.TestCase):
         for port in ('100F', '101A'):
             entry = rf'PCI_VENDOR_ID_APPLE,\s+0x{port},\s+CS_APPLE_PCIE_TUNNEL_ROOT_PORT'
             self.assertEqual(len(re.findall(entry, additions)), 2, port)
+
+
+class DkmsPostTests(unittest.TestCase):
+    def run_post(self, count, *, registered=False, fail='', headers=True):
+        pkg = ROOT / 'packages/nvidia-open-aurora-dkms'
+        spec = (pkg / f'{pkg.name}.spec').read_text()
+        post = spec.split('%post\n', 1)[1].split('%preun\n', 1)[0]
+        name = re.search(r'^%global dkms_name (\S+)', spec, re.M)[1]
+        version = re.search(r'^Version:\s+(\S+)', spec, re.M)[1]
+        conf = (pkg / 'dkms.conf').read_text()
+        self.assertIn(f'PACKAGE_NAME="{name}"', conf)
+        self.assertIn(f'PACKAGE_VERSION="{version}"', conf)
+        post = post.replace('%{dkms_name}', name).replace('%{version}', version)
+        with TemporaryDirectory() as tmp:
+            if headers:
+                for kernel in ('first', 'second'):
+                    (Path(tmp) / kernel / 'build/include').mkdir(parents=True)
+            (Path(tmp) / 'no-headers').mkdir()
+            post = post.replace('/lib/modules/', '"$trees"/')
+            stub = """
+dkms() {
+    echo "$*" >> calls
+    [ "$1" != "$fail" ] || return 1
+    if [ "$1" = status ] && [ "$registered" = yes ]; then
+        echo registered
+    fi
+}
+"""
+            result = subprocess.run(
+                ['/bin/sh', '-c', stub + post, 'post', str(count)], cwd=tmp,
+                env={'trees': tmp, 'registered': 'yes' if registered else 'no', 'fail': fail},
+                capture_output=True, text=True, timeout=10)
+            if result.returncode == 0:
+                self.assertIn('no-headers', result.stderr)
+            calls = (Path(tmp) / 'calls').read_text().splitlines()
+            args = f' -m {name} -v {version}'
+            self.assertTrue(all(args in call for call in calls))
+            return result.returncode, [call.replace(args, '') for call in calls]
+
+    def test_release_upgrade_replaces_existing_builds(self):
+        self.assertEqual(self.run_post(2, registered=True), (0, [
+            'status', 'remove --all', 'add', 'install -k first', 'install -k second']))
+
+    def test_register_without_prior_builds(self):
+        installs = ['add', 'install -k first', 'install -k second']
+        self.assertEqual(self.run_post(1), (0, installs))
+        self.assertEqual(self.run_post(2), (0, ['status', *installs]))
+
+    def test_no_headers_leaves_module_registered(self):
+        self.assertEqual(self.run_post(1, headers=False), (0, ['add']))
+
+    def test_upgrade_reports_errors(self):
+        for fail in ('status', 'remove', 'add', 'install'):
+            with self.subTest(fail=fail):
+                rc, calls = self.run_post(2, registered=True, fail=fail)
+                self.assertNotEqual(rc, 0)
+                if fail == 'install':
+                    self.assertEqual(calls[-1], 'install -k second')
+                else:
+                    self.assertEqual(calls[-1].split()[0], fail)
 
 
 if __name__ == '__main__':

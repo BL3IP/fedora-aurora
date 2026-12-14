@@ -43,11 +43,27 @@ install -Dm644 src/nvidia-modeset/_out/Linux_aarch64/nv-modeset-kernel.o "$dkms_
 install -Dm644 %{SOURCE1} "$dkms_dir/dkms.conf"
 
 %post
-dkms add -m %{dkms_name} -v %{version} >/dev/null 2>&1 || :
-if [ -d "/lib/modules/$(uname -r)/build" ]; then
-  dkms build -m %{dkms_name} -v %{version} >/dev/null 2>&1 || :
-  dkms install -m %{dkms_name} -v %{version} >/dev/null 2>&1 || :
+# Release-only updates change the patches but reuse the DKMS version.
+if [ "$1" -ge 2 ]; then
+  registered=$(dkms status -m %{dkms_name} -v %{version}) || exit 1
+  if [ -n "$registered" ]; then
+    dkms remove -m %{dkms_name} -v %{version} --all || exit 1
+  fi
 fi
+dkms add -m %{dkms_name} -v %{version} || exit 1
+
+# install builds missing modules. AUTOINSTALL covers kernels added later.
+rc=0
+for tree in /lib/modules/*; do
+  [ -d "$tree" ] || continue
+  kernel=${tree##*/}
+  if [ ! -d "$tree/build/include" ]; then
+    echo "Skipping %{dkms_name} for $kernel (missing kernel headers)" >&2
+    continue
+  fi
+  dkms install -m %{dkms_name} -v %{version} -k "$kernel" || rc=1
+done
+exit "$rc"
 
 %preun
 if [ "$1" -eq 0 ]; then
@@ -62,6 +78,7 @@ fi
 * Mon Dec 14 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 620.85.02-2
 - Allow MSI-only PCI probe, handle 16K page attributes and recognize Apple
   tunnel root ports 106b:100f and 106b:101a.
+- Refresh same-version DKMS builds for all kernels with headers on upgrade.
 
 * Tue Dec 08 2026 DjDeveloperr <hey@djdev.me> - 620.85.02-1
 - Package opt-in nvidia-open-aurora-dkms 620.85.02 with Apple Silicon 16K,

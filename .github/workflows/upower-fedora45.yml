@@ -15,6 +15,9 @@ on:
         default: false
 permissions:
   contents: read
+concurrency:
+  group: upower-fedora45-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   upower:
     runs-on: ubuntu-24.04-arm

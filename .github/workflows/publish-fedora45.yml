@@ -13,7 +13,9 @@ jobs:
   dispatch:
     if: >-
       vars.AUTO_PUBLISH_TESTING == 'true' &&
-      github.event.workflow_run.event != 'workflow_dispatch'
+      github.event.workflow_run.event != 'workflow_dispatch' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-24.04
     permissions:
       actions: write

@@ -6,10 +6,10 @@ import json
 from pathlib import Path
 import sys
 
-destination, archive, sources = map(Path, sys.argv[1:4])
-fex_commit = sys.argv[4]
-llvm_mingw_archive = sys.argv[5]
-fex_submodules = sys.argv[6:]
+destination, archive, sources, inventory = map(Path, sys.argv[1:5])
+fex_commit = sys.argv[5]
+llvm_mingw_archive = sys.argv[6]
+fex_submodules = sys.argv[7:]
 
 
 def digest(path):
@@ -43,7 +43,8 @@ replacements = {
 }
 
 manifest = {
-    'schema': 1,
+    'schema': 2,
+    'arm64x': json.loads(inventory.read_text()),
     'revision': destination.name,
     'ge_commit': '01bfbf67b35418fdd705f2be09e0bfb43eece24b',
     'wine_commit': '981e2f0b9007fd70a6e0ed6119cb18f4164e26f9',

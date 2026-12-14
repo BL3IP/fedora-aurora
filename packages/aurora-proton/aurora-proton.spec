@@ -1,5 +1,5 @@
 # Only the rebuilt native Wine modules and matching Aurora FEX Wine libraries are
-# packaged. GE-Proton11-9's binary release archive (ABI reference) and the
+# packaged. GE-Proton11-9's binary release archive (ABI and thunk checks) and the
 # upstream llvm-mingw cross-compiler archive are build-only NoSource inputs
 # and are neither installed nor put in the source package.
 %global debug_package %{nil}
@@ -14,11 +14,11 @@
 %global proton_dir %{_datadir}/aurora-proton/%{revision}
 Name: aurora-proton
 Version: 11.9
-Release: 4%{?dist}
+Release: 5%{?dist}
 Summary: Native ARM64 Proton Wine modules and FEX Wine pair with verified first-launch GE preparation
 # Shipped: Wine's ntdll.so, winepulse.so and patches (LGPL-2.1-or-later), Aurora FEX
 # Wine DLLs and Unix libraries (MIT/Apache-2.0/BSL-1.0/BSD-3-Clause/GPL-2.0-only),
-# prepare-proton.py, write-manifest.py and the packaging (MIT).
+# prepare-proton.py, arm64x.py, write-manifest.py and the packaging (MIT).
 License: LGPL-2.1-or-later AND MIT AND Apache-2.0 AND BSL-1.0 AND BSD-3-Clause AND GPL-2.0-only
 URL: https://github.com/GloriousEggroll/proton-ge-custom
 Source0: GE-Proton11-9-aarch64.tar.gz
@@ -37,6 +37,7 @@ Source11: write-manifest.py
 Source12: llvm-mingw-20261117-ucrt-ubuntu-22.04-aarch64.tar.xz
 NoSource: 12
 Source13: build-fex-wine.sh
+Source14: arm64x.py
 Source100: fex-emu-83f95809e5bab652de97389456ef5e6d21c2c297.tar.gz
 Source101: cpp-optparse-9f94388a339fcbb0bc95c17768eb786c85988f6e.tar.gz
 Source102: drm-headers-3e49836995c1dcb3df709440ad2f270b569c6a5f.tar.gz
@@ -119,7 +120,9 @@ install -m755 aurora-fex-wine-build/install/usr/lib/wine/aarch64-unix/libwow64fe
 install -m755 aurora-fex-wine-build/install/usr/lib/wine/aarch64-windows/libarm64ecfex.dll %{buildroot}%{proton_dir}/fex/aarch64-windows/libarm64ecfex.dll
 install -m755 aurora-fex-wine-build/install/usr/lib/wine/aarch64-windows/libwow64fex.dll %{buildroot}%{proton_dir}/fex/aarch64-windows/libwow64fex.dll
 install -m755 %{SOURCE9} %{buildroot}%{proton_dir}/prepare-proton.py
-python3 %{SOURCE11} %{buildroot}%{proton_dir} %{SOURCE0} %{_sourcedir} "%{fex_commit}" "%{llvm_mingw_archive}" \
+install -m644 %{SOURCE14} %{buildroot}%{proton_dir}/arm64x.py
+python3 %{SOURCE8} --arm64x files/lib/wine/aarch64-windows arm64x.json
+python3 %{SOURCE11} %{buildroot}%{proton_dir} %{SOURCE0} %{_sourcedir} arm64x.json "%{fex_commit}" "%{llvm_mingw_archive}" \
   cpp-optparse-9f94388a339fcbb0bc95c17768eb786c85988f6e.tar.gz \
   drm-headers-3e49836995c1dcb3df709440ad2f270b569c6a5f.tar.gz \
   jemalloc-8436195ad5e1bc347d9b39743af3d29abee59f06.tar.gz \
@@ -152,6 +155,9 @@ test -x proton
 %{_docdir}/%{name}/
 
 %changelog
+* Sun Dec 13 2026 DjDeveloperr <hey@djdev.me> - 11.9-5
+- Add the x86-64 hotpatch prologue to ARM64X import thunks during preparation.
+
 * Sun Dec 13 2026 Aurora Silicon <hey@djdev.me> - 11.9-4
 - Use standard WinePulse layouts up to 7.1 on wider endpoints.
 

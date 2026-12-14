@@ -7,7 +7,7 @@ matching Aurora FEX Wine libraries (`libarm64ecfex.{dll,so}` and
 guard, licences and a manifest of the pinned GE release. The internal Steam
 compatibility-tool name is `Aurora-Proton11-9`. RPM version 11.9 corresponds
 to upstream release 11-9; the installed revision includes the Fedora release
-(for example `Aurora-Proton11-9-4.fc44`).
+(for example `Aurora-Proton11-9-5.fc44`).
 
 `../../sources.json` pins the GE release archive, GE source, exact Wine commit,
 matching Wine-Staging snapshot, configure restoration patch, Vulkan XML inputs,
@@ -38,7 +38,8 @@ release page (about 620 MiB, cached under
 while it streams, extracts it with tar's `data` filter into a private staging
 directory, verifies every packaged replacement digest against `manifest.json`,
 replaces `ntdll.so`, `winepulse.so`, `libarm64ecfex.{dll,so}`, `libwow64fex.{dll,so}` and the
-compatibility-tool name, and atomically publishes a writable tool under
+compatibility-tool name, patches ARM64X import thunks, and atomically publishes
+a writable tool under
 `${XDG_DATA_HOME:-$HOME/.local/share}/aurora-proton/<package-revision>`
 (about 2 GiB). Progress appears on stderr and, with a display, as a desktop
 notification. Preparation is serialized between Steam and Play; a failed
@@ -67,16 +68,31 @@ through `/usr/bin/steam`, which enters the required 4 KiB process tree.
 Building the tool and matching its library ABI do not establish game or
 hardware compatibility.
 
+## ARM64X import thunks
+
+Some games, including Forza Horizon 6, reject a bare indirect jump at an
+export entry. During first use, the helper adds Wine's eight-byte x86-64
+hotpatch prologue to 2,334 import thunks across 31 staged GE DLLs. It reads
+the ARM64X relocations to find the x64 exports and import tables. The build
+checks the jump targets and a second pass, then records per-DLL counts and
+output SHA256 digests in the schema 2 manifest. A mismatch stops publication.
+The cached archive and GE's Windows `ntdll.dll` stay unchanged. ARM64EC calls
+through these exports may take the emulator path.
+
+See [Wine bug 48938](https://bugs.winehq.org/show_bug.cgi?id=48938),
+[TimmyTurner51's research](https://github.com/TimmyTurner51/fh6-wine-fex)
+and the [DroidDeck-Proton winebuild patch](https://github.com/Droid-Deck/DroidDeck-Proton/blob/HEAD/patches/wine-hotfixes/pending/winebuild-arm64x-import-thunk-hotpatch.patch).
+
 ## Corresponding source
 
-The RPM ships Wine's rebuilt `ntdll.so` (LGPL-2.1-or-later) and the matching
-FEX Wine libraries (`libarm64ecfex.{dll,so}`, `libwow64fex.{dll,so}`) built
+The RPM ships Wine's rebuilt `ntdll.so` and `winepulse.so` (LGPL-2.1-or-later)
+and the matching FEX Wine libraries (`libarm64ecfex.{dll,so}`, `libwow64fex.{dll,so}`) built
 from Aurora's FEX fork and its pinned submodules. Their complete corresponding
-source is the `aurora-proton-11.9-3.<dist>.nosrc.rpm` source package that every
+source is the `aurora-proton-11.9-5.<dist>.nosrc.rpm` source package that every
 build produces and `publish.yml` uploads as an asset of the same GitHub release
 as the binary RPMs. It holds this recipe and every file it uses
-(`build-ntdll.sh`, `build-fex-wine.sh`, `verify-proton.py`,
-`wine-sve-guard.patch`, the vendored `e813ca57` reversal, `write-manifest.py`,
+(`build-ntdll.sh`, `build-fex-wine.sh`, `verify-proton.py`, `arm64x.py`,
+`wine-sve-guard.patch`, `wine-pulse-cap-8ch.patch`, the vendored `e813ca57` reversal, `write-manifest.py`,
 `prepare-proton.py`) and the exact upstream inputs: Valve Wine 981e2f0b,
 GE-Proton11-9's source tag archive, Wine-Staging 6cc805ea, Vulkan-Docs v1.4.357
 `vk.xml`/`video.xml`, and Aurora FEX 83f95809 plus its ten pinned submodules.

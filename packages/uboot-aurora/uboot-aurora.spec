@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit 44d2a3e6247283cefdc2c94c337f2f69f5f8ccc3
+%global commit 6b1f3670f2315b83ec9547ea1b55b2d5482a15dd
 Name: uboot-aurora
 Version: 2026.07
-Release: 20%{?dist}
+Release: 21%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -17,7 +17,7 @@ BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openss
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-44d2a3e6247283cefdc2c94c337f2f69f5f8ccc3
+%autosetup -n u-boot-6b1f3670f2315b83ec9547ea1b55b2d5482a15dd
 
 %build
 make O=build-aurora apple_m1_defconfig
@@ -37,6 +37,9 @@ ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nod
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
+* Mon Dec 14 2026 Aurora Silicon - 2026.07-21
+- Track aurora-silicon/u-boot main at 6b1f367.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-20
 - Refresh uboot-aurora pin to aurora-silicon/u-boot 44d2a3e624.
 

@@ -1,4 +1,4 @@
-%global commit c0f8ec5986f436015a534084ea4defcfa41c0494
+%global commit 488bd03352d9604fe7fc4d70fd19891f556ecb0a
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -14,7 +14,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 60%{?dist}.aurora
+Release: 61%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -209,6 +209,9 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Mon Dec 14 2026 Aurora Silicon - 7.3.0-61
+- Track aurora-silicon/linux main at 488bd03.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-60
 - kernel-aurora-core requires update-m1n1 >= 20261107-6 (satisfied by
   update-aura, which provides update-m1n1 = 20261124-19 and later). An

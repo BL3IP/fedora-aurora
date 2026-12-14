@@ -1,5 +1,6 @@
 %global debug_package %{nil}
-%global commit 92bd56f8a310bd7d0858cb7b1dd4745e406ef95b
+%global commit 4dbe902be7f3acf7f17b06449001354798955908
+%global release_tag v1.0.0b21
 # Keep both Stage 1 variants and their tools on the existing handoff.
 %global stage1_commit faaeed17ca249a81b1a377b64afef770c19c7b6b
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
@@ -7,8 +8,8 @@
 # CONFIG_ARM64_CTXR_EXECMEM, which kernel-aurora-core provides as aurora-ctxr-execmem.
 %global monitor_free 1
 Name: aura
-Version: 1.0.0~b20
-Release: 4%{?dist}
+Version: 1.0.0~b21
+Release: 1%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
@@ -29,7 +30,7 @@ Requires: aurora-ctxr-execmem
 Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n aura-92bd56f8a310bd7d0858cb7b1dd4745e406ef95b
+%autosetup -n aura-4dbe902be7f3acf7f17b06449001354798955908
 tar -xzf %{SOURCE1} -C ..
 found=0
 if [ -f src/ctxr_exec.c ] || [ ! -f src/monitor.c ]; then found=1; fi
@@ -89,6 +90,9 @@ install -Dm644 ../aura-%{stage1_commit}/tools/recovery/enroll-stage1.sh %{buildr
 %{_datadir}/aura/
 
 %changelog
+* Mon Dec 14 2026 Aurora Silicon - 1.0.0~b21-1
+- Track aurora-silicon/aura main at 4dbe902.
+
 * Sat Dec 12 2026 Aurora Silicon <hey@djdev.me> - 1.0.0~b20-4
 - Refresh ESP Stage 2 to 92bd56f8a310 and retain the Stage 1 sources.
 

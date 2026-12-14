@@ -1,10 +1,10 @@
-%global commit b5b114b35275e6d2a5770030d5ddb827425fa5d2
+%global commit 7cdb932f0965120a3565b8189a7a001cc1220011
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Epoch: 1
 Version: 27.0.0
-Release: 3%{?dist}.aurora
+Release: 4%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -22,7 +22,6 @@ Source10: mesa-libclc-%{mesa_libclc_version}.LICENSE.TXT
 Patch0: 0001-radv-amdgpu-pad-page-cpu-page-size.patch
 Patch1: 0002-compiler-rust-bindings-no-lto.patch
 Patch2: 0003-intel-lto-test-fixes.patch
-Patch3: 0004-asahi-test-cxx-designator-order.patch
 ExclusiveArch: aarch64
 BuildRequires: gcc gcc-c++ clang clang-devel systemd-devel llvm-devel lld rust cargo bindgen-cli cbindgen
 BuildRequires: meson ninja-build python3-mako python3-pyyaml python3-packaging

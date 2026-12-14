@@ -1,4 +1,4 @@
-%global commit da562242e263de919633b43b0c5cc498eae302d0
+%global commit b5b114b35275e6d2a5770030d5ddb827425fa5d2
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
@@ -21,6 +21,7 @@ Source10: mesa-libclc-%{mesa_libclc_version}.LICENSE.TXT
 Patch0: 0001-radv-amdgpu-pad-page-cpu-page-size.patch
 Patch1: 0002-compiler-rust-bindings-no-lto.patch
 Patch2: 0003-intel-lto-test-fixes.patch
+Patch3: 0004-asahi-test-cxx-designator-order.patch
 ExclusiveArch: aarch64
 BuildRequires: gcc gcc-c++ clang clang-devel systemd-devel llvm-devel lld rust cargo bindgen-cli cbindgen
 BuildRequires: meson ninja-build python3-mako python3-pyyaml python3-packaging
@@ -251,7 +252,7 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 
 %changelog
 * Mon Dec 14 2026 Aurora Silicon - 27.0.0-3
-- Track aurora-silicon/mesa aurora-wip at da56224.
+- Track aurora-silicon/mesa aurora-wip at b5b114b.
 
 * Sun Dec 13 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-2
 - Keep Mesa builds in sync with the Flatpak driver search path fix.

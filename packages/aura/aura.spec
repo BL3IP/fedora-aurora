@@ -1,8 +1,8 @@
 %global debug_package %{nil}
 %global commit 4dbe902be7f3acf7f17b06449001354798955908
 %global release_tag v1.0.0b21
-# Keep both Stage 1 variants and their tools on the existing handoff.
-%global stage1_commit faaeed17ca249a81b1a377b64afef770c19c7b6b
+# Isolate the Stage 1 build and its tools even when the release pins match.
+%global stage1_commit 4dbe902be7f3acf7f17b06449001354798955908
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
 # moves the kernel into the CTXR window, so it requires a kernel built with
 # CONFIG_ARM64_CTXR_EXECMEM, which kernel-aurora-core provides as aurora-ctxr-execmem.
@@ -31,7 +31,8 @@ Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revis
 
 %prep
 %autosetup -n aura-4dbe902be7f3acf7f17b06449001354798955908
-tar -xzf %{SOURCE1} -C ..
+mkdir -p ../stage1-src
+tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
 found=0
 if [ -f src/ctxr_exec.c ] || [ ! -f src/monitor.c ]; then found=1; fi
 if [ "$found" != %{monitor_free} ]; then
@@ -41,7 +42,7 @@ fi
 
 %build
 export RUSTC_BOOTSTRAP=1
-cd ../aura-%{stage1_commit}
+cd ../stage1-src
 make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 USE_CLANG=1 BUILTIN_LOGO=aurora
 mkdir -p ../aurora-stage1
 cp build/aura.bin ../aurora-stage1/aura-raw.bin
@@ -78,9 +79,9 @@ install -Dm644 ../aurora-stage1/aura-secure-raw.bin %{buildroot}%{_datadir}/aura
 install -Dm644 ../aurora-stage1/aura-secure-boot.macho %{buildroot}%{_datadir}/aura/stage1/aura-secure-boot.macho
 # aura's own Stage 1 and signing tools, for aurora-secboot stage1 build and stage2 sign.
 for t in fill_stage1_config.py secboot_sign.py macho_boot_object.py; do
-  install -Dm644 ../aura-%{stage1_commit}/tools/$t %{buildroot}%{_datadir}/aura/tools/$t
+  install -Dm644 ../stage1-src/tools/$t %{buildroot}%{_datadir}/aura/tools/$t
 done
-install -Dm644 ../aura-%{stage1_commit}/tools/recovery/enroll-stage1.sh %{buildroot}%{_datadir}/aura/tools/enroll-stage1.sh
+install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_datadir}/aura/tools/enroll-stage1.sh
 
 %files
 %license LICENSE 3rdparty_licenses/*
@@ -91,7 +92,7 @@ install -Dm644 ../aura-%{stage1_commit}/tools/recovery/enroll-stage1.sh %{buildr
 
 %changelog
 * Mon Dec 14 2026 Aurora Silicon - 1.0.0~b21-1
-- Track aurora-silicon/aura main at 4dbe902.
+- Build both stages and the matching tools from the b21 release.
 
 * Sat Dec 12 2026 Aurora Silicon <hey@djdev.me> - 1.0.0~b20-4
 - Refresh ESP Stage 2 to 92bd56f8a310 and retain the Stage 1 sources.

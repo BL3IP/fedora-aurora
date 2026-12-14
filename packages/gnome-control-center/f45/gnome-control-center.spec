@@ -16,7 +16,7 @@
 
 Name:           gnome-control-center
 Version:        51.1
-Release:        1%{?dist}.aurora6
+Release:        1%{?dist}.aurora7
 Summary:        Utilities to configure the GNOME desktop
 
 License:        GPL-2.0-or-later AND CC0-1.0

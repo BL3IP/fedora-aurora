@@ -106,14 +106,18 @@ import {{
     computeNativeIndicatorScale,
     computePanelHeight,
     computeSplitLayout,
+    cornerXInset,
     deriveNotchBandCutout,
     isValidCutout,
     normalizeLayoutMode,
     parseCaptureIndicator,
     parseCutoutGeometry,
     parseDtCutout,
+    parsePanelGeometry,
     parsePreferredPanelWidth,
     projectCutout,
+    projectTopBarInsets,
+    readPanelGeometry,
     splitClockText,
 }} from {json.dumps(geom_url)};
 
@@ -284,6 +288,133 @@ for (const [mw, rawScale] of [[2408, 1], [1928, 1], [1606, 2], [1384, 2], [1204,
     assert.ok(keep);
     assert.ok(Math.abs(keep.center - mw / 2) <= 1.0, `dot centre off at mw=${{mw}}`);
 }}
+
+// Safe-area top-bar corner insets from panel_geometry (linux#6121 + linux#6141):
+assert.equal(cornerXInset(0, 0), 0);
+assert.equal(cornerXInset(62, 0), 62);
+assert.equal(cornerXInset(62, 62), 0);
+assert.equal(cornerXInset(62, 96), 0);
+assert.equal(cornerXInset(34, 0), 34);
+for (const r of [1, 34, 39, 62]) {{
+    for (let y = 0; y <= r + 2; y++) {{
+        const x = cornerXInset(r, y);
+        const clears = (yy, xx) => {{
+            if (yy >= r || xx >= r)
+                return true;
+            const dx = r - xx;
+            const dy = r - yy;
+            return dx * dx + dy * dy <= r * r;
+        }};
+        assert.ok(clears(y, x), `r=${{r}} y=${{y}} x=${{x}} must clear corner`);
+        if (x > 0)
+            assert.ok(!clears(y, x - 1), `r=${{r}} y=${{y}} x=${{x}} must be minimal`);
+    }}
+}}
+
+const pgProled = parsePanelGeometry([
+    'panel_width 3024',
+    'panel_height 1986',
+    'width_mm 302',
+    'height_mm 199',
+    'adj_height_mm 189',
+    'ppi 254',
+    'corner_radius 62 62 62 62',
+    'corner_exponent 2000',
+    'notch_rows 96',
+    'safe_area 62 96 2900 1828',
+    'safe_area_top_insets 62 62',
+    'safe_area_bottom_insets 62 62',
+    'safe_area_top_left 62 0 1391 96',
+    'safe_area_top_right 1571 0 1391 96',
+    'cutout 1453 16 118 64 32 32 0 0',
+    'camera_above_active_area 0',
+    'scanout_offset_y 0',
+    'future_unknown_field 1 2 3',
+].join('\\n'));
+assert.ok(pgProled);
+assert.deepEqual(pgProled.safeAreaTopInsets, {{left: 62, right: 62}});
+assert.deepEqual(projectTopBarInsets(pgProled, 1512, 993, 0), {{left: 31, right: 31}});
+assert.deepEqual(projectTopBarInsets(pgProled, 2016, 1324, 0), {{left: 42, right: 42}});
+assert.deepEqual(projectTopBarInsets(pgProled, 2268, 1490, 0), {{left: 47, right: 47}});
+assert.deepEqual(projectTopBarInsets(pgProled, 3024, 1986, 0), {{left: 62, right: 62}});
+// Notch-hidden mode clears top insets even before scanout_offset_y updates
+assert.deepEqual(projectTopBarInsets(pgProled, 1512, 945, 0), {{left: 0, right: 0}});
+// Rotated or mismatched aspect ratio falls back to zero
+assert.deepEqual(projectTopBarInsets(pgProled, 1512, 993, 2), {{left: 0, right: 0}});
+assert.deepEqual(projectTopBarInsets(pgProled, 1512, 850, 0), {{left: 0, right: 0}});
+
+const pgProledHidden = parsePanelGeometry(
+    'panel_width 3024\\npanel_height 1986\\ncorner_radius 62 62 62 62\\nnotch_rows 96\\nsafe_area_top_insets 0 0\\nscanout_offset_y 96\\n'
+);
+assert.deepEqual(projectTopBarInsets(pgProledHidden, 1512, 945, 0), {{left: 0, right: 0}});
+
+// Air 13 (34 px top corners, 64 px notch)
+const pgAir13 = parsePanelGeometry(
+    'panel_width 2560\\npanel_height 1664\\ncorner_radius 34 34 0 0\\nnotch_rows 64\\nsafe_area_top_insets 34 34\\nscanout_offset_y 0\\n'
+);
+assert.deepEqual(projectTopBarInsets(pgAir13, 1280, 832, 0), {{left: 17, right: 17}});
+assert.deepEqual(projectTopBarInsets(pgAir13, 1920, 1248, 0), {{left: 26, right: 26}});
+assert.deepEqual(projectTopBarInsets(pgAir13, 1280, 800, 0), {{left: 0, right: 0}});
+
+// Cutout-less rounded panel (2408x1506, 34 px top corners, notch_rows 0)
+const pgRoundedBar = parsePanelGeometry(
+    'panel_width 2408\\npanel_height 1506\\ncorner_radius 34 34 0 0\\nnotch_rows 0\\nsafe_area_top_insets 34 34\\ncamera_above_active_area 1\\nscanout_offset_y 0\\n'
+);
+assert.deepEqual(projectTopBarInsets(pgRoundedBar, 1204, 753, 0), {{left: 17, right: 17}});
+assert.deepEqual(projectTopBarInsets(pgRoundedBar, 1606, 1004, 0), {{left: 23, right: 23}});
+assert.deepEqual(projectTopBarInsets(pgRoundedBar, 1928, 1204, 0), {{left: 28, right: 28}});
+assert.deepEqual(projectTopBarInsets(pgRoundedBar, 2408, 1506, 0), {{left: 34, right: 34}});
+
+// Older linux#6121 panel_geometry without safe_area_top_insets derives from corner_radius
+const pg6121 = parsePanelGeometry(
+    'panel_width 3456\\npanel_height 2234\\ncorner_radius 39 39 0 0\\nnotch_rows 74\\nscanout_offset_y 0\\n'
+);
+assert.equal(pg6121.safeAreaTopInsets, null);
+assert.deepEqual(projectTopBarInsets(pg6121, 1728, 1117, 0), {{left: 20, right: 20}});
+assert.deepEqual(projectTopBarInsets(pg6121, 1728, 1080, 0), {{left: 0, right: 0}});
+
+// Sharp display and absent ABI fall back to zero padding
+const pgSharp = parsePanelGeometry(
+    'panel_width 2560\\npanel_height 1600\\ncorner_radius 0 0 0 0\\nnotch_rows 0\\nsafe_area_top_insets 0 0\\nscanout_offset_y 0\\n'
+);
+assert.deepEqual(projectTopBarInsets(pgSharp, 1280, 800, 0), {{left: 0, right: 0}});
+assert.deepEqual(projectTopBarInsets(null, 1280, 800, 0), {{left: 0, right: 0}});
+assert.equal(parsePanelGeometry('panel_width 0\\npanel_height 1000\\n'), null);
+assert.equal(parsePanelGeometry('panel_width 1000\\npanel_height 1000\\nsafe_area_top_insets 600 500\\n'), null);
+
+// readPanelGeometry mock-Gio check (unique match, absent, ambiguous duplicate)
+const makeMockGio = (entries) => ({{
+    FileQueryInfoFlags: {{NONE: 0}},
+    IOErrorEnum: {{NOT_FOUND: 1}},
+    File: {{
+        new_for_path: () => ({{
+            enumerate_children: () => {{
+                let idx = 0;
+                const names = Object.keys(entries);
+                return {{
+                    next_file: () => (idx < names.length ? {{get_name: () => names[idx++]}} : null),
+                    close: () => {{}},
+                }};
+            }},
+            get_child: (dirName) => ({{
+                get_child: (childName) => ({{
+                    query_exists: () => childName === 'panel_geometry' && entries[dirName] !== null,
+                    load_contents: () => [true, new TextEncoder().encode(entries[dirName])],
+                }}),
+            }}),
+        }}),
+    }},
+}});
+const readOk = readPanelGeometry(makeMockGio({{
+    'card0-DP-1': null,
+    'card1-eDP-1': 'panel_width 3024\\npanel_height 1986\\nsafe_area_top_insets 62 62\\n',
+}}), 'eDP-1');
+assert.deepEqual(readOk?.safeAreaTopInsets, {{left: 62, right: 62}});
+assert.equal(readPanelGeometry(makeMockGio({{'card1-eDP-1': null}}), 'eDP-1'), null);
+assert.equal(readPanelGeometry(makeMockGio({{
+    'card0-eDP-1': 'panel_width 3024\\npanel_height 1986\\nsafe_area_top_insets 62 62\\n',
+    'card1-eDP-1': 'panel_width 2560\\npanel_height 1664\\nsafe_area_top_insets 34 34\\n',
+}}), 'eDP-1'), null);
 """
         with tempfile.TemporaryDirectory() as tmp:
             test_file = Path(tmp) / 'run.mjs'

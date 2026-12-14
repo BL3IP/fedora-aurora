@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 75%{?dist}
+Release: 76%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -465,6 +465,14 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-76
+- aurora-gnome-topbar: read /sys/class/drm/cardN-eDP-M/panel_geometry
+  safe_area_top_insets (with corner_radius + scanout_offset_y derivation
+  fallback) and pad the left and right top-bar boxes inward clear of rounded
+  display corners across all built-in panel classes (including cutout-less
+  rounded panels), falling back to zero padding when the ABI is absent, in
+  notch-hidden mode, rotated, or on external/cloned primary displays.
+
 * Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-75
 - aurora-gnome-topbar: compute native-to-logical scale for live kernel
   capture_indicator on cutout-less panels from logical_width / native_panel_width

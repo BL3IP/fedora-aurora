@@ -166,25 +166,28 @@ install -pm644 "%{SOURCE10}" LICENSE.mesa-libclc
 %build
 # Release archives have no .git directory; stamp both Meson builds explicitly.
 export MESA_GIT_SHA1_OVERRIDE=%{commit}
+# Mesa moves the AGX sources from src/asahi to src/aurora and prefers the
+# aurora driver option name; asahi_clc keeps its binary name.
+if [ -d src/aurora/clc ]; then
+  agx_driver=aurora
+  asahi_clc=src/aurora/clc/asahi_clc
+else
+  agx_driver=asahi
+  asahi_clc=src/asahi/clc/asahi_clc
+fi
 options=(--prefix=/usr --libdir=lib64 --libexecdir=libexec --buildtype=release --wrap-mode=nodownload
-  -Dplatforms=x11,wayland -Dgallium-drivers=asahi,radeonsi,r600,r300,iris,crocus,nouveau,zink,softpipe -Dvulkan-drivers=asahi,amd,intel,intel_hasvk,nouveau
+  -Dplatforms=x11,wayland -Dgallium-drivers=${agx_driver},radeonsi,r600,r300,iris,crocus,nouveau,zink,softpipe -Dvulkan-drivers=${agx_driver},amd,intel,intel_hasvk,nouveau
   -Damd-options= -Dgallium-va=enabled
   -Degl=enabled -Dgbm=enabled -Dglx=dri -Dgles1=enabled -Dgles2=enabled
   -Dglvnd=enabled -Dvideo-codecs=all -Dvulkan-layers=device-select
   -Dexpat=enabled -Dzstd=enabled -Dlmsensors=enabled -Dlibunwind=disabled -Dvalgrind=disabled)
-tools_options=("${options[@]/#-Dvulkan-drivers=*/-Dvulkan-drivers=asahi,swrast}")
-tools_options=("${tools_options[@]/#-Dgallium-drivers=*/-Dgallium-drivers=asahi,zink,softpipe}")
+tools_options=("${options[@]/#-Dvulkan-drivers=*/-Dvulkan-drivers=${agx_driver},swrast}")
+tools_options=("${tools_options[@]/#-Dgallium-drivers=*/-Dgallium-drivers=${agx_driver},zink,softpipe}")
 tools_options=("${tools_options[@]/#-Dgallium-va=*/-Dgallium-va=disabled}")
 tools_options=("${tools_options[@]/#-Dvulkan-layers=*/-Dvulkan-layers=}")
 meson setup tools "${tools_options[@]}" \
   --pkg-config-path="$PWD/mesa-libclc" -Dstatic-libclc=all \
   -Dllvm=enabled -Ddraw-use-llvm=true -Dgallium-rusticl=true -Dbuild-tests=false
-# Mesa moves the AGX sources from src/asahi to src/aurora; the tool keeps its name.
-if [ -d src/aurora/clc ]; then
-  asahi_clc=src/aurora/clc/asahi_clc
-else
-  asahi_clc=src/asahi/clc/asahi_clc
-fi
 ninja -C tools %{?_smp_mflags} src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 "$asahi_clc" src/gallium/targets/rusticl/libRusticlOpenCL.so.1.0.0 \
   src/gallium/targets/lavapipe/libvulkan_lvp.so src/gallium/targets/lavapipe/lvp_icd.aarch64.json
 printf "[binaries]\nmesa_clc = '%s'\nvtn_bindgen2 = '%s'\nasahi_clc = '%s'\n" \

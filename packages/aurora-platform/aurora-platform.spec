@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 76%{?dist}
+Release: 77%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -84,6 +84,7 @@ Source156: 60-aurora-topbar-gdm.locks
 Source157: aurora-gdm-monitors-sync
 Source158: 60-aurora-gdm-monitors-sync-gdm.conf
 Source159: 60-aurora-gdm-monitors-sync-user.conf
+Source160: 99-aurora-mthp-2m.conf
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -303,6 +304,7 @@ install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user.slice.d/50-aurora-sessi
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE139} %{buildroot}%{_unitdir}/user@.service.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE140} %{buildroot}%{_prefix}/lib/systemd/user/session.slice.d/50-aurora-session-protect.conf
+install -Dm644 %{SOURCE160} %{buildroot}%{_tmpfilesdir}/99-aurora-mthp-2m.conf
 install -Dm644 %{SOURCE121} %{buildroot}%{_prefix}/lib/kdump/dracut.conf.d/99-zz-aurora.conf
 install -Dm644 %{SOURCE122} %{buildroot}%{_unitdir}/kdump.service.d/50-aurora-kdump.conf
 install -Dm755 %{SOURCE123} %{buildroot}%{_libexecdir}/aurora/aurora-kdump-setup
@@ -412,6 +414,7 @@ fi
 %{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
 %{_unitdir}/user@.service.d/50-aurora-session-protect.conf
 %{_prefix}/lib/systemd/user/session.slice.d/50-aurora-session-protect.conf
+%{_tmpfilesdir}/99-aurora-mthp-2m.conf
 %{_prefix}/lib/dracut/modules.d/91aurora-usb4/
 %{_prefix}/lib/dracut/modules.d/91aurora-early-kms/
 %{_prefix}/lib/dracut/dracut.conf.d/90-aurora-ane.conf
@@ -465,6 +468,12 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Mon Dec 14 2026 AxxzyWasTaken <axxzytte@gmail.com> - 44-77
+- Ship /usr/lib/tmpfiles.d/99-aurora-mthp-2m.conf in aurora-platform-core to
+  demote 32 MiB PMD THP to madvise, enable 2 MiB contpte mTHP unconditionally,
+  and cap khugepaged/max_ptes_none at 256 on 16 KiB Apple Silicon kernels
+  without disturbing global THP or 64 KiB mTHP for user4k.
+
 * Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-76
 - aurora-gnome-topbar: read /sys/class/drm/cardN-eDP-M/panel_geometry
   safe_area_top_insets (with corner_radius + scanout_offset_y derivation

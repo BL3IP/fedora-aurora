@@ -888,6 +888,11 @@ class SpecTests(unittest.TestCase):
         self.assertRegex(text, r'(?m)^Source\d+: 64-aurora-trackpad-clicks\.rules$')
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
         self.assertIn('%{_udevrulesdir}/64-aurora-trackpad-clicks.rules', core_files)
+        self.assertIn('%{_udevrulesdir}/66-aurora-ddc-i2c.rules', core_files)
+        ddc_rule = (ROOT / 'packages/aurora-platform/66-aurora-ddc-i2c.rules').read_text()
+        self.assertIn('DRIVERS=="apple-drm"', ddc_rule)
+        self.assertIn('TAG+="uaccess"', ddc_rule)
+        self.assertNotIn('i2c-apple', ddc_rule.splitlines()[-1])
     def test_shared_trackpad_policy(self):
         packages = ROOT / 'packages'
         for name in ('aurora-platform', 'aurora-neo-platform-config'):

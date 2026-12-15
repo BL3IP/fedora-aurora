@@ -149,6 +149,10 @@ class IncompleteSnapshot(ValueError):
 REQUIRED_TOGETHER = {
     'firefox': (('firefox', 'aarch64'), ('firefox-langpacks', 'aarch64')),
     'ffmpeg': (('libavcodec-free', 'aarch64'), ('libavcodec-freeworld', 'aarch64')),
+    # DNF can skip Aurora Settings if only fwupd subpackages are present.
+    'fwupd': (('fwupd', 'aarch64'),),
+    'gnome-control-center': (('gnome-control-center', 'aarch64'),
+                             ('gnome-control-center-filesystem', 'noarch')),
 }
 
 

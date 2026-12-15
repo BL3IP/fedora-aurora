@@ -783,7 +783,7 @@ class SpecTests(unittest.TestCase):
         self.assertIn('env_vk_aurora_unmasked=$(vk_value aurora)', helper)
         self.assertIn('env_vk_asahi=$(vk_value asahi)', helper)
         self.assertIn('aurora=$icd_dir/aurora_icd.aarch64.json', helper)
-        self.assertIn('-Dvulkan-drivers=asahi,swrast', manifest)
+        self.assertIn('-Dvulkan-drivers=aurora,swrast', manifest)
         self.assertIn('mv ${FLATPAK_DEST}/share/vulkan/icd.d ${FLATPAK_DEST}/vulkan/icd.d', manifest)
         self.assertIn('mv ${FLATPAK_DEST}/share/glvnd/egl_vendor.d ${FLATPAK_DEST}/glvnd/egl_vendor.d', manifest)
         self.assertIn("prefix: /usr/lib/aarch64-linux-gnu/GL/aurora", manifest)

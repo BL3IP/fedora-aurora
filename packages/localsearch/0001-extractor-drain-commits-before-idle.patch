@@ -1,0 +1,61 @@
+Subject: [PATCH] extractor: wait for the last metadata commit before going idle
+
+A long UpdateArray can outlive the extractor inactivity timeout. Finish
+from the completion callback after draining any queued batch. Use the
+outstanding operation as the guard since an error-only batch can have
+no associated buffer.
+
+--- a/src/extractor/tracker-decorator.c
++++ b/src/extractor/tracker-decorator.c
+@@ -121,6 +121,7 @@
+ static gboolean decorator_check_commit (TrackerDecorator *decorator);
+ static void decorator_get_next_file (TrackerDecorator *decorator);
+ 
++static void decorator_finish (TrackerDecorator *decorator);
+ static void decorator_finish_current_item (TrackerDecorator *decorator);
+ 
+ static void tracker_decorator_update (TrackerDecorator   *decorator,
+@@ -456,10 +457,14 @@
+ 
+ 	g_clear_pointer (&decorator->commit_buffer, g_ptr_array_unref);
+ 
+-	if (!decorator_check_commit (decorator) && decorator->needs_query_restart) {
++	/* The last item may have queued a tail behind this commit. */
++	if (decorator->processing)
++		decorator_check_commit (decorator);
++	else
++		decorator_finish (decorator);
++
++	if (!decorator->updating && decorator->needs_query_restart)
+ 		decorator_maybe_restart_query (decorator);
+-		return;
+-	}
+ }
+ 
+ static gboolean
+@@ -469,7 +474,7 @@
+ 
+ 	if (!decorator->batch)
+ 		return FALSE;
+-	if (decorator->commit_buffer)
++	if (decorator->updating)
+ 		return FALSE;
+ 
+ 	/* Move sparql buffer to commit buffer */
+@@ -516,8 +521,15 @@
+ {
+ 	decorator->processing = FALSE;
+ 	decorator->n_remaining_items = decorator->n_processed_items = 0;
++
++	/* FINISHED arms the extractor's inactivity timer. Wait for both
++	 * the in-flight write and any queued batch, including errors
++	 * without an associated extract-info buffer. */
++	decorator_commit_info (decorator);
++	if (decorator->updating)
++		return;
++
+ 	g_signal_emit (decorator, signals[FINISHED], 0);
+-	decorator_commit_info (decorator);
+ 	decorator_update_state (decorator, "Idle", FALSE);
+ }
+ 

@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 78%{?dist}
+Release: 79%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -84,6 +84,7 @@ Source157: aurora-gdm-monitors-sync
 Source158: 60-aurora-gdm-monitors-sync-gdm.conf
 Source159: 60-aurora-gdm-monitors-sync-user.conf
 Source160: 99-aurora-mthp-2m.conf
+Source161: 90-aurora-mount-ratelimit.conf
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -297,6 +298,7 @@ install -Dm644 %{SOURCE127} %{buildroot}%{_unitdir}/aurora-power-defaults.servic
 install -d %{buildroot}%{_unitdir}/sysinit.target.wants
 ln -s ../aurora-power-defaults.service %{buildroot}%{_unitdir}/sysinit.target.wants/aurora-power-defaults.service
 install -Dm644 %{SOURCE118} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
+install -Dm644 %{SOURCE161} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
 install -Dm644 %{SOURCE137} %{buildroot}%{_prefix}/lib/systemd/user/app.slice.d/50-aurora-oomd.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
@@ -406,6 +408,7 @@ fi
 %{_udevhwdbdir}/60-aurora-dmi-vendor.hwdb
 %{_udevhwdbdir}/60-aurora-gpu-switcheroo.hwdb
 %{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
+%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
 %{_prefix}/lib/systemd/user/app.slice.d/50-aurora-oomd.conf
 %{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 %{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
@@ -465,6 +468,11 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-79
+- Ship /usr/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf raising
+  SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST to 50 so early boot mounts do not trip
+  systemd's 5/s mount-monitor-dispatch throttle twice (~1.15 s boot speedup).
+
 * Mon Dec 14 2026 Erik Bourget <erik@ebourget.net> - 44-78
 - Retire the board-specific libinput palm override.
 

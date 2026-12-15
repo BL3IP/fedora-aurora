@@ -1,9 +1,10 @@
 Subject: [PATCH] extractor: wait for the last metadata commit before going idle
 
 A long UpdateArray can outlive the extractor inactivity timeout. Finish
-from the completion callback after draining any queued batch. Use the
-outstanding operation as the guard since an error-only batch can have
-no associated buffer.
+from the completion callback after draining any queued batch and without
+emitting a premature finished/idle transition when a query restart is
+pending. Use the outstanding operation as the guard since an error-only
+batch can have no associated buffer.
 
 --- a/src/extractor/tracker-decorator.c
 +++ b/src/extractor/tracker-decorator.c
@@ -15,7 +16,7 @@ no associated buffer.
  static void decorator_finish_current_item (TrackerDecorator *decorator);
  
  static void tracker_decorator_update (TrackerDecorator   *decorator,
-@@ -456,10 +457,14 @@
+@@ -456,10 +457,19 @@
  
  	g_clear_pointer (&decorator->commit_buffer, g_ptr_array_unref);
  
@@ -24,16 +25,21 @@ no associated buffer.
 +	if (decorator->processing)
 +		decorator_check_commit (decorator);
 +	else
-+		decorator_finish (decorator);
++		decorator_commit_info (decorator);
 +
-+	if (!decorator->updating && decorator->needs_query_restart)
++	if (decorator->updating)
++		return;
++
++	if (decorator->needs_query_restart)
  		decorator_maybe_restart_query (decorator);
 -		return;
 -	}
++	else if (!decorator->processing && !decorator->querying)
++		decorator_finish (decorator);
  }
  
  static gboolean
-@@ -469,7 +474,7 @@
+@@ -469,7 +479,7 @@
  
  	if (!decorator->batch)
  		return FALSE;
@@ -42,11 +48,10 @@ no associated buffer.
  		return FALSE;
  
  	/* Move sparql buffer to commit buffer */
-@@ -516,8 +521,15 @@
+@@ -516,8 +526,14 @@
  {
  	decorator->processing = FALSE;
  	decorator->n_remaining_items = decorator->n_processed_items = 0;
-+
 +	/* FINISHED arms the extractor's inactivity timer. Wait for both
 +	 * the in-flight write and any queued batch, including errors
 +	 * without an associated extract-info buffer. */

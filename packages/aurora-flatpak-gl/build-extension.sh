@@ -18,17 +18,22 @@ repo=${2:?OSTree repository path}
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd -- "$here/../.." && pwd)
 work=${3:-$PWD/gl-aurora-$branch}
-read -r commit sha256 < <(python3 - "$root/sources.json" <<'PY'
+read -r commit sha256 libva_commit libva_sha256 < <(python3 - "$root/sources.json" <<'PY'
 import json, sys
-s = json.load(open(sys.argv[1]))['mesa-aurora']
-print(s['commit'], s['sha256'])
+sources = json.load(open(sys.argv[1]))
+m = sources['mesa-aurora']
+v = sources['libva-v4l2-request-avd']
+print(m['commit'], m['sha256'], v['commit'], v['sha256'])
 PY
 )
 commit=${AURORA_MESA_COMMIT:-$commit}
 sha256=${AURORA_MESA_SHA256:-$sha256}
+libva_commit=${AURORA_LIBVA_COMMIT:-$libva_commit}
+libva_sha256=${AURORA_LIBVA_SHA256:-$libva_sha256}
 mkdir -p "$work"
 manifest=$work/org.freedesktop.Platform.GL.aurora.yml
 sed -e "s/@BRANCH@/$branch/g" -e "s/@COMMIT@/$commit/g" -e "s/@SHA256@/$sha256/g" \
+  -e "s/@LIBVA_COMMIT@/$libva_commit/g" -e "s/@LIBVA_SHA256@/$libva_sha256/g" \
   "$here/org.freedesktop.Platform.GL.aurora.yml.in" > "$manifest"
 flatpak-builder --arch=aarch64 --disable-rofiles-fuse --force-clean \
   --state-dir="$work/state" "$work/build" "$manifest"

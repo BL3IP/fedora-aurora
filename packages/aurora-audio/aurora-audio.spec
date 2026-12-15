@@ -1,7 +1,7 @@
-%global commit 832d5a3f08f890d2b2f0347be46ae95bd0e4f317
+%global commit cc604465f47da5bc26f68a642690d46f976c0c06
 Name: aurora-audio
 Version: 4.1
-Release: 28%{?dist}
+Release: 29%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -101,6 +101,8 @@ grep -qF 'Apple[JK][0-9][0-9][0-9][a-z]?Mic,0' "$wp"
 test -s check-root/usr/share/wireplumber/scripts/device/asahi-headphone-law.lua
 test -s check-root/usr/share/wireplumber/scripts/lib/asahi-headphone-utils.lua
 test -s check-root/usr/share/wireplumber/scripts/default-nodes/aurora-network-sinks.lua
+test -s check-root/usr/share/wireplumber/scripts/node/aurora-speaker-default.lua
+grep -qF 'device.routes.default-sink-volume = 0.125' "$wp"
 test -s check-root/usr/share/asahi-audio/j714/headphones.json
 for board in j293 j313 j314 j316 j413 j415 j604 j614 j616 j700 j704 j714; do
     test -s "check-root/usr/share/asahi-audio/$board/mic.json"
@@ -147,6 +149,11 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-29
+- Move to asahi-audio cc604465: start built-in speakers and sinks audible at
+  50 % (default-sink-volume = 0.125) via aurora-speaker-default.lua while
+  preserving deliberate mute at positive volume (asahi-audio#68).
+
 * Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-28
 - Move to asahi-audio 832d5a3f: plugging headphones into a Mac's built-in
   jack always gives sound. A mute or a zero volume stored for the jack is

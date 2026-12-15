@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 79%{?dist}
+Release: 80%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -85,6 +85,7 @@ Source158: 60-aurora-gdm-monitors-sync-gdm.conf
 Source159: 60-aurora-gdm-monitors-sync-user.conf
 Source160: 99-aurora-mthp-2m.conf
 Source161: 90-aurora-mount-ratelimit.conf
+Source162: 66-aurora-ddc-i2c.rules
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -266,6 +267,7 @@ install -Dm755 %{SOURCE142} %{buildroot}%{_libexecdir}/aurora/aurora-wifi-regdom
 install -Dm644 %{SOURCE143} %{buildroot}%{_unitdir}/aurora-wifi-regdom.service
 install -Dm644 %{SOURCE144} %{buildroot}%{_unitdir}/aurora-wifi-regdom.timer
 install -Dm644 %{SOURCE145} %{buildroot}%{_udevrulesdir}/65-aurora-wifi-regdom.rules
+install -Dm644 %{SOURCE162} %{buildroot}%{_udevrulesdir}/66-aurora-ddc-i2c.rules
 install -d %{buildroot}%{_unitdir}/multi-user.target.wants
 ln -s ../aurora-wifi-regdom.service %{buildroot}%{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.service
 ln -s ../aurora-wifi-regdom.timer %{buildroot}%{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.timer
@@ -320,6 +322,7 @@ install -Dm755 %{SOURCE125} %{buildroot}%{_prefix}/lib/dracut/modules.d/99aurora
 if [ -S /run/udev/control ] && ! systemd-detect-virt -q --chroot; then
   udevadm control --reload >/dev/null 2>&1 || :
   udevadm trigger --action=add --subsystem-match=accel >/dev/null 2>&1 || :
+  udevadm trigger --action=add --subsystem-match=i2c-dev >/dev/null 2>&1 || :
 fi
 # Fedora's flicker-free GRUB output, once per system; see the script.
 %{_libexecdir}/aurora/aurora-grub-console || :
@@ -402,6 +405,7 @@ fi
 %{_udevrulesdir}/63-aurora-wake-for-network.rules
 %{_udevrulesdir}/64-aurora-trackpad-clicks.rules
 %{_udevrulesdir}/65-aurora-wifi-regdom.rules
+%{_udevrulesdir}/66-aurora-ddc-i2c.rules
 %{_udevrulesdir}/70-aurora-accel.rules
 %{_sysusersdir}/aurora-accel.conf
 %{_datadir}/glib-2.0/schemas/60_aurora-apple-keys.gschema.override
@@ -468,6 +472,10 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Tue Dec 15 2026 Dj <dj@aurorasilicon.org> - 44-80
+- Ship 66-aurora-ddc-i2c.rules to grant active-session uaccess on apple-drm DDC
+  I2C buses while keeping internal i2c-apple SMBus buses root-only.
+
 * Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-79
 - Ship /usr/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf raising
   SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST to 50 so early boot mounts do not trip

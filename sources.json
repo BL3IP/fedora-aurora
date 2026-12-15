@@ -927,5 +927,14 @@
     "archive_root": "ksystemstats-6.8.4",
     "archive_file": "ksystemstats-6.8.4.tar.xz",
     "sha256": "393a014fc24f6d9093e4ff1170f9d4de3667fd1ee367f9ac17ff2d55b9fdb1f0"
+  },
+  "ddcutil": {
+    "repository": "https://github.com/rockowitz/ddcutil",
+    "commit": "5085ae9bb1a8e5bd8db717d80dd80a279a0f05fb",
+    "version": "3.0.2",
+    "source_url": "https://github.com/rockowitz/ddcutil/archive/v3.0.2/ddcutil-3.0.2.tar.gz",
+    "archive_root": "ddcutil-3.0.2",
+    "archive_file": "ddcutil-3.0.2.tar.gz",
+    "sha256": "d6b2a42378233aaff6188a0a5ff9fa0e959cb95742367e2cdfa2c6a023c7fe26"
   }
 }

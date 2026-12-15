@@ -901,5 +901,14 @@
     "archive_root": "localsearch-3.11.2",
     "archive_file": "localsearch-3.11.2.tar.xz",
     "sha256": "65cf50a8be54bff81fb1ffab539890c82d12895880f11fbbd8815142bc9e93df"
+  },
+  "bluez": {
+    "repository": "https://github.com/bluez/bluez",
+    "commit": "34b6f8e0e998728ce9e8e64e280d9d390c511804",
+    "version": "5.88",
+    "source_url": "https://www.kernel.org/pub/linux/bluetooth/bluez-5.88.tar.xz",
+    "archive_file": "bluez-5.88.tar.xz",
+    "archive_root": "bluez-5.88",
+    "sha256": "6952c39eb5f8b0ee712cc50ab3bcff03be17c410dd97ca640f4849d9a1653ba3"
   }
 }

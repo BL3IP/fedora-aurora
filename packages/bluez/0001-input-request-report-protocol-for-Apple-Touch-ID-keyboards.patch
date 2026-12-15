@@ -1,0 +1,302 @@
+From: Ryan Murray <ryan@aurorasilicon.org>
+Date: Tue, 15 Dec 2026 17:45:00 +1100
+Subject: [PATCH] input: request report protocol for Apple Touch ID keyboards
+
+Apple Magic Keyboards with Touch ID (product IDs 0x029a, 0x029f, 0x0321,
+0x0322 under vendor 0x004c or 0x05ac) stay in HID boot protocol over
+Bluetooth HIDP unless the host explicitly sends SET_PROTOCOL(Report)
+(0x71) on the L2CAP control channel.
+
+The kernel hidp driver sends SET_PROTOCOL(Report) during session setup
+only on the legacy UserspaceHID=false path.  With BlueZ's default
+UserspaceHID=true path, hid-apple attaches through UHID without ever
+sending SET_PROTOCOL(Report), leaving Fn/media keys and battery reports
+stuck in boot protocol even though typing still works.
+
+Send HIDP_TRANS_SET_PROTOCOL | HIDP_PROTO_REPORT on the control channel
+before creating or replaying the UHID device for these four Apple Touch
+ID keyboard PIDs, and finish UHID setup once the keyboard acknowledges
+it.  If the request fails, receives an error handshake, or times out,
+log a warning and continue with UHID creation so keyboard input is never
+broken.  Cancel any pending SET_PROTOCOL request cleanly on disconnect.
+
+Unaffected HID devices bypass SET_PROTOCOL completely with no wire
+changes.
+
+Signed-off-by: Ryan Murray <ryan@aurorasilicon.org>
+---
+--- a/profiles/input/device.c
++++ b/profiles/input/device.c
+@@ -124,6 +124,49 @@ bool input_get_classic_bonded_only(void)
+ 
+ static void input_device_enter_reconnect_mode(struct input_device *idev);
+ static int connection_disconnect(struct input_device *idev, uint32_t flags);
++static void uhid_finish_connadd(struct input_device *idev);
++
++static bool hidp_needs_report_protocol(uint16_t vendor, uint16_t product)
++{
++	if (vendor != 0x004c && vendor != 0x05ac)
++		return false;
++
++	switch (product) {
++	case 0x029a: /* Magic Keyboard with Touch ID (2021) */
++	case 0x029f: /* Magic Keyboard with Touch ID and Numeric Keypad (2021) */
++	case 0x0321: /* Magic Keyboard with Touch ID (2024, USB-C) */
++	case 0x0322: /* Magic Keyboard with Touch ID and Numeric Keypad (2024, USB-C) */
++		return true;
++	default:
++		return false;
++	}
++}
++
++static void hidp_cancel_pending_set_protocol(struct input_device *idev)
++{
++	uint8_t pending_req_type = idev->report_req_pending &
++						HIDP_HEADER_TRANS_MASK;
++
++	if (pending_req_type == HIDP_TRANS_SET_PROTOCOL) {
++		idev->report_req_pending = 0;
++		if (idev->report_req_timer > 0) {
++			timeout_remove(idev->report_req_timer);
++			idev->report_req_timer = 0;
++		}
++		idev->report_rsp_id = 0;
++	}
++
++	if (idev->sec_watch > 0) {
++		g_source_remove(idev->sec_watch);
++		idev->sec_watch = 0;
++	}
++
++	if (idev->req) {
++		g_free(idev->req->rd_data);
++		g_free(idev->req);
++		idev->req = NULL;
++	}
++}
+ 
+ static bool input_device_bonded(struct input_device *idev)
+ {
+@@ -430,6 +473,8 @@ static gboolean intr_watch_cb(GIOChannel
+ 	if (!idev->ctrl_io && idev->virtual_cable_unplug)
+ 		virtual_cable_unplug(idev);
+ 
++	hidp_cancel_pending_set_protocol(idev);
++
+ 	/* If connection abruptly ended, uhid might be not yet disconnected */
+ 	uhid_disconnect(idev, false);
+ 
+@@ -450,6 +495,9 @@ static void hidp_recv_ctrl_handshake(str
+ 		if (pending_req_type == HIDP_TRANS_SET_REPORT) {
+ 			DBG("SET_REPORT successful");
+ 			pending_req_complete = true;
++		} else if (pending_req_type == HIDP_TRANS_SET_PROTOCOL) {
++			DBG("SET_PROTOCOL successful");
++			pending_req_complete = true;
+ 		} else
+ 			DBG("Spurious HIDP_HSHK_SUCCESSFUL");
+ 		break;
+@@ -470,6 +518,10 @@ static void hidp_recv_ctrl_handshake(str
+ 			uhid_send_set_report_reply(idev, idev->report_rsp_id,
+ 							EIO);
+ 			pending_req_complete = true;
++		} else if (pending_req_type == HIDP_TRANS_SET_PROTOCOL) {
++			warn("HIDP SET_PROTOCOL failed (%u), continuing with UHID",
++								param);
++			pending_req_complete = true;
+ 		} else
+ 			DBG("Spurious HIDP_HSHK_ERR");
+ 
+@@ -490,8 +542,14 @@ static void hidp_recv_ctrl_handshake(str
+ 			timeout_remove(idev->report_req_timer);
+ 			idev->report_req_timer = 0;
+ 		}
+-		uhid_send_set_report_reply(idev, idev->report_rsp_id, 0);
+-		idev->report_rsp_id = 0;
++		if (pending_req_type == HIDP_TRANS_SET_PROTOCOL) {
++			idev->report_rsp_id = 0;
++			uhid_finish_connadd(idev);
++		} else {
++			uhid_send_set_report_reply(idev, idev->report_rsp_id,
++								0);
++			idev->report_rsp_id = 0;
++		}
+ 	}
+ }
+ 
+@@ -627,6 +685,8 @@ static gboolean ctrl_watch_cb(GIOChannel
+ 		idev->ctrl_io = NULL;
+ 	}
+ 
++	hidp_cancel_pending_set_protocol(idev);
++
+ 	/* Close interrupt channel */
+ 	if (idev->intr_io && !(cond & G_IO_NVAL))
+ 		g_io_channel_shutdown(idev->intr_io, TRUE, NULL);
+@@ -667,6 +727,9 @@ static bool hidp_report_req_timeout(gpoi
+ 		uhid_send_set_report_reply(idev, idev->report_rsp_id,
+ 								ETIMEDOUT);
+ 		break;
++	case HIDP_TRANS_SET_PROTOCOL:
++		req_type_str = "SET_PROTOCOL";
++		break;
+ 	default:
+ 		/* Should never happen */
+ 		req_type_str = "OTHER_TRANS";
+@@ -679,6 +742,9 @@ static bool hidp_report_req_timeout(gpoi
+ 	idev->report_req_timer = 0;
+ 	idev->report_rsp_id = 0;
+ 
++	if (pending_req_type == HIDP_TRANS_SET_PROTOCOL)
++		uhid_finish_connadd(idev);
++
+ 	return FALSE;
+ }
+ 
+@@ -1027,18 +1093,92 @@ static int uhid_connadd(struct input_dev
+ 	return err;
+ }
+ 
++static void uhid_finish_connadd(struct input_device *idev)
++{
++	struct hidp_connadd_req *req = idev->req;
++	int err;
++
++	if (!req)
++		return;
++
++	idev->req = NULL;
++
++	if (!idev->uhid || !idev->ctrl_io || !idev->intr_io)
++		goto done;
++
++	err = uhid_connadd(idev, req);
++	if (err < 0) {
++		error("uhid_connadd(): %s (%d)", strerror(-err), -err);
++
++		if (idev->ctrl_io) {
++			g_io_channel_shutdown(idev->ctrl_io, FALSE, NULL);
++			g_io_channel_unref(idev->ctrl_io);
++			idev->ctrl_io = NULL;
++		}
++
++		if (idev->intr_io) {
++			g_io_channel_shutdown(idev->intr_io, FALSE, NULL);
++			g_io_channel_unref(idev->intr_io);
++			idev->intr_io = NULL;
++		}
++	}
++
++done:
++	g_free(req->rd_data);
++	g_free(req);
++}
++
++static int uhid_start_connadd(struct input_device *idev,
++						struct hidp_connadd_req *req)
++{
++	uint8_t hdr = HIDP_TRANS_SET_PROTOCOL | HIDP_PROTO_REPORT;
++	bool sent;
++
++	if (!hidp_needs_report_protocol(req->vendor, req->product))
++		return uhid_connadd(idev, req);
++
++	if (idev->report_req_pending) {
++		warn("HIDP request 0x%02x still pending, continuing with UHID",
++						idev->report_req_pending);
++		return uhid_connadd(idev, req);
++	}
++
++	sent = hidp_send_ctrl_message(idev, hdr, NULL, 0);
++	if (!sent) {
++		warn("HIDP SET_PROTOCOL(Report) send failed, continuing with UHID");
++		return uhid_connadd(idev, req);
++	}
++
++	DBG("Sent HIDP SET_PROTOCOL(Report) for %04x:%04x",
++						req->vendor, req->product);
++	idev->req = req;
++	idev->report_req_pending = hdr;
++	idev->report_req_timer = timeout_add_seconds(REPORT_REQ_TIMEOUT,
++					hidp_report_req_timeout, idev, NULL);
++	idev->report_rsp_id = 0;
++
++	return 0;
++}
++
+ static gboolean encrypt_notify(GIOChannel *io, GIOCondition condition,
+ 								gpointer data)
+ {
+ 	struct input_device *idev = data;
++	struct hidp_connadd_req *req = idev->req;
+ 	int err;
+ 
+ 	DBG("");
+ 
++	idev->sec_watch = 0;
++	idev->req = NULL;
++
++	if (!req)
++		return FALSE;
++
+ 	if (idev->uhid)
+-		err = uhid_connadd(idev, idev->req);
++		err = uhid_start_connadd(idev, req);
+ 	else
+-		err = ioctl_connadd(idev->req);
++		err = ioctl_connadd(req);
+ 
+ 	if (err < 0) {
+ 		error("ioctl_connadd(): %s (%d)", strerror(-err), -err);
+@@ -1056,11 +1196,10 @@ static gboolean encrypt_notify(GIOChanne
+ 		}
+ 	}
+ 
+-	idev->sec_watch = 0;
+-
+-	g_free(idev->req->rd_data);
+-	g_free(idev->req);
+-	idev->req = NULL;
++	if (idev->req != req) {
++		g_free(req->rd_data);
++		g_free(req);
++	}
+ 
+ 	return FALSE;
+ }
+@@ -1118,6 +1257,7 @@ static int hidp_add_connection(struct in
+ 			goto cleanup;
+ 		}
+ 
++		hidp_cancel_pending_set_protocol(idev);
+ 		idev->req = req;
+ 		idev->sec_watch = g_io_add_watch(idev->intr_io, G_IO_OUT,
+ 							encrypt_notify, idev);
+@@ -1126,10 +1266,13 @@ static int hidp_add_connection(struct in
+ 	}
+ 
+ 	if (idev->uhid)
+-		err = uhid_connadd(idev, req);
++		err = uhid_start_connadd(idev, req);
+ 	else
+ 		err = ioctl_connadd(req);
+ 
++	if (idev->req == req)
++		return 0;
++
+ cleanup:
+ 	g_free(req->rd_data);
+ 	g_free(req);
+@@ -1169,9 +1312,10 @@ static int connection_disconnect(struct
+ 						NULL, 0);
+ 	}
+ 
+-	if (idev->uhid)
++	if (idev->uhid) {
++		hidp_cancel_pending_set_protocol(idev);
+ 		return uhid_disconnect(idev, false);
+-	else
++	} else
+ 		return ioctl_disconnect(idev, flags);
+ }
+ 

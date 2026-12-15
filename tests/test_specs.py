@@ -911,7 +911,8 @@ class SpecTests(unittest.TestCase):
         d = ROOT / 'packages' / 'aurora-platform'
         rules = [l for l in (d / '62-aurora-gpu-render-only.rules').read_text().splitlines()
                  if l and not l.startswith('#')]
-        self.assertEqual(rules, ['SUBSYSTEM=="drm", KERNEL=="card[0-9]*", DRIVERS=="aurora", '
+        self.assertEqual(rules, ['SUBSYSTEM=="drm", KERNEL=="card[0-9]*", '
+                                 'DRIVERS=="aurora|aurora-g15|aurora-g16|aurora-g18|drm_aurora", '
                                  'TAG+="mutter-device-ignore"'])
         text = (d / 'aurora-platform.spec').read_text()
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]

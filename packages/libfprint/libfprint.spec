@@ -187,7 +187,9 @@ fi
 %check
 python3 %{SOURCE1003} libfprint/drivers/aurora/aurora.c %{SOURCE1000}
 python3 %{SOURCE1004} libfprint/drivers/aurora/aurora.c
-%meson_test
+# Serialize umockdev USB pcap replay tests so parallel CPU contention does not
+# trip egis_etu905 cancel-timing races on 4-vCPU arm64 runners.
+%meson_test --num-processes 1
 
 %files
 %license COPYING

@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 81%{?dist}
+Release: 82%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -88,6 +88,7 @@ Source161: 90-aurora-mount-ratelimit.conf
 Source162: 66-aurora-ddc-i2c.rules
 Source163: 90-aurora-shutdown-timeouts.conf
 Source164: 90-aurora-user-shutdown-timeouts.conf
+Source165: 63-aurora-wake-usb-hid.rules
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -265,6 +266,7 @@ install -Dm644 %{SOURCE112} %{buildroot}%{_prefix}/lib/tuned/profiles/aurora-per
 install -Dm755 %{SOURCE113} %{buildroot}%{_libexecdir}/aurora/aurora-ppd-config
 install -Dm755 %{SOURCE115} %{buildroot}%{_libexecdir}/aurora/aurora-wake-for-network
 install -Dm644 %{SOURCE116} %{buildroot}%{_udevrulesdir}/63-aurora-wake-for-network.rules
+install -Dm644 %{SOURCE165} %{buildroot}%{_udevrulesdir}/63-aurora-wake-usb-hid.rules
 install -Dm755 %{SOURCE142} %{buildroot}%{_libexecdir}/aurora/aurora-wifi-regdom
 install -Dm644 %{SOURCE143} %{buildroot}%{_unitdir}/aurora-wifi-regdom.service
 install -Dm644 %{SOURCE144} %{buildroot}%{_unitdir}/aurora-wifi-regdom.timer
@@ -407,6 +409,7 @@ fi
 %{_udevrulesdir}/61-aurora-dmi-id.rules
 %{_udevrulesdir}/62-aurora-gpu-render-only.rules
 %{_udevrulesdir}/63-aurora-wake-for-network.rules
+%{_udevrulesdir}/63-aurora-wake-usb-hid.rules
 %{_udevrulesdir}/64-aurora-trackpad-clicks.rules
 %{_udevrulesdir}/65-aurora-wifi-regdom.rules
 %{_udevrulesdir}/66-aurora-ddc-i2c.rules
@@ -478,6 +481,12 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Tue Dec 15 2026 Diljit Singh <hey@djdev.me> - 44-82
+- Extend aurora-wake-for-network to enable sysfs power/wakeup (including parent
+  USB devices for USB-C Ethernet) and fall back to wake-on-anything WoWLAN on
+  Apple Centauri N1 Wi-Fi; add 63-aurora-wake-usb-hid.rules to enable remote
+  wakeup on USB HID devices (mice, trackpads, non-boot keyboards).
+
 * Tue Dec 15 2026 Dj <dj@aurorasilicon.org> - 44-80
 - Ship 66-aurora-ddc-i2c.rules to grant active-session uaccess on apple-drm DDC
   I2C buses while keeping internal i2c-apple SMBus buses root-only.

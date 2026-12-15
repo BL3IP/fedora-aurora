@@ -75,7 +75,11 @@ jobs:
     # The publish check (publish.yml, publish-edge.yml) on probe packages: a
     # kernel whose avd-fw floor the set does not meet is refused, also with the
     # fleet's exclude and in an Edge snapshot over a Testing base.
-    runs-on: ubuntu-24.04-arm
+    runs-on: >-
+      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
+          'namespace-profile-linux-arm64-8x16' || 'ubuntu-24.04-arm' }}
     strategy:
       matrix:
         release: ['44', '45']
@@ -146,7 +150,11 @@ jobs:
           retention-days: 30
   fex-binfmt:
     # binfmt_misc needs the host's arch for an x86 program to reach a handler.
-    runs-on: ubuntu-24.04-arm
+    runs-on: >-
+      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
+          'namespace-profile-linux-arm64-8x16' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     strategy:
       matrix:
@@ -183,7 +191,11 @@ jobs:
           retention-days: 30
   graphics:
     if: github.event_name == 'workflow_dispatch' && inputs.graphics_runs != ''
-    runs-on: ubuntu-24.04-arm
+    runs-on: >-
+      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
+          'namespace-profile-linux-arm64-8x16' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 90
     permissions:
       contents: read

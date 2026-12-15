@@ -892,5 +892,14 @@
         "sha256": "7dd6c1ca964c86eb6810ccd6639cda634e68bdca43bf3afec39e94e942fac8d4"
       }
     }
+  },
+  "ksystemstats": {
+    "repository": "https://invent.kde.org/plasma/ksystemstats",
+    "commit": "a22dd3853bd8ef15a5fc2b822d8e4565d3e17cb5",
+    "version": "6.8.4",
+    "source_url": "https://download.kde.org/stable/plasma/6.8.4/ksystemstats-6.8.4.tar.xz",
+    "archive_root": "ksystemstats-6.8.4",
+    "archive_file": "ksystemstats-6.8.4.tar.xz",
+    "sha256": "393a014fc24f6d9093e4ff1170f9d4de3667fd1ee367f9ac17ff2d55b9fdb1f0"
   }
 }

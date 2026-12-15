@@ -1,4 +1,4 @@
-%global commit 240a807d22a510d62d15d565683de1136839c2eb
+%global commit 07adaadd88abfb8a267ce1dbe38487df10395319
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -14,7 +14,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 64%{?dist}.aurora
+Release: 66%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -209,6 +209,12 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-66
+- Build in the TPM TIS driver and the EFI IMA measurement policy.
+
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-65
+- Select 07adaadd88ab for Testing and Edge. T6031 (M3 Max) still lacks GPU support.
+
 * Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-64
 - Bump kernel-aurora to aurora-silicon/linux 240a807d22a5 (includes #6246 M2/G14 D4 fix and Wave 10 G17/platform fixes).
 

@@ -1,10 +1,10 @@
-%global commit b1866b40098ce17927a7673756095c72dc4e79dd
+%global commit e3d005e4749b3336b3470c4c810d1fe2f87344bd
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Epoch: 1
 Version: 27.0.0
-Release: 4%{?dist}.aurora
+Release: 5%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -261,6 +261,9 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-5
+- Track aurora-silicon/mesa aurora-wip at e3d005e4749b (post src/asahi -> src/aurora cutover).
+
 * Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 1:27.0.0-4
 - Track aurora-silicon/mesa aurora-wip at b1866b40098c.
 

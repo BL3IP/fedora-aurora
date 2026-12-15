@@ -1,7 +1,7 @@
-%global commit 1b727a47696fe2f5d25e4ccd00ee1e42f9b1b94e
+%global commit 0d06d3a87be80cb14cc17cf531d2b1cfafb4c671
 Name: aurora-neo-platform-config
 Version: 0.1.0
-Release: 7%{?dist}
+Release: 8%{?dist}
 Summary: MacBook Neo network configuration
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-neo-platform-config
@@ -13,7 +13,7 @@ BuildRequires: make
 MacBook Neo network configuration. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n aurora-neo-platform-config-1b727a47696fe2f5d25e4ccd00ee1e42f9b1b94e
+%autosetup -n aurora-neo-platform-config-%{commit}
 
 %build
 
@@ -31,6 +31,9 @@ sh tests/run.sh
 %{_prefix}/lib/NetworkManager/conf.d/80-aurora-neo-mt7932.conf
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-8
+- Refresh aurora-neo-platform-config pin to aurora-silicon/aurora-neo-platform-config 0d06d3a87b (shared Apple trackpad palm policy).
+
 * Mon Dec 14 2026 Erik Bourget <erik@ebourget.net> - 0.1.0-7
 - Retire the board-specific libinput palm override.
 

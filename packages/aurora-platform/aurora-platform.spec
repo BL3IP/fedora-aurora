@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 77%{?dist}
+Release: 78%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -54,7 +54,6 @@ Source122: aurora-kdump.service.conf
 Source123: aurora-kdump-setup
 Source124: aurora-kdump-clock-module-setup.sh
 Source125: aurora-kdump-clock.sh
-Source126: 60-aurora-t6041-trackpad.quirks
 Source127: aurora-power-defaults.service
 Source128: aurora-irq-steerable
 Source129: 60_aurora-apple-keys.gschema.override
@@ -274,7 +273,6 @@ install -Dm644 %{SOURCE120} %{buildroot}%{_udevrulesdir}/64-aurora-trackpad-clic
 # user, instead of systemd's mode 0666; rpm creates the group from sysusers.d.
 install -Dm644 %{SOURCE130} %{buildroot}%{_udevrulesdir}/70-aurora-accel.rules
 install -Dm644 %{SOURCE131} %{buildroot}%{_sysusersdir}/aurora-accel.conf
-install -Dm644 %{SOURCE126} %{buildroot}%{_datadir}/libinput/60-aurora-t6041-trackpad.quirks
 install -Dm644 %{SOURCE129} %{buildroot}%{_datadir}/glib-2.0/schemas/60_aurora-apple-keys.gschema.override
 install -Dm644 %{SOURCE146} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/extension.js
 install -Dm644 %{SOURCE147} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/geometry.js
@@ -404,7 +402,6 @@ fi
 %{_udevrulesdir}/65-aurora-wifi-regdom.rules
 %{_udevrulesdir}/70-aurora-accel.rules
 %{_sysusersdir}/aurora-accel.conf
-%{_datadir}/libinput/60-aurora-t6041-trackpad.quirks
 %{_datadir}/glib-2.0/schemas/60_aurora-apple-keys.gschema.override
 %{_udevhwdbdir}/60-aurora-dmi-vendor.hwdb
 %{_udevhwdbdir}/60-aurora-gpu-switcheroo.hwdb
@@ -468,6 +465,9 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Mon Dec 14 2026 Erik Bourget <erik@ebourget.net> - 44-78
+- Retire the board-specific libinput palm override.
+
 * Mon Dec 14 2026 AxxzyWasTaken <axxzytte@gmail.com> - 44-77
 - Ship /usr/lib/tmpfiles.d/99-aurora-mthp-2m.conf in aurora-platform-core to
   demote 32 MiB PMD THP to madvise, enable 2 MiB contpte mTHP unconditionally,

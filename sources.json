@@ -875,5 +875,22 @@
     "source_url": "https://codeload.github.com/aurora-silicon/aurora-platform/tar.gz/7001113c0914eec6a2aeab85cc517781b843ce7b",
     "archive_root": "aurora-platform-7001113c0914eec6a2aeab85cc517781b843ce7b",
     "sha256": "cf7298d6ffa5a9a1db1d2bcef56155fb18cfa77324e0304d2e5b6658ff7ba041"
+  },
+  "libinput": {
+    "repository": "https://github.com/aurora-silicon/alarm-aurora",
+    "commit": "e6f68066b6ec52df195ec6c8cb1dfb26c45ea1e0",
+    "version": "1.32.0",
+    "source_url": "https://codeload.github.com/aurora-silicon/alarm-aurora/tar.gz/e6f68066b6ec52df195ec6c8cb1dfb26c45ea1e0",
+    "archive_root": "alarm-aurora-e6f68066b6ec52df195ec6c8cb1dfb26c45ea1e0",
+    "sha256": "cb21468e5e10f079725d4a6bca71bef2241e7ef8947bf552e9870e86983a9abf",
+    "extra_sources": {
+      "libinput-upstream": {
+        "commit": "1.32.0",
+        "source_url": "https://gitlab.freedesktop.org/libinput/libinput/-/archive/1.32.0/libinput-1.32.0.tar.gz",
+        "archive_root": "libinput-1.32.0",
+        "archive_file": "libinput-1.32.0.tar.gz",
+        "sha256": "7dd6c1ca964c86eb6810ccd6639cda634e68bdca43bf3afec39e94e942fac8d4"
+      }
+    }
   }
 }

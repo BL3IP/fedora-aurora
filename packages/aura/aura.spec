@@ -1,6 +1,5 @@
 %global debug_package %{nil}
-%global commit 4dbe902be7f3acf7f17b06449001354798955908
-%global release_tag v1.0.0b21
+%global commit 500e51112c01454e4842da76c251c574373563da
 # Isolate the Stage 1 build and its tools even when the release pins match.
 %global stage1_commit 4dbe902be7f3acf7f17b06449001354798955908
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
@@ -9,12 +8,16 @@
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b21
-Release: 1%{?dist}
+Release: 3%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
 Source0: aura-%{commit}.tar.gz
 Source1: aura-stage1-%{stage1_commit}.tar.gz
+Source2: aura-1.0.0b21-stage1.zip
+%global stage1_raw_sha256 b10b4107eaca37b9c70f19d5a44bfd387c735b665aef5b9882fc8217b7dbef62
+%global stage1_macho_sha256 52059aa20ebf7238b2d898d428cedaec9505c5fd60af17bdfad99ae547cd83c3
+%global stage1_boot_macho_sha256 d30e176158fc5c0ff8a4a4bd38a7585f70ca67a63224d24388e57e8680a5a95d
 ExclusiveArch: aarch64
 BuildRequires: clang llvm lld rust rust-src cargo make python3
 Provides: m1n1 = 1.6.1
@@ -30,9 +33,11 @@ Requires: aurora-ctxr-execmem
 Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n aura-4dbe902be7f3acf7f17b06449001354798955908
+%autosetup -n aura-500e51112c01454e4842da76c251c574373563da
 mkdir -p ../stage1-src
 tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
+rm -rf ../stage1-release
+python3 -m zipfile -e %{SOURCE2} ../stage1-release
 found=0
 if [ -f src/ctxr_exec.c ] || [ ! -f src/monitor.c ]; then found=1; fi
 if [ "$found" != %{monitor_free} ]; then
@@ -42,12 +47,14 @@ fi
 
 %build
 export RUSTC_BOOTSTRAP=1
-cd ../stage1-src
-make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 USE_CLANG=1 BUILTIN_LOGO=aurora
+# Vendor the canonical published Stage 1 binaries verbatim so packaged digests
+# match the signed release manifest and SEP attestation (coih). Keep building
+# the secure-flavour Stage 1, ESP Stage 2, and tools from the pinned source.
 mkdir -p ../aurora-stage1
-cp build/aura.bin ../aurora-stage1/aura-raw.bin
-cp build/aura.macho ../aurora-stage1/aura.macho
-cp build/aura-boot.macho ../aurora-stage1/aura-boot.macho
+cp ../stage1-release/aura.bin ../aurora-stage1/aura-raw.bin
+cp ../stage1-release/aura.macho ../aurora-stage1/aura.macho
+cp ../stage1-release/aura-boot.macho ../aurora-stage1/aura-boot.macho
+cd ../stage1-src
 make clean
 # The secure-flavour Stage 1 that aurora-secboot stage1 build fills with the
 # owner's key. Its built-in key, used only while the key block is unfilled, is a
@@ -74,6 +81,12 @@ install -Dm644 /dev/null %{buildroot}%{_datadir}/aura/monitor-free
 install -Dm644 ../aurora-stage1/aura-raw.bin %{buildroot}%{_datadir}/aura/stage1/aura-raw.bin
 install -Dm644 ../aurora-stage1/aura-boot.macho %{buildroot}%{_datadir}/aura/stage1/aura-boot.macho
 install -Dm644 ../aurora-stage1/aura.macho %{buildroot}%{_datadir}/aura/stage1/aura.macho
+# Fail the package build if any packaged Stage 1 binary differs from the published release.
+sha256sum -c - <<EOF
+%{stage1_raw_sha256}  %{buildroot}%{_datadir}/aura/stage1/aura-raw.bin
+%{stage1_macho_sha256}  %{buildroot}%{_datadir}/aura/stage1/aura.macho
+%{stage1_boot_macho_sha256}  %{buildroot}%{_datadir}/aura/stage1/aura-boot.macho
+EOF
 install -Dm644 ../aurora-stage1/aura-secure-raw.bin %{buildroot}%{_datadir}/aura/stage1/aura-secure-raw.bin
 # Its Mach-O boot object: the installer enrolls it when the owner chooses their own key.
 install -Dm644 ../aurora-stage1/aura-secure-boot.macho %{buildroot}%{_datadir}/aura/stage1/aura-secure-boot.macho
@@ -91,6 +104,11 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 %{_datadir}/aura/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b21-2
+- Vendor the canonical published v1.0.0b21 Stage 1 binaries (aura-1.0.0b21-stage1.zip)
+  and verify their SHA-256 digests during packaging; keep building secure Stage 1,
+  ESP Stage 2, and Stage 1 tools from source.
+
 * Mon Dec 14 2026 Aurora Silicon - 1.0.0~b21-1
 - Build both stages and the matching tools from the b21 release.
 

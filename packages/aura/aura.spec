@@ -1,6 +1,5 @@
 %global debug_package %{nil}
-%global commit 4dbe902be7f3acf7f17b06449001354798955908
-%global release_tag v1.0.0b21
+%global commit 500e51112c01454e4842da76c251c574373563da
 # Isolate the Stage 1 build and its tools even when the release pins match.
 %global stage1_commit 4dbe902be7f3acf7f17b06449001354798955908
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
@@ -9,7 +8,7 @@
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b21
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
@@ -34,7 +33,7 @@ Requires: aurora-ctxr-execmem
 Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n aura-4dbe902be7f3acf7f17b06449001354798955908
+%autosetup -n aura-500e51112c01454e4842da76c251c574373563da
 mkdir -p ../stage1-src
 tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
 rm -rf ../stage1-release

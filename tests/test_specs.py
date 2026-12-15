@@ -281,6 +281,31 @@ class SpecTests(unittest.TestCase):
         self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf', install)
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
         self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf\n', core_files)
+
+    def test_shutdown_timeouts_bounded(self):
+        d = ROOT / 'packages' / 'aurora-platform'
+        sys_conf = (d / '90-aurora-shutdown-timeouts.conf').read_text()
+        user_conf = (d / '90-aurora-user-shutdown-timeouts.conf').read_text()
+        self.assertIn('[Manager]', sys_conf.splitlines())
+        self.assertIn('[Manager]', user_conf.splitlines())
+        self.assertEqual(dict(re.findall(r'(?m)^(Default\w+Sec)=(\S+)$', sys_conf)), {
+            'DefaultTimeoutStopSec': '15s',
+            'DefaultTimeoutAbortSec': '10s',
+            'DefaultDeviceTimeoutSec': '30s',
+        })
+        self.assertEqual(dict(re.findall(r'(?m)^(Default\w+Sec)=(\S+)$', user_conf)), {
+            'DefaultTimeoutStopSec': '10s',
+            'DefaultTimeoutAbortSec': '5s',
+        })
+        text = (d / 'aurora-platform.spec').read_text()
+        self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-shutdown-timeouts\.conf$')
+        self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-user-shutdown-timeouts\.conf$')
+        install = text.split('%install', 1)[1].split('%posttrans core', 1)[0]
+        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf', install)
+        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf', install)
+        core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
+        self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf\n', core_files)
+        self.assertIn('%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf\n', core_files)
     def test_core_requires_bolt_for_usb4_pcie_tunnels(self):
         # The domain's security level is user: bolt authorizes a device's PCIe
         # tunnel. Minimal installs have no desktop group that brings it.

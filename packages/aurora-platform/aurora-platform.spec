@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 80%{?dist}
+Release: 81%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -86,6 +86,8 @@ Source159: 60-aurora-gdm-monitors-sync-user.conf
 Source160: 99-aurora-mthp-2m.conf
 Source161: 90-aurora-mount-ratelimit.conf
 Source162: 66-aurora-ddc-i2c.rules
+Source163: 90-aurora-shutdown-timeouts.conf
+Source164: 90-aurora-user-shutdown-timeouts.conf
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -301,6 +303,8 @@ install -d %{buildroot}%{_unitdir}/sysinit.target.wants
 ln -s ../aurora-power-defaults.service %{buildroot}%{_unitdir}/sysinit.target.wants/aurora-power-defaults.service
 install -Dm644 %{SOURCE118} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
 install -Dm644 %{SOURCE161} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
+install -Dm644 %{SOURCE163} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf
+install -Dm644 %{SOURCE162} %{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf
 install -Dm644 %{SOURCE137} %{buildroot}%{_prefix}/lib/systemd/user/app.slice.d/50-aurora-oomd.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
@@ -413,6 +417,8 @@ fi
 %{_udevhwdbdir}/60-aurora-gpu-switcheroo.hwdb
 %{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
 %{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
+%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf
+%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf
 %{_prefix}/lib/systemd/user/app.slice.d/50-aurora-oomd.conf
 %{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 %{_unitdir}/user-.slice.d/50-aurora-session-protect.conf

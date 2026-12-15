@@ -1,6 +1,6 @@
 Name: aurora-repos
 Version: 44
-Release: 9%{?dist}
+Release: 10%{?dist}
 Summary: Aurora Silicon package repository, signing key and dnf vendor policies
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -49,8 +49,11 @@ install -Dm644 %{SOURCE105} %{buildroot}/usr/share/dnf5/repos.override.d/50-auro
 /usr/share/dnf5/repos.override.d/50-aurora.repo
 
 %changelog
-* Mon Dec 14 2026 Dj <dj@aurorasilicon.org> - 44-9
+* Tue Dec 15 2026 Dj <dj@aurorasilicon.org> - 44-10
 - Allow vendor replacement for ddcutil from Fedora to Aurora Silicon.
+
+* Mon Dec 14 2026 Dj <dj@aurorasilicon.org> - 44-9
+- Allow vendor replacement for ksystemstats from Fedora to Aurora Silicon.
 
 * Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-8
 - Rename the Fedora remix dnf5 vendor policy file from aurora-asahi.conf to

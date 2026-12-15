@@ -129,3 +129,9 @@ This package contains various miners and metadata extractors for tinysparql.
 %{_datadir}/localsearch3/
 %{_mandir}/man1/localsearch*.1*
 %{_userunitdir}/localsearch*.service
+
+
+%changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org>
+- Drain in-flight and queued metadata commits in the extractor before arming
+  the inactivity shutdown timer or transitioning to Idle

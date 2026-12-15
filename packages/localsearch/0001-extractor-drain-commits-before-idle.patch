@@ -8,7 +8,11 @@ batch can have no associated buffer.
 
 --- a/src/extractor/tracker-decorator.c
 +++ b/src/extractor/tracker-decorator.c
-@@ -121,6 +121,7 @@
+@@ -118,9 +118,11 @@
+ static guint signals[LAST_SIGNAL] = { 0 };
+ 
+ static void decorator_maybe_restart_query (TrackerDecorator *decorator);
++static gboolean decorator_commit_info (TrackerDecorator *decorator);
  static gboolean decorator_check_commit (TrackerDecorator *decorator);
  static void decorator_get_next_file (TrackerDecorator *decorator);
  
@@ -16,7 +20,7 @@ batch can have no associated buffer.
  static void decorator_finish_current_item (TrackerDecorator *decorator);
  
  static void tracker_decorator_update (TrackerDecorator   *decorator,
-@@ -456,10 +457,19 @@
+@@ -456,10 +458,19 @@
  
  	g_clear_pointer (&decorator->commit_buffer, g_ptr_array_unref);
  
@@ -39,7 +43,7 @@ batch can have no associated buffer.
  }
  
  static gboolean
-@@ -469,7 +479,7 @@
+@@ -469,7 +480,7 @@
  
  	if (!decorator->batch)
  		return FALSE;
@@ -48,7 +52,7 @@ batch can have no associated buffer.
  		return FALSE;
  
  	/* Move sparql buffer to commit buffer */
-@@ -516,8 +526,14 @@
+@@ -516,8 +527,14 @@
  {
  	decorator->processing = FALSE;
  	decorator->n_remaining_items = decorator->n_processed_items = 0;

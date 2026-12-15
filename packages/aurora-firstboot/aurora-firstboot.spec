@@ -1,8 +1,8 @@
-%global commit f7123d2206302dcad092262823fc374973e72c84
+%global commit 4269c7008947456adc7b33a3e661cd04711bf5ef
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 13%{?dist}
+Release: 14%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -212,6 +212,9 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Wed Dec 16 2026 Aurora Silicon - 0.1.13-14
+- Include K-series board files when splitting the installer Stage 2 image.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-13
 - Refresh aurora-firstboot pin to aurora-silicon/aurora-platform f7123d2206.
 

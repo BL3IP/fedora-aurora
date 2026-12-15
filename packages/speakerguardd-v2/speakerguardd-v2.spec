@@ -1,6 +1,6 @@
-%global commit 4091f39967aeee35115cf9789942ddb4c08acec9
+%global commit b7015fea25c384e78e22710c4ee3ccb3c456e52f
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261214
+%global snapdate 20261215
 %global selinuxtype targeted
 %global modulename speakerguardd
 # The crates this package ships; the rig and benchmark crates stay out.
@@ -256,8 +256,8 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
-* Tue Dec 15 2026 Aurora Silicon - 1.0.0~alpha.2-0.78.20261214git4091f39967ae
-- Track speakerguardd 4091f39967ae.
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.78.20261215gitb7015fea25c3
+- Track aurora-silicon/speakerguardd main at b7015fea25c3 (#404 ATSP startup gain fix).
 
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.77.20261213gite64f21f
 - Track aurora-silicon/speakerguardd main at e64f21f41e55 (#361, #383, #393).

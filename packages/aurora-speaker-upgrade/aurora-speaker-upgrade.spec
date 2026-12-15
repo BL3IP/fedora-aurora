@@ -1,6 +1,6 @@
-%global commit 4091f39967aeee35115cf9789942ddb4c08acec9
+%global commit b7015fea25c384e78e22710c4ee3ccb3c456e52f
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261214
+%global snapdate 20261215
 
 Name: aurora-speaker-upgrade
 Version: 0.1
@@ -69,8 +69,8 @@ systemctl --no-reload --preset-mode=enable-only preset aurora-speaker-upgrade.se
 %{_presetdir}/50-aurora-speaker-upgrade.preset
 
 %changelog
-* Tue Dec 15 2026 Aurora Silicon - 0.1-0.44.20261214git4091f39967ae
-- Track speakerguardd 4091f39967ae.
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.44.20261215gitb7015fea25c3
+- Co-pin aurora-speaker-upgrade with speakerguardd-v2 at b7015fea25c3 (#404).
 
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.43.20261213gite64f21f
 - Track aurora-silicon/speakerguardd main at e64f21f41e55 (#361, #383, #393).

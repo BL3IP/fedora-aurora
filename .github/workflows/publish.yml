@@ -40,7 +40,11 @@ defaults:
   run:
     shell: bash
 concurrency:
-  group: repository-publication
+  group: >-
+    ${{ (github.event_name != 'workflow_run' ||
+         github.event.workflow_run.conclusion == 'success' ||
+         (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'failure')) &&
+        'repository-publication' || format('repository-publication-skipped-{0}', github.run_id) }}
   cancel-in-progress: false
 env:
   FEDORA_RELEASE: ${{ inputs.fedora-release || '44' }}

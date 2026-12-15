@@ -31,8 +31,8 @@ PATCH_PATHS = [r'sources\.json', r'packages/(kernel-aurora|aura|mesa-aurora|mesa
                rf"packages/({'|'.join(ARCHIVE_RECIPES)})/(f45/)?\1\.spec"]
 # Fedora 45 overlays of a tracked recipe follow it to the same commit and Release.
 OVERLAYS = ('f45',)
-# fex-emu tracks by hand (merge: manual): its submodules are pinned as
-# extra_sources at the fork's gitlinks and a reviewer moves them with it.
+# Report FEX tips for manual packaging. Review its submodule gitlinks and
+# update both the host and Proton Wine libraries from the same archive.
 # The FEX guest Mesa and the Flatpak GL extension move in lockstep with the
 # host Mesa (tests/test_specs.py).
 GUEST = 'mesa-aurora-fex-guest'

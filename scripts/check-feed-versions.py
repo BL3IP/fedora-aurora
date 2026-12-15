@@ -8,6 +8,7 @@ as a downgrade. Removed packages are reported without failing.
 """
 import argparse
 import gzip
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -79,6 +80,100 @@ def label(evr):
     return f'{epoch + ":" if epoch not in ("", "0") else ""}{version}-{release}'
 
 
+RPM_CONTENT_QUERY = (
+    '[F\t%{FILENAMES}\t%{FILEDIGESTS}\t%{FILEMODES}\t%{FILELINKTOS}'
+    '\t%{FILEUSERNAME}\t%{FILEGROUPNAME}\t%{FILEFLAGS}\t%{FILECAPS}'
+    '\t%{FILEVERIFYFLAGS}\t%{FILELANGS}\n]'
+    '[REQ\t%{REQUIRENAME}\t%{REQUIREFLAGS}\t%{REQUIREVERSION}\n]'
+    '[PROV\t%{PROVIDENAME}\t%{PROVIDEFLAGS}\t%{PROVIDEVERSION}\n]'
+    '[CONF\t%{CONFLICTNAME}\t%{CONFLICTFLAGS}\t%{CONFLICTVERSION}\n]'
+    '[OBS\t%{OBSOLETENAME}\t%{OBSOLETEFLAGS}\t%{OBSOLETEVERSION}\n]'
+    '[REC\t%{RECOMMENDNAME}\t%{RECOMMENDFLAGS}\t%{RECOMMENDVERSION}\n]'
+    '[SUG\t%{SUGGESTNAME}\t%{SUGGESTFLAGS}\t%{SUGGESTVERSION}\n]'
+    '[SUP\t%{SUPPLEMENTNAME}\t%{SUPPLEMENTFLAGS}\t%{SUPPLEMENTVERSION}\n]'
+    '[ENH\t%{ENHANCENAME}\t%{ENHANCEFLAGS}\t%{ENHANCEVERSION}\n]'
+    '[ORD\t%{ORDERNAME}\t%{ORDERFLAGS}\t%{ORDERVERSION}\n]'
+    '[TRIGS\t%{TRIGGERSCRIPTS}\x1e]'
+    '[TRIGP\t%{TRIGGERSCRIPTPROG}\x1e]'
+    '[TRIGF\t%{TRIGGERSCRIPTFLAGS}\x1e]'
+    '[TRIGI\t%{TRIGGERINDEX}\x1e]'
+    '[TRIGM\t%{TRIGGERNAME}\t%{TRIGGERFLAGS}\t%{TRIGGERVERSION}\n]'
+    '[FTRIGS\t%{FILETRIGGERSCRIPTS}\x1e]'
+    '[FTRIGP\t%{FILETRIGGERSCRIPTPROG}\x1e]'
+    '[FTRIGF\t%{FILETRIGGERSCRIPTFLAGS}\x1e]'
+    '[FTRIGPR\t%{FILETRIGGERPRIORITIES}\x1e]'
+    '[FTRIGI\t%{FILETRIGGERINDEX}\x1e]'
+    '[FTRIGM\t%{FILETRIGGERNAME}\t%{FILETRIGGERFLAGS}\t%{FILETRIGGERVERSION}\n]'
+    '[TFTRIGS\t%{TRANSFILETRIGGERSCRIPTS}\x1e]'
+    '[TFTRIGP\t%{TRANSFILETRIGGERSCRIPTPROG}\x1e]'
+    '[TFTRIGF\t%{TRANSFILETRIGGERSCRIPTFLAGS}\x1e]'
+    '[TFTRIGPR\t%{TRANSFILETRIGGERPRIORITIES}\x1e]'
+    '[TFTRIGI\t%{TRANSFILETRIGGERINDEX}\x1e]'
+    '[TFTRIGM\t%{TRANSFILETRIGGERNAME}\t%{TRANSFILETRIGGERFLAGS}\t%{TRANSFILETRIGGERVERSION}\n]'
+    'PREIN\x1f%|PREIN?{%{PREIN}}:{}|\x1f%|PREINPROG?{%{PREINPROG}}:{}|\x1f%|PREINFLAGS?{%{PREINFLAGS}}:{}|\x1e'
+    'POSTIN\x1f%|POSTIN?{%{POSTIN}}:{}|\x1f%|POSTINPROG?{%{POSTINPROG}}:{}|\x1f%|POSTINFLAGS?{%{POSTINFLAGS}}:{}|\x1e'
+    'PREUN\x1f%|PREUN?{%{PREUN}}:{}|\x1f%|PREUNPROG?{%{PREUNPROG}}:{}|\x1f%|PREUNFLAGS?{%{PREUNFLAGS}}:{}|\x1e'
+    'POSTUN\x1f%|POSTUN?{%{POSTUN}}:{}|\x1f%|POSTUNPROG?{%{POSTUNPROG}}:{}|\x1f%|POSTUNFLAGS?{%{POSTUNFLAGS}}:{}|\x1e'
+    'PRETRANS\x1f%|PRETRANS?{%{PRETRANS}}:{}|\x1f%|PRETRANSPROG?{%{PRETRANSPROG}}:{}|\x1f%|PRETRANSFLAGS?{%{PRETRANSFLAGS}}:{}|\x1e'
+    'POSTTRANS\x1f%|POSTTRANS?{%{POSTTRANS}}:{}|\x1f%|POSTTRANSPROG?{%{POSTTRANSPROG}}:{}|\x1f%|POSTTRANSFLAGS?{%{POSTTRANSFLAGS}}:{}|\x1e'
+    'PREUNTRANS\x1f%|PREUNTRANS?{%{PREUNTRANS}}:{}|\x1f%|PREUNTRANSPROG?{%{PREUNTRANSPROG}}:{}|\x1f%|PREUNTRANSFLAGS?{%{PREUNTRANSFLAGS}}:{}|\x1e'
+    'POSTUNTRANS\x1f%|POSTUNTRANS?{%{POSTUNTRANS}}:{}|\x1f%|POSTUNTRANSPROG?{%{POSTUNTRANSPROG}}:{}|\x1f%|POSTUNTRANSFLAGS?{%{POSTUNTRANSFLAGS}}:{}|\x1e'
+    'VERIFYSCRIPT\x1f%|VERIFYSCRIPT?{%{VERIFYSCRIPT}}:{}|\x1f%|VERIFYSCRIPTPROG?{%{VERIFYSCRIPTPROG}}:{}|\x1f%|VERIFYSCRIPTFLAGS?{%{VERIFYSCRIPTFLAGS}}:{}|\x1e'
+)
+
+
+def rpm_payload_digest(path):
+    """SHA-256 of an RPM's signature-independent install-affecting manifest.
+
+    Covers installed files (path, digest, mode, symlink target, owner, group,
+    file flags, capabilities), dependencies/provides/conflicts/obsoletes/weak
+    deps, triggers, and install/uninstall/transaction scriptlets.
+    """
+    try:
+        rows = subprocess.check_output(
+            ['rpm', '-qp', '--qf', RPM_CONTENT_QUERY, str(path)],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return lib.sha256_file(path)
+    if not rows:
+        return lib.sha256_file(path)
+    return hashlib.sha256(rows.encode('utf-8')).hexdigest()
+
+
+def rpm_paths_by_key(directory):
+    paths = {}
+    for path in sorted(directory.glob('*.rpm')):
+        if path.name.endswith(('.src.rpm', '.nosrc.rpm')):
+            continue
+        row = subprocess.check_output(['rpm', '-qp', '--qf', '%{NAME}\t%{ARCH}\t%{EPOCHNUM}\t%{VERSION}\t%{RELEASE}',
+                                       str(path)], text=True).split('\t')
+        key = f'{row[0]}.{row[1]}'
+        evr = (row[2], row[3], row[4])
+        if key not in paths or lib.rpm_evr_compare(evr, paths[key][0]) > 0:
+            paths[key] = (evr, path)
+    return paths
+
+
+def same_version_payload_drift(old_dir, new_dir):
+    """Find (key, evr, old_digest, new_digest) where EVR is unchanged but RPM payload differs."""
+    old_dir, new_dir = Path(old_dir), Path(new_dir)
+    if (old_dir / 'repodata/repomd.xml').exists() or (new_dir / 'repodata/repomd.xml').exists():
+        return []
+    old_map, new_map = rpm_paths_by_key(old_dir), rpm_paths_by_key(new_dir)
+    drift = []
+    for key in sorted(old_map.keys() & new_map.keys()):
+        old_evr, old_path = old_map[key]
+        new_evr, new_path = new_map[key]
+        if old_evr != new_evr:
+            continue
+        old_pd, new_pd = rpm_payload_digest(old_path), rpm_payload_digest(new_path)
+        if old_pd != new_pd:
+            drift.append((key, old_evr, old_pd, new_pd))
+    return drift
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--old', required=True)
@@ -103,6 +198,15 @@ def main():
             print(f'DOWNGRADE {key}: {label(before)} -> {label(after)}', file=sys.stderr)
         if not args.allow_downgrade:
             raise SystemExit('The candidate would downgrade installed packages; see above.')
+    drift = same_version_payload_drift(args.old, args.new)
+    if drift:
+        for key, evr, before_pd, after_pd in drift:
+            print(
+                f'SAME-VERSION PAYLOAD DRIFT {key} at {label(evr)}: '
+                f'{before_pd[:12]} -> {after_pd[:12]} (bump Release so dnf upgrades existing installs)',
+                file=sys.stderr,
+            )
+        raise SystemExit('Candidate RPM payload changed without bumping EVR; see above.')
     print(f'{len(changed)} changed, {len(added)} added, {len(removed)} removed, {len(downgraded)} downgraded')
 
 

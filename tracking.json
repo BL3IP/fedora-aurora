@@ -75,6 +75,7 @@
     "fex-emu": {
       "repository": "aurora-silicon/fex",
       "branch": "main",
+      "manual_update_reason": "Review submodule pins and update fex-emu and aurora-proton together for Fedora 44 and 45.",
       "merge": "manual"
     },
     "aurora-steam-native": {

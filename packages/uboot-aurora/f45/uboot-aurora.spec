@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit 870bd78147ddbce0f8ef2e3aceb05f099df3835b
+%global commit b9f24fc7b85c9ef79124db2573166611c3e2180d
 Name: uboot-aurora
 Version: 2026.07
-Release: 22%{?dist}
+Release: 28%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -17,7 +17,7 @@ BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openss
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-870bd78147ddbce0f8ef2e3aceb05f099df3835b
+%autosetup -n u-boot-b9f24fc7b85c9ef79124db2573166611c3e2180d
 
 %build
 make O=build-aurora apple_m1_defconfig

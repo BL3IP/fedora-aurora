@@ -7,14 +7,14 @@
 # Keep the checked library bytes: no strip or other rewriting.
 %global __os_install_post %{nil}
 %global upstream_version 11-9
-%global fex_commit 83f95809e5bab652de97389456ef5e6d21c2c297
+%global fex_commit 5c4878c282216b257dfb6abf541c895973fe99b8
 %global llvm_mingw_ver 20261117
 %global llvm_mingw_archive llvm-mingw-%{llvm_mingw_ver}-ucrt-ubuntu-22.04-aarch64.tar.xz
 %global revision Aurora-Proton%{upstream_version}-%{release}
 %global proton_dir %{_datadir}/aurora-proton/%{revision}
 Name: aurora-proton
 Version: 11.9
-Release: 5%{?dist}
+Release: 6%{?dist}
 Summary: Native ARM64 Proton Wine modules and FEX Wine pair with verified first-launch GE preparation
 # Shipped: Wine's ntdll.so, winepulse.so and patches (LGPL-2.1-or-later), Aurora FEX
 # Wine DLLs and Unix libraries (MIT/Apache-2.0/BSL-1.0/BSD-3-Clause/GPL-2.0-only),
@@ -38,7 +38,7 @@ Source12: llvm-mingw-20261117-ucrt-ubuntu-22.04-aarch64.tar.xz
 NoSource: 12
 Source13: build-fex-wine.sh
 Source14: arm64x.py
-Source100: fex-emu-83f95809e5bab652de97389456ef5e6d21c2c297.tar.gz
+Source100: fex-emu-5c4878c282216b257dfb6abf541c895973fe99b8.tar.gz
 Source101: cpp-optparse-9f94388a339fcbb0bc95c17768eb786c85988f6e.tar.gz
 Source102: drm-headers-3e49836995c1dcb3df709440ad2f270b569c6a5f.tar.gz
 Source103: jemalloc-8436195ad5e1bc347d9b39743af3d29abee59f06.tar.gz
@@ -155,6 +155,9 @@ test -x proton
 %{_docdir}/%{name}/
 
 %changelog
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 11.9-6
+- Bump FEX Wine pair source to aurora-silicon/fex 5c4878c282 (includes #99).
+
 * Sun Dec 13 2026 DjDeveloperr <hey@djdev.me> - 11.9-5
 - Add the x86-64 hotpatch prologue to ARM64X import thunks during preparation.
 

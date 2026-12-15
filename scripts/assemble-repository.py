@@ -21,6 +21,71 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+RPM_CONTENT_QUERY = (
+    '[F\t%{FILENAMES}\t%{FILEDIGESTS}\t%{FILEMODES}\t%{FILELINKTOS}'
+    '\t%{FILEUSERNAME}\t%{FILEGROUPNAME}\t%{FILEFLAGS}\t%{FILECAPS}'
+    '\t%{FILEVERIFYFLAGS}\t%{FILELANGS}\n]'
+    '[REQ\t%{REQUIRENAME}\t%{REQUIREFLAGS}\t%{REQUIREVERSION}\n]'
+    '[PROV\t%{PROVIDENAME}\t%{PROVIDEFLAGS}\t%{PROVIDEVERSION}\n]'
+    '[CONF\t%{CONFLICTNAME}\t%{CONFLICTFLAGS}\t%{CONFLICTVERSION}\n]'
+    '[OBS\t%{OBSOLETENAME}\t%{OBSOLETEFLAGS}\t%{OBSOLETEVERSION}\n]'
+    '[REC\t%{RECOMMENDNAME}\t%{RECOMMENDFLAGS}\t%{RECOMMENDVERSION}\n]'
+    '[SUG\t%{SUGGESTNAME}\t%{SUGGESTFLAGS}\t%{SUGGESTVERSION}\n]'
+    '[SUP\t%{SUPPLEMENTNAME}\t%{SUPPLEMENTFLAGS}\t%{SUPPLEMENTVERSION}\n]'
+    '[ENH\t%{ENHANCENAME}\t%{ENHANCEFLAGS}\t%{ENHANCEVERSION}\n]'
+    '[ORD\t%{ORDERNAME}\t%{ORDERFLAGS}\t%{ORDERVERSION}\n]'
+    '[TRIGS\t%{TRIGGERSCRIPTS}\x1e]'
+    '[TRIGP\t%{TRIGGERSCRIPTPROG}\x1e]'
+    '[TRIGF\t%{TRIGGERSCRIPTFLAGS}\x1e]'
+    '[TRIGI\t%{TRIGGERINDEX}\x1e]'
+    '[TRIGM\t%{TRIGGERNAME}\t%{TRIGGERFLAGS}\t%{TRIGGERVERSION}\n]'
+    '[FTRIGS\t%{FILETRIGGERSCRIPTS}\x1e]'
+    '[FTRIGP\t%{FILETRIGGERSCRIPTPROG}\x1e]'
+    '[FTRIGF\t%{FILETRIGGERSCRIPTFLAGS}\x1e]'
+    '[FTRIGPR\t%{FILETRIGGERPRIORITIES}\x1e]'
+    '[FTRIGI\t%{FILETRIGGERINDEX}\x1e]'
+    '[FTRIGM\t%{FILETRIGGERNAME}\t%{FILETRIGGERFLAGS}\t%{FILETRIGGERVERSION}\n]'
+    '[TFTRIGS\t%{TRANSFILETRIGGERSCRIPTS}\x1e]'
+    '[TFTRIGP\t%{TRANSFILETRIGGERSCRIPTPROG}\x1e]'
+    '[TFTRIGF\t%{TRANSFILETRIGGERSCRIPTFLAGS}\x1e]'
+    '[TFTRIGPR\t%{TRANSFILETRIGGERPRIORITIES}\x1e]'
+    '[TFTRIGI\t%{TRANSFILETRIGGERINDEX}\x1e]'
+    '[TFTRIGM\t%{TRANSFILETRIGGERNAME}\t%{TRANSFILETRIGGERFLAGS}\t%{TRANSFILETRIGGERVERSION}\n]'
+    'PREIN\x1f%|PREIN?{%{PREIN}}:{}|\x1f%|PREINPROG?{%{PREINPROG}}:{}|\x1f%|PREINFLAGS?{%{PREINFLAGS}}:{}|\x1e'
+    'POSTIN\x1f%|POSTIN?{%{POSTIN}}:{}|\x1f%|POSTINPROG?{%{POSTINPROG}}:{}|\x1f%|POSTINFLAGS?{%{POSTINFLAGS}}:{}|\x1e'
+    'PREUN\x1f%|PREUN?{%{PREUN}}:{}|\x1f%|PREUNPROG?{%{PREUNPROG}}:{}|\x1f%|PREUNFLAGS?{%{PREUNFLAGS}}:{}|\x1e'
+    'POSTUN\x1f%|POSTUN?{%{POSTUN}}:{}|\x1f%|POSTUNPROG?{%{POSTUNPROG}}:{}|\x1f%|POSTUNFLAGS?{%{POSTUNFLAGS}}:{}|\x1e'
+    'PRETRANS\x1f%|PRETRANS?{%{PRETRANS}}:{}|\x1f%|PRETRANSPROG?{%{PRETRANSPROG}}:{}|\x1f%|PRETRANSFLAGS?{%{PRETRANSFLAGS}}:{}|\x1e'
+    'POSTTRANS\x1f%|POSTTRANS?{%{POSTTRANS}}:{}|\x1f%|POSTTRANSPROG?{%{POSTTRANSPROG}}:{}|\x1f%|POSTTRANSFLAGS?{%{POSTTRANSFLAGS}}:{}|\x1e'
+    'PREUNTRANS\x1f%|PREUNTRANS?{%{PREUNTRANS}}:{}|\x1f%|PREUNTRANSPROG?{%{PREUNTRANSPROG}}:{}|\x1f%|PREUNTRANSFLAGS?{%{PREUNTRANSFLAGS}}:{}|\x1e'
+    'POSTUNTRANS\x1f%|POSTUNTRANS?{%{POSTUNTRANS}}:{}|\x1f%|POSTUNTRANSPROG?{%{POSTUNTRANSPROG}}:{}|\x1f%|POSTUNTRANSFLAGS?{%{POSTUNTRANSFLAGS}}:{}|\x1e'
+    'VERIFYSCRIPT\x1f%|VERIFYSCRIPT?{%{VERIFYSCRIPT}}:{}|\x1f%|VERIFYSCRIPTPROG?{%{VERIFYSCRIPTPROG}}:{}|\x1f%|VERIFYSCRIPTFLAGS?{%{VERIFYSCRIPTFLAGS}}:{}|\x1e'
+)
+
+
+def payload_digest(path):
+    """SHA-256 of an RPM's signature-independent install-affecting manifest.
+
+    Covers installed files (path, digest, mode, symlink target, owner, group,
+    file flags, capabilities), dependencies/provides/conflicts/obsoletes/weak
+    deps, triggers, and install/uninstall/transaction scriptlets. Independent
+    of GPG signature headers and build-time metadata, so comparing an unsigned
+    candidate RPM against a signed base RPM at the same EVR catches real
+    payload or metadata changes without false positives on identical rebuilds.
+    """
+    try:
+        rows = subprocess.check_output(
+            ['rpm', '-qp', '--qf', RPM_CONTENT_QUERY, str(path)],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return digest(path)
+    if not rows:
+        return digest(path)
+    return hashlib.sha256(rows.encode('utf-8')).hexdigest()
+
+
 def asset_name(filename):
     """The name GitHub stored a release asset under: other characters
     become '.'. A snapshot signed before sign-repository.py used these
@@ -84,6 +149,10 @@ class IncompleteSnapshot(ValueError):
 REQUIRED_TOGETHER = {
     'firefox': (('firefox', 'aarch64'), ('firefox-langpacks', 'aarch64')),
     'ffmpeg': (('libavcodec-free', 'aarch64'), ('libavcodec-freeworld', 'aarch64')),
+    # DNF can skip Aurora Settings if only fwupd subpackages are present.
+    'fwupd': (('fwupd', 'aarch64'),),
+    'gnome-control-center': (('gnome-control-center', 'aarch64'),
+                             ('gnome-control-center-filesystem', 'noarch')),
 }
 
 
@@ -91,6 +160,22 @@ class MissingRequiredPackage(ValueError):
     def __init__(self, recipe, message):
         super().__init__(message)
         self.recipe = recipe
+
+
+class UnbumpedPayloadReplacement(ValueError):
+    """A candidate RPM changed installed payload at the same EVR as the live base snapshot."""
+
+    def __init__(self, conflicts):
+        lines = [
+            f'{name}.{arch} ({source}): payload {old_digest[:12]} -> {new_digest[:12]}'
+            for name, arch, source, old_digest, new_digest in conflicts
+        ]
+        super().__init__(
+            'Candidate RPM payload changed without bumping EVR '
+            '(bump Release in the spec so dnf upgrades existing installs): '
+            + '; '.join(lines)
+        )
+        self.conflicts = conflicts
 
 
 def check_required(selected, expected):
@@ -124,21 +209,39 @@ def assemble(base, candidates, output, expected):
     if not fresh:
         raise ValueError('No candidate RPMs')
     rebuilt = {source.rsplit('-', 2)[0] for _, source in fresh.values()}
+    base_items = {}
     selected = {}
     for path in sorted(base.glob('*.rpm')) if base else []:
         if path.name.endswith(('.src.rpm', '.nosrc.rpm')):
             continue
         name, arch, source = metadata(path)
+        if (name, arch) in base_items:
+            raise ValueError(f'Duplicate base package: {name}.{arch}')
+        base_items[name, arch] = (path, source)
         # A base snapshot can outlive a recipe that was intentionally removed
         # from the distribution.  Do not carry that retired source forward;
         # the current recipe set is the repository contract.
         if source not in expected:
             continue
         if source.rsplit('-', 2)[0] not in rebuilt:
-            if (name, arch) in selected:
-                raise ValueError(f'Duplicate base package: {name}.{arch}')
             selected[name, arch] = (path, source)
-    selected.update(fresh)
+    conflicts = []
+    chosen_fresh = {}
+    for key, (fresh_path, fresh_source) in sorted(fresh.items()):
+        base_entry = base_items.get(key)
+        if base_entry is not None and base_entry[1] == fresh_source:
+            base_digest = payload_digest(base_entry[0])
+            fresh_digest = payload_digest(fresh_path)
+            if fresh_digest != base_digest:
+                conflicts.append((key[0], key[1], fresh_source, base_digest, fresh_digest))
+            else:
+                # Identical payload at the same EVR: keep the already-authenticated base RPM.
+                chosen_fresh[key] = base_entry
+                continue
+        chosen_fresh[key] = (fresh_path, fresh_source)
+    if conflicts:
+        raise UnbumpedPayloadReplacement(conflicts)
+    selected.update(chosen_fresh)
     actual = {source for _, source in selected.values()}
     if actual != expected:
         raise IncompleteSnapshot(expected - actual, actual - expected)

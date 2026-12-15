@@ -24,9 +24,8 @@ hid_magicmouse haptic_press). Other trackpads keep the firmware's click. An
 empty /etc/udev/rules.d/64-aurora-trackpad-clicks.rules keeps the firmware's
 click everywhere.
 
-On the M4 Max MacBook Pros (J614c, J616c) the kernel reports trackpad palms
-itself, so 60-aurora-t6041-trackpad.quirks turns libinput's size-based palm
-detection off there, as aurora-neo-platform-config does for the J700.
+The shared libinput package handles palm rejection and gesture transitions
+without board-specific palm size overrides.
 
 On every Apple silicon Mac, aurora-power-defaults.service sets the PCIe ASPM
 policy to powersupersave and kernel.sched_util_clamp_min_rt_default to 0 at

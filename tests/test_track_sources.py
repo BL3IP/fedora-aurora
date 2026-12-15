@@ -181,5 +181,37 @@ class FedoraSpecTests(unittest.TestCase):
         self.assertEqual(set(tracking['sources']), set(module.RECIPES))
 
 
+class FexSourceTests(unittest.TestCase):
+    def test_fex_source_needs_a_manual_proton_release(self):
+        sources = module.tl.load_tracking(ROOT)['sources']
+        pins = module.tl.load_pins(ROOT)
+        steam = 'aurora-steam-native'
+        tracking = {'sources': {key: sources[key] for key in ('fex-emu', steam)}}
+        self.assertEqual(pins['fex-emu']['commit'], pins['aurora-proton']['fex_commit'])
+        for state in ('ahead', 'diverged'):
+            with self.subTest(state=state):
+                items = module.tl.plan(ROOT, tracking, pins,
+                                       lambda *_: {'sha': NEW, 'date': '', 'subject': ''},
+                                       lambda *_, **kw: {'status': state})
+                host = next(item for item in items if item['key'] == 'fex-emu')
+                self.assertEqual(host['status'], 'manual-update-required')
+                self.assertEqual(host['new'], NEW)
+                self.assertEqual(bool(host.get('rewritten')), state == 'diverged')
+                self.assertEqual([x['key'] for x in items if x['status'] == 'update'], [steam])
+                auto, reasons = module.tl.merge_decision([host], None)
+                self.assertFalse(auto)
+                summary = module.tl.summary_markdown('example/repo', [host], None, auto, reasons, [])
+                self.assertIn('aurora-proton', summary)
+                self.assertIn(NEW[:12], summary)
+
+    def test_current_fex_pin_does_not_hold_other_updates(self):
+        entry = module.tl.load_tracking(ROOT)['sources']['fex-emu']
+        pins = module.tl.load_pins(ROOT)
+        tip = {'sha': pins['fex-emu']['commit'], 'date': '', 'subject': ''}
+        items = module.tl.plan(ROOT, {'sources': {'fex-emu': entry}}, pins, lambda *_: tip)
+        self.assertEqual(items[0]['status'], 'current')
+        self.assertEqual(module.tl.merge_decision(items, None), (True, []))
+
+
 if __name__ == '__main__':
     unittest.main()

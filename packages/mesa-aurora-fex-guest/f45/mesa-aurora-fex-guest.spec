@@ -11,9 +11,9 @@
 #            --define 'host_release 0.12.aurora.borealis.<12-hex>%%{?dist}' ...
 # Both lines provide mesa-dri-drivers and mesa-vulkan-drivers at their own
 # version-release, which is what this package requires.
-%{!?commit:%global commit e6b8a5cf4c1112d951fc7861685786d459cc3c0d}
+%{!?commit:%global commit b1866b40098ce17927a7673756095c72dc4e79dd}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 7%{?dist}.aurora}
+%{!?host_release:%global host_release 4%{?dist}.aurora}
 %{!?host_epoch:%global host_epoch 1}
 %global debug_package %{nil}
 # Fedora's x86_64 build flags carry -m64 and would turn the i686 build into a
@@ -102,8 +102,17 @@ guest Mesa with no Apple G17P support and every GPU job they submit is rejected.
 # i686 .pc files; each build below selects its own pkg-config directories.
 unset PKG_CONFIG_PATH
 export MESA_GIT_SHA1_OVERRIDE=%{commit}
+# Mesa moves the AGX sources from src/asahi to src/aurora and prefers the
+# aurora driver option name; asahi_clc keeps its binary name.
+if [ -d src/aurora/clc ]; then
+  agx_driver=aurora
+  asahi_clc=src/aurora/clc/asahi_clc
+else
+  agx_driver=asahi
+  asahi_clc=src/asahi/clc/asahi_clc
+fi
 common=(--prefix=/usr --buildtype=release -Db_ndebug=true --wrap-mode=nodownload
-  -Dplatforms=x11,wayland -Dgallium-drivers=asahi,radeonsi,r600,r300,iris,crocus,nouveau,zink,softpipe -Dvulkan-drivers=asahi,amd,intel,intel_hasvk
+  -Dplatforms=x11,wayland -Dgallium-drivers=${agx_driver},radeonsi,r600,r300,iris,crocus,nouveau,zink,softpipe -Dvulkan-drivers=${agx_driver},amd,intel,intel_hasvk
   -Damd-options= -Ddraw-use-llvm=false
   -Dvulkan-layers= -Dglx=dri -Degl=enabled -Dgbm=enabled -Dgles1=disabled -Dgles2=enabled -Dopengl=true
   -Dglvnd=enabled -Dgallium-rusticl=false -Dtools= -Dbuild-tests=false
@@ -112,12 +121,12 @@ drivers=(-Dllvm=disabled -Dspirv-tools=disabled -Dmesa-clc=system -Dprecomp-comp
   --native-file tools.ini)
 # The CL compilers run on the build machine and need LLVM.
 PKG_CONFIG_LIBDIR=/usr/lib64/pkgconfig:/usr/share/pkgconfig meson setup tools "${common[@]}" --libdir=lib64 -Dllvm=enabled
-ninja -C tools %{?_smp_mflags} src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 src/asahi/clc/asahi_clc
+ninja -C tools %{?_smp_mflags} src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 "$asahi_clc"
 cat > tools.ini <<X
 [binaries]
 mesa_clc = '$PWD/tools/src/compiler/clc/mesa_clc'
 vtn_bindgen2 = '$PWD/tools/src/compiler/spirv/vtn_bindgen2'
-asahi_clc = '$PWD/tools/src/asahi/clc/asahi_clc'
+asahi_clc = '$PWD/tools/$asahi_clc'
 X
 PKG_CONFIG_LIBDIR=/usr/lib64/pkgconfig:/usr/share/pkgconfig meson setup b64 "${common[@]}" "${drivers[@]}" --libdir=lib64
 ninja -C b64 %{?_smp_mflags}
@@ -215,8 +224,8 @@ fi
 %{_presetdir}/80-aurora-fex-mesa.preset
 
 %changelog
-* Tue Dec 15 2026 Aurora Silicon - 27.0.0-7
-- Bump Mesa, FEX guest, and Flatpak GL to aurora-wip e6b8a5cf4c11 (includes mesa#2747 GCC LTO test fix).
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 1:27.0.0-4
+- Track aurora-silicon/mesa aurora-wip at b1866b40098c.
 
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-3
 - Track aurora-silicon/mesa aurora-wip at 53d0ae50e045.

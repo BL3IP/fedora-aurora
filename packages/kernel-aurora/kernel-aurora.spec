@@ -1,4 +1,4 @@
-%global commit ea11026018dbb891671fe65c12443f7c299e1ab6
+%global commit 07adaadd88abfb8a267ce1dbe38487df10395319
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -14,7 +14,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 63%{?dist}.aurora
+Release: 65%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -209,6 +209,12 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-65
+- Select 07adaadd88ab for Testing and Edge. T6031 (M3 Max) still lacks GPU support.
+
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-64
+- Bump kernel-aurora to aurora-silicon/linux 240a807d22a5 (includes #6246 M2/G14 D4 fix and Wave 10 G17/platform fixes).
+
 * Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-63
 - Hotfix kernel-aurora to aurora-silicon/linux ea11026018db (includes #6235
   MacBook Neo J700/H17P camera-indicator 90% black-screen fix, plus #6164,

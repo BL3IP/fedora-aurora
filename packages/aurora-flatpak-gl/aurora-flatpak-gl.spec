@@ -17,9 +17,9 @@
 #
 # Source10 is mandatory. scripts/build-rpm builds it for both supported
 # runtimes (or consumes AURORA_FLATPAK_GL_REPO_TAR). Never publish settings alone.
-%{!?commit:%global commit e6b8a5cf4c1112d951fc7861685786d459cc3c0d}
+%{!?commit:%global commit b1866b40098ce17927a7673756095c72dc4e79dd}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 7%{?dist}.aurora}
+%{!?host_release:%global host_release 4%{?dist}.aurora}
 %global shortcommit %{sub %{commit} 1 12}
 %global debug_package %{nil}
 %global __requires_exclude_from ^%{_datadir}/aurora-flatpak-gl/
@@ -102,8 +102,8 @@ fi
 %{_datadir}/aurora-flatpak-gl/
 
 %changelog
-* Tue Dec 15 2026 Aurora Silicon - 27.0.0-7
-- Bump Mesa, FEX guest, and Flatpak GL to aurora-wip e6b8a5cf4c11 (includes mesa#2747 GCC LTO test fix).
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 27.0.0-4
+- Track aurora-silicon/mesa aurora-wip at b1866b40098c.
 
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-3
 - Track aurora-silicon/mesa aurora-wip at 53d0ae50e045.

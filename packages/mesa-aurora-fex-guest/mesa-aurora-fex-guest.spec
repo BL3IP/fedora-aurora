@@ -99,8 +99,17 @@ guest Mesa with no Apple G17P support and every GPU job they submit is rejected.
 # i686 .pc files; each build below selects its own pkg-config directories.
 unset PKG_CONFIG_PATH
 export MESA_GIT_SHA1_OVERRIDE=%{commit}
+# Mesa moves the AGX sources from src/asahi to src/aurora and prefers the
+# aurora driver option name; asahi_clc keeps its binary name.
+if [ -d src/aurora/clc ]; then
+  agx_driver=aurora
+  asahi_clc=src/aurora/clc/asahi_clc
+else
+  agx_driver=asahi
+  asahi_clc=src/asahi/clc/asahi_clc
+fi
 common=(--prefix=/usr --buildtype=release -Db_ndebug=true --wrap-mode=nodownload
-  -Dplatforms=x11,wayland -Dgallium-drivers=asahi,radeonsi,r600,r300,iris,crocus,nouveau,zink,softpipe -Dvulkan-drivers=asahi,amd,intel,intel_hasvk
+  -Dplatforms=x11,wayland -Dgallium-drivers=${agx_driver},radeonsi,r600,r300,iris,crocus,nouveau,zink,softpipe -Dvulkan-drivers=${agx_driver},amd,intel,intel_hasvk
   -Damd-options= -Ddraw-use-llvm=false
   -Dvulkan-layers= -Dglx=dri -Degl=enabled -Dgbm=enabled -Dgles1=disabled -Dgles2=enabled -Dopengl=true
   -Dglvnd=enabled -Dgallium-rusticl=false -Dtools= -Dbuild-tests=false
@@ -109,12 +118,6 @@ drivers=(-Dllvm=disabled -Dspirv-tools=disabled -Dmesa-clc=system -Dprecomp-comp
   --native-file tools.ini)
 # The CL compilers run on the build machine and need LLVM.
 PKG_CONFIG_LIBDIR=/usr/lib64/pkgconfig:/usr/share/pkgconfig meson setup tools "${common[@]}" --libdir=lib64 -Dllvm=enabled
-# Mesa moves the AGX sources from src/asahi to src/aurora; the tool keeps its name.
-if [ -d src/aurora/clc ]; then
-  asahi_clc=src/aurora/clc/asahi_clc
-else
-  asahi_clc=src/asahi/clc/asahi_clc
-fi
 ninja -C tools %{?_smp_mflags} src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 "$asahi_clc"
 cat > tools.ini <<X
 [binaries]

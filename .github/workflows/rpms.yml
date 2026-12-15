@@ -117,7 +117,7 @@ jobs:
       attestations: write
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 24
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.builds) }}
     steps: &native-rpm-steps
@@ -312,7 +312,7 @@ jobs:
       attestations: write
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.heavy-builds) }}
     steps:
@@ -372,7 +372,7 @@ jobs:
       attestations: write
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 6
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.x86-builds) }}
     steps:
@@ -425,7 +425,11 @@ jobs:
       needs.rpm.result == 'success' &&
       needs.rpm-kernel.result == 'success' &&
       needs.rpm-x86.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.rpm-heavy.result)
-    runs-on: ubuntu-24.04-arm
+    runs-on: >-
+      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
+          'namespace-profile-linux-arm64-8x16' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

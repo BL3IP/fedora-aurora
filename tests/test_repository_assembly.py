@@ -61,6 +61,34 @@ class RepositoryTests(unittest.TestCase):
             assembly.assemble(self.base, self.candidates, self.root / 'result',
                               {'upower-1.91.4-1.src.rpm', 'kernel-aurora-7.2.10-2.src.rpm'})
 
+    def test_device_security_requires_the_daemon_and_settings_binaries(self):
+        fwupd = 'fwupd-2.1.10-1.fc45.aurora2.src.rpm'
+        settings = 'gnome-control-center-51.1-1.fc45.aurora6.src.rpm'
+        self.rows = {
+            'tests.rpm': ('fwupd-tests', 'aarch64', fwupd),
+            'daemon.rpm': ('fwupd', 'aarch64', fwupd),
+            'settings.rpm': ('gnome-control-center', 'aarch64', settings),
+            'filesystem.rpm': ('gnome-control-center-filesystem', 'noarch', settings),
+        }
+        # Each source still has at least one output when a required RPM is absent.
+        for missing in ('daemon.rpm', 'settings.rpm', 'filesystem.rpm'):
+            name, arch, source = self.rows[missing]
+            with self.subTest(missing=name):
+                candidates = self.root / name
+                candidates.mkdir()
+                for filename in self.rows.keys() - {missing}:
+                    (candidates / filename).touch()
+                output = self.root / (name + '-out')
+                with self.assertRaises(assembly.MissingRequiredPackage) as raised:
+                    assembly.assemble(None, candidates, output, {fwupd, settings})
+                self.assertEqual(raised.exception.recipe, source.rsplit('-', 2)[0])
+                self.assertIn(f'{name}.{arch}', str(raised.exception))
+                self.assertFalse(output.exists())
+        for filename in self.rows:
+            (self.candidates / filename).touch()
+        result = assembly.assemble(None, self.candidates, self.root / 'result', {fwupd, settings})
+        self.assertEqual(result, sorted(self.rows))
+
     def test_removed_recipe_is_pruned_from_the_base_snapshot(self):
         self.rpm(self.base, 'retired.rpm', 'retired-package', 'retired-package-1-1.src.rpm')
         self.rpm(self.base, 'mesa.rpm', 'mesa-aurora', 'mesa-aurora-26.3-1.src.rpm')

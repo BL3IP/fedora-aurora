@@ -267,6 +267,20 @@ class SpecTests(unittest.TestCase):
         self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf', install)
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
         self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf\n', core_files)
+
+    def test_mount_ratelimit_burst_avoids_early_boot_stall(self):
+        # systemd's default mount-monitor-dispatch burst of 5/s stalls early
+        # boot mounts (local-fs.target + proc-sys-fs-binfmt_misc.mount) by >1 s.
+        d = ROOT / 'packages' / 'aurora-platform'
+        conf = (d / '90-aurora-mount-ratelimit.conf').read_text()
+        self.assertIn('[Manager]', conf.splitlines())
+        self.assertIn('ManagerEnvironment=SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST=50', conf.splitlines())
+        text = (d / 'aurora-platform.spec').read_text()
+        self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-mount-ratelimit\.conf$')
+        install = text.split('%install', 1)[1].split('%posttrans core', 1)[0]
+        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf', install)
+        core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
+        self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf\n', core_files)
     def test_core_requires_bolt_for_usb4_pcie_tunnels(self):
         # The domain's security level is user: bolt authorizes a device's PCIe
         # tunnel. Minimal installs have no desktop group that brings it.
@@ -691,6 +705,8 @@ class SpecTests(unittest.TestCase):
         self.assertIn('export GST_VA_ALL_DRIVERS=1', prof)
         self.assertIn('%{_prefix}/lib/environment.d/60-aurora-vaapi.conf', spec)
         self.assertIn('%config(noreplace) %{_sysconfdir}/profile.d/aurora-vaapi.sh', spec)
+        self.assertIn('%{_libdir}/dri/aurora_drv_video.so', spec)
+        self.assertIn('%{_libdir}/dri/aurora-agx_drv_video.so', spec)
     def test_flatpak_gl_moves_in_lockstep_with_the_host_mesa(self):
         def fields(name):
             text = (ROOT / 'packages' / name / (name + '.spec')).read_text()
@@ -783,7 +799,7 @@ class SpecTests(unittest.TestCase):
         self.assertIn('env_vk_aurora_unmasked=$(vk_value aurora)', helper)
         self.assertIn('env_vk_asahi=$(vk_value asahi)', helper)
         self.assertIn('aurora=$icd_dir/aurora_icd.aarch64.json', helper)
-        self.assertIn('-Dvulkan-drivers=asahi,swrast', manifest)
+        self.assertIn('-Dvulkan-drivers=aurora,swrast', manifest)
         self.assertIn('mv ${FLATPAK_DEST}/share/vulkan/icd.d ${FLATPAK_DEST}/vulkan/icd.d', manifest)
         self.assertIn('mv ${FLATPAK_DEST}/share/glvnd/egl_vendor.d ${FLATPAK_DEST}/glvnd/egl_vendor.d', manifest)
         self.assertIn("prefix: /usr/lib/aarch64-linux-gnu/GL/aurora", manifest)

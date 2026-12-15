@@ -918,5 +918,14 @@
     "source_url": "https://codeload.github.com/aurora-silicon/aurora-platform/tar.gz/ae5bbbdc7c3c4a43c67ee13f724c567976139e85",
     "archive_root": "aurora-platform-ae5bbbdc7c3c4a43c67ee13f724c567976139e85",
     "sha256": "ad1236b1c9995657caa866bcb641d2f855f62dc7fb44681ff29f3c03e442e67b"
+  },
+  "ksystemstats": {
+    "repository": "https://invent.kde.org/plasma/ksystemstats",
+    "commit": "a22dd3853bd8ef15a5fc2b822d8e4565d3e17cb5",
+    "version": "6.8.4",
+    "source_url": "https://download.kde.org/stable/plasma/6.8.4/ksystemstats-6.8.4.tar.xz",
+    "archive_root": "ksystemstats-6.8.4",
+    "archive_file": "ksystemstats-6.8.4.tar.xz",
+    "sha256": "393a014fc24f6d9093e4ff1170f9d4de3667fd1ee367f9ac17ff2d55b9fdb1f0"
   }
 }

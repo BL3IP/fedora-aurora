@@ -19,9 +19,9 @@ info ":: Aurora: Triggering early load of NVMe modules..."
 modprobe apple-mailbox
 modprobe nvme-apple
 
-for i in $(seq 0 50); do
+for i in $(seq 0 250); do
     [ -e /sys/bus/platform/drivers/nvme-apple/*.nvme/nvme/nvme*/nvme*n1/ ] && break
-    sleep 0.1
+    sleep 0.02
 done
 
 if [ ! -e /sys/bus/platform/drivers/nvme-apple/*.nvme/nvme/nvme*/nvme*n1/ ]; then

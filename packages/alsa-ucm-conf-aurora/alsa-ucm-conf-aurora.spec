@@ -1,7 +1,7 @@
-%global commit 8a44b54f2c10495f3b123d741dfc54e75dfd950f
+%global commit f2be3f4cffc2069a9416e00cb4ce574a5e0ec3f6
 Name: alsa-ucm-conf-aurora
 Version: 10
-Release: 14%{?dist}
+Release: 15%{?dist}
 Summary: Aurora ALSA use-case profiles
 License: BSD-3-Clause
 URL: https://github.com/aurora-silicon/alsa-ucm-conf-asahi
@@ -36,6 +36,9 @@ cp -a ucm2 %{buildroot}%{_datadir}/alsa/
 %{_datadir}/alsa/ucm2/*
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 10-15
+- Refresh alsa-ucm-conf-aurora pin to aurora-silicon/alsa-ucm-conf-asahi f2be3f4cff (dynamic jack/DCP PCM discovery and J813/K116/J873/J775 profiles).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 10-14
 - Track aurora-silicon/alsa-ucm-conf-asahi main at aae9ee77ad71 (#34).
 

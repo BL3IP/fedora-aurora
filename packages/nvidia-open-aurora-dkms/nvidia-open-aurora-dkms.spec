@@ -4,7 +4,7 @@
 
 Name: nvidia-open-aurora-dkms
 Version: 620.85.02
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: NVIDIA open GPU kernel modules patched for Apple Silicon (16K, user4k, non-posted BARs)
 License: MIT AND GPL-2.0-only
 URL: https://github.com/NVIDIA/open-gpu-kernel-modules
@@ -12,6 +12,7 @@ ExclusiveArch: aarch64
 Source0: nvidia-open-aurora-dkms-%{commit}.tar.gz
 Source1: dkms.conf
 Patch0: 0001-apple-silicon-16k-subpage-ioremap-np.patch
+Patch1: 0002-nvidia-drm-avoid-mode-config-mutex-deadlock-on-master-drop.patch
 BuildRequires: gcc gcc-c++ make vim-common
 Requires: dkms aurora-nvidia-egpu
 
@@ -55,6 +56,11 @@ fi
 %{_usrsrc}/%{dkms_name}-%{version}/
 
 %changelog
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 620.85.02-2
+- Fix 3 s nvidia-drm flip event timeout deadlock on VT switch and suspend
+  prepare by replacing drm_modeset_lock_all() with DRM_MODESET_LOCK_ALL_BEGIN/END
+  in nv_drm_master_drop().
+
 * Tue Dec 08 2026 DjDeveloperr <hey@djdev.me> - 620.85.02-1
 - Package opt-in nvidia-open-aurora-dkms 620.85.02 with Apple Silicon 16K,
   CONFIG_MM_SUBPAGE (user4k), and non-posted PCIe BAR patches.

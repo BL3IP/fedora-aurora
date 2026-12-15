@@ -2,7 +2,7 @@
 
 Name: aurora-vendor-firmware
 Version: 20261207
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: Load the target Mac's firmware from its EFI system partition
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -66,6 +66,9 @@ install -d %{buildroot}%{_prefix}/lib/firmware/vendor
 %dir %{_prefix}/lib/firmware/vendor
 
 %changelog
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 20261207-2
+- Tighten early NVMe readiness poll in initrd from 100 ms to 20 ms.
+
 * Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261207-1
 - Vendor the initramfs firmware loader directly with Aurora dracut module names
   (91kernel-modules-aurora, 99aurora-firmware) and Aurora boot messages,

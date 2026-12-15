@@ -267,6 +267,45 @@ class SpecTests(unittest.TestCase):
         self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf', install)
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
         self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf\n', core_files)
+
+    def test_mount_ratelimit_burst_avoids_early_boot_stall(self):
+        # systemd's default mount-monitor-dispatch burst of 5/s stalls early
+        # boot mounts (local-fs.target + proc-sys-fs-binfmt_misc.mount) by >1 s.
+        d = ROOT / 'packages' / 'aurora-platform'
+        conf = (d / '90-aurora-mount-ratelimit.conf').read_text()
+        self.assertIn('[Manager]', conf.splitlines())
+        self.assertIn('ManagerEnvironment=SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST=50', conf.splitlines())
+        text = (d / 'aurora-platform.spec').read_text()
+        self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-mount-ratelimit\.conf$')
+        install = text.split('%install', 1)[1].split('%posttrans core', 1)[0]
+        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf', install)
+        core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
+        self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf\n', core_files)
+
+    def test_shutdown_timeouts_bounded(self):
+        d = ROOT / 'packages' / 'aurora-platform'
+        sys_conf = (d / '90-aurora-shutdown-timeouts.conf').read_text()
+        user_conf = (d / '90-aurora-user-shutdown-timeouts.conf').read_text()
+        self.assertIn('[Manager]', sys_conf.splitlines())
+        self.assertIn('[Manager]', user_conf.splitlines())
+        self.assertEqual(dict(re.findall(r'(?m)^(Default\w+Sec)=(\S+)$', sys_conf)), {
+            'DefaultTimeoutStopSec': '15s',
+            'DefaultTimeoutAbortSec': '10s',
+            'DefaultDeviceTimeoutSec': '30s',
+        })
+        self.assertEqual(dict(re.findall(r'(?m)^(Default\w+Sec)=(\S+)$', user_conf)), {
+            'DefaultTimeoutStopSec': '10s',
+            'DefaultTimeoutAbortSec': '5s',
+        })
+        text = (d / 'aurora-platform.spec').read_text()
+        self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-shutdown-timeouts\.conf$')
+        self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-user-shutdown-timeouts\.conf$')
+        install = text.split('%install', 1)[1].split('%posttrans core', 1)[0]
+        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf', install)
+        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf', install)
+        core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
+        self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf\n', core_files)
+        self.assertIn('%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf\n', core_files)
     def test_core_requires_bolt_for_usb4_pcie_tunnels(self):
         # The domain's security level is user: bolt authorizes a device's PCIe
         # tunnel. Minimal installs have no desktop group that brings it.
@@ -691,6 +730,8 @@ class SpecTests(unittest.TestCase):
         self.assertIn('export GST_VA_ALL_DRIVERS=1', prof)
         self.assertIn('%{_prefix}/lib/environment.d/60-aurora-vaapi.conf', spec)
         self.assertIn('%config(noreplace) %{_sysconfdir}/profile.d/aurora-vaapi.sh', spec)
+        self.assertIn('%{_libdir}/dri/aurora_drv_video.so', spec)
+        self.assertIn('%{_libdir}/dri/aurora-agx_drv_video.so', spec)
     def test_flatpak_gl_moves_in_lockstep_with_the_host_mesa(self):
         def fields(name):
             text = (ROOT / 'packages' / name / (name + '.spec')).read_text()
@@ -783,7 +824,7 @@ class SpecTests(unittest.TestCase):
         self.assertIn('env_vk_aurora_unmasked=$(vk_value aurora)', helper)
         self.assertIn('env_vk_asahi=$(vk_value asahi)', helper)
         self.assertIn('aurora=$icd_dir/aurora_icd.aarch64.json', helper)
-        self.assertIn('-Dvulkan-drivers=asahi,swrast', manifest)
+        self.assertIn('-Dvulkan-drivers=aurora,swrast', manifest)
         self.assertIn('mv ${FLATPAK_DEST}/share/vulkan/icd.d ${FLATPAK_DEST}/vulkan/icd.d', manifest)
         self.assertIn('mv ${FLATPAK_DEST}/share/glvnd/egl_vendor.d ${FLATPAK_DEST}/glvnd/egl_vendor.d', manifest)
         self.assertIn("prefix: /usr/lib/aarch64-linux-gnu/GL/aurora", manifest)
@@ -888,6 +929,11 @@ class SpecTests(unittest.TestCase):
         self.assertRegex(text, r'(?m)^Source\d+: 64-aurora-trackpad-clicks\.rules$')
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
         self.assertIn('%{_udevrulesdir}/64-aurora-trackpad-clicks.rules', core_files)
+        self.assertIn('%{_udevrulesdir}/66-aurora-ddc-i2c.rules', core_files)
+        ddc_rule = (ROOT / 'packages/aurora-platform/66-aurora-ddc-i2c.rules').read_text()
+        self.assertIn('DRIVERS=="apple-drm"', ddc_rule)
+        self.assertIn('TAG+="uaccess"', ddc_rule)
+        self.assertNotIn('i2c-apple', ddc_rule.splitlines()[-1])
     def test_shared_trackpad_policy(self):
         packages = ROOT / 'packages'
         for name in ('aurora-platform', 'aurora-neo-platform-config'):

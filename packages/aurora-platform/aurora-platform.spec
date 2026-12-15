@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 78%{?dist}
+Release: 79%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -84,6 +84,7 @@ Source157: aurora-gdm-monitors-sync
 Source158: 60-aurora-gdm-monitors-sync-gdm.conf
 Source159: 60-aurora-gdm-monitors-sync-user.conf
 Source160: 99-aurora-mthp-2m.conf
+Source161: 63-aurora-wake-usb-hid.rules
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -261,6 +262,7 @@ install -Dm644 %{SOURCE112} %{buildroot}%{_prefix}/lib/tuned/profiles/aurora-per
 install -Dm755 %{SOURCE113} %{buildroot}%{_libexecdir}/aurora/aurora-ppd-config
 install -Dm755 %{SOURCE115} %{buildroot}%{_libexecdir}/aurora/aurora-wake-for-network
 install -Dm644 %{SOURCE116} %{buildroot}%{_udevrulesdir}/63-aurora-wake-for-network.rules
+install -Dm644 %{SOURCE161} %{buildroot}%{_udevrulesdir}/63-aurora-wake-usb-hid.rules
 install -Dm755 %{SOURCE142} %{buildroot}%{_libexecdir}/aurora/aurora-wifi-regdom
 install -Dm644 %{SOURCE143} %{buildroot}%{_unitdir}/aurora-wifi-regdom.service
 install -Dm644 %{SOURCE144} %{buildroot}%{_unitdir}/aurora-wifi-regdom.timer
@@ -398,6 +400,7 @@ fi
 %{_udevrulesdir}/61-aurora-dmi-id.rules
 %{_udevrulesdir}/62-aurora-gpu-render-only.rules
 %{_udevrulesdir}/63-aurora-wake-for-network.rules
+%{_udevrulesdir}/63-aurora-wake-usb-hid.rules
 %{_udevrulesdir}/64-aurora-trackpad-clicks.rules
 %{_udevrulesdir}/65-aurora-wifi-regdom.rules
 %{_udevrulesdir}/70-aurora-accel.rules
@@ -465,6 +468,12 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Tue Dec 15 2026 Diljit Singh <hey@djdev.me> - 44-79
+- Extend aurora-wake-for-network to enable sysfs power/wakeup (including parent
+  USB devices for USB-C Ethernet) and fall back to wake-on-anything WoWLAN on
+  Apple Centauri N1 Wi-Fi; add 63-aurora-wake-usb-hid.rules to enable remote
+  wakeup on USB HID devices (mice, trackpads, non-boot keyboards).
+
 * Mon Dec 14 2026 Erik Bourget <erik@ebourget.net> - 44-78
 - Retire the board-specific libinput palm override.
 

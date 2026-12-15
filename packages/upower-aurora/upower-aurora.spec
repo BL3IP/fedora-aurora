@@ -117,7 +117,7 @@ ln -s ../upower-charge-limit-migrate.service %{buildroot}%{_unitdir}/upower.serv
 %{_datadir}/dbus-1/interfaces/org.freedesktop.UPower*.xml
 
 %changelog
-* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.91.5-6.aurora
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:1.91.5-6.aurora
 - Refresh upower-aurora pin to aurora-silicon/upower eb458c8135 (DMI-less battery hwdb match and charge_full_nominal health capacity).
 
 * Tue Dec 01 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:1.91.5-5

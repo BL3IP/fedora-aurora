@@ -37,8 +37,6 @@ install -Dm644 %{SOURCE3} %{buildroot}%{_userpresetdir}/80-aurora-display-light.
 # The unit's boot start can come before the keyboard backlight LED and the
 # light sensor exist; udev starts it, if it is enabled, when either appears.
 install -Dm644 %{SOURCE2} %{buildroot}%{_udevrulesdir}/90-aurora-kbd-light.rules
-%{_prefix}/lib/aurora-kbd-light/unlock-light
-%{_prefix}/lib/dracut/modules.d/95aurora-kbd-light/
 
 %post
 %systemd_post aurora-kbd-light.service
@@ -66,6 +64,8 @@ systemctl --no-reload --global --preset-mode=enable-only preset aurora-display-l
 %{_presetdir}/80-aurora-kbd-light.preset
 %{_userpresetdir}/80-aurora-display-light.preset
 %{_udevrulesdir}/90-aurora-kbd-light.rules
+%{_prefix}/lib/aurora-kbd-light/unlock-light
+%{_prefix}/lib/dracut/modules.d/95aurora-kbd-light/
 
 %changelog
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-7

@@ -14,7 +14,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 65%{?dist}.aurora
+Release: 66%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -209,6 +209,9 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-66
+- Build in the TPM TIS driver and the EFI IMA measurement policy.
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-65
 - Select 07adaadd88ab for Testing and Edge. T6031 (M3 Max) still lacks GPU support.
 

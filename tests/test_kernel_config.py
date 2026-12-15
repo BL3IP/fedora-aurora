@@ -33,6 +33,17 @@ class UniversalKernelConfig(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('CONFIG_MT7932_FULLMAC', result.stderr)
 
+    def test_tpm_and_ima_are_available_before_module_loading(self):
+        # IMA needs the TPM during initialization. The EFI policy depends
+        # on checking signatures for the file-based kexec interface.
+        fragment = (KERNEL / 'fedora.config').read_text().splitlines()
+        for option in ('TCG_TPM', 'TCG_TIS', 'INTEGRITY', 'IMA', 'KEXEC_SIG',
+                       'IMA_ARCH_POLICY', 'IMA_SECURE_AND_OR_TRUSTED_BOOT',
+                       'IMA_NG_TEMPLATE', 'IMA_DEFAULT_HASH_SHA256', 'IMA_READ_POLICY'):
+            with self.subTest(option=option):
+                self.assertIn(f'CONFIG_{option}=y', fragment)
+        self.assertIn('CONFIG_IMA_MEASURE_PCR_IDX=10', fragment)
+
     def test_kernel_refuses_the_speakerguardd_it_breaks(self):
         # linux#3212 needs the speakerguardd-v2 self-check of speakerguardd#269 (0.69).
         core = (KERNEL / 'kernel-aurora.spec').read_text().split('%package core\n', 1)[1].split('%package ', 1)[0]

@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit 3d9a80e8968776b1c5367b500457399ac1389c03
+%global commit 1a09488a581da791e2acb853dc8934cf9394049d
 Name: uboot-aurora
 Version: 2026.07
-Release: 29%{?dist}
+Release: 30%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -17,7 +17,7 @@ BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openss
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-3d9a80e8968776b1c5367b500457399ac1389c03
+%autosetup -n u-boot-1a09488a581da791e2acb853dc8934cf9394049d
 
 %build
 make O=build-aurora apple_m1_defconfig
@@ -37,6 +37,9 @@ ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nod
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
+* Wed Dec 16 2026 Aurora Silicon - 2026.07-30
+- Update Apple MTP handoff and DART handling (1a09488a581d).
+
 * Wed Dec 16 2026 Aurora Silicon - 2026.07-29
 - Update Apple SPI FIFO and clock bounds (3d9a80e89687).
 

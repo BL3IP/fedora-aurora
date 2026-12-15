@@ -705,6 +705,8 @@ class SpecTests(unittest.TestCase):
         self.assertIn('export GST_VA_ALL_DRIVERS=1', prof)
         self.assertIn('%{_prefix}/lib/environment.d/60-aurora-vaapi.conf', spec)
         self.assertIn('%config(noreplace) %{_sysconfdir}/profile.d/aurora-vaapi.sh', spec)
+        self.assertIn('%{_libdir}/dri/aurora_drv_video.so', spec)
+        self.assertIn('%{_libdir}/dri/aurora-agx_drv_video.so', spec)
     def test_flatpak_gl_moves_in_lockstep_with_the_host_mesa(self):
         def fields(name):
             text = (ROOT / 'packages' / name / (name + '.spec')).read_text()

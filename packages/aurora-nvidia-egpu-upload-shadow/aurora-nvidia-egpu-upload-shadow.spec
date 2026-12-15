@@ -1,4 +1,4 @@
-%global commit ae5bbbdc7c3c86bc92d655b4e4c73509e176c911
+%global commit ae5bbbdc7c3c4a43c67ee13f724c567976139e85
 
 Name: aurora-nvidia-egpu-upload-shadow
 Version: 0.1.14

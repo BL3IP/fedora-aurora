@@ -1,6 +1,6 @@
 Name: aurora-release
 Version: 44
-Release: 11%{?dist}
+Release:        12%{?dist}
 Summary: Aurora Fedora Remix release identity
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -34,6 +34,7 @@ Source109: drkonqi-ordering.conf
 Source110: nm-dispatcher-persist.conf
 Source111: plasma-setup-xdg-autostart.conf
 Source112: rsyslog-ordering.conf
+Source113: binfmt-eager-mount.conf
 
 %description
 Aurora Fedora Remix release identity.
@@ -80,6 +81,7 @@ done
 install -Dm644 %{SOURCE110} %{buildroot}%{_unitdir}/NetworkManager-dispatcher.service.d/50-aurora-persist.conf
 install -Dm644 %{SOURCE111} %{buildroot}%{_tmpfilesdir}/plasma-setup-xdg-autostart.conf
 install -Dm644 %{SOURCE112} %{buildroot}%{_unitdir}/rsyslog.service.d/50-aurora-ordering.conf
+install -Dm644 %{SOURCE113} %{buildroot}%{_unitdir}/systemd-binfmt.service.d/50-aurora-eager-mount.conf
 
 
 %files
@@ -105,8 +107,13 @@ install -Dm644 %{SOURCE112} %{buildroot}%{_unitdir}/rsyslog.service.d/50-aurora-
 %{_tmpfilesdir}/plasma-setup-xdg-autostart.conf
 %dir %{_unitdir}/rsyslog.service.d
 %{_unitdir}/rsyslog.service.d/50-aurora-ordering.conf
+%dir %{_unitdir}/systemd-binfmt.service.d
+%{_unitdir}/systemd-binfmt.service.d/50-aurora-eager-mount.conf
 
 %changelog
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-12
+- Mount binfmt_misc eagerly to avoid a ~1 s systemd-binfmt stall on sysinit.target.
+
 * Sun Dec 13 2026 DjDeveloperr <hey@djdev.me> - 44-11
 - Let multi-user.target start while rsyslog waits for the network.
 

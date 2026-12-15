@@ -1,4 +1,4 @@
-%global commit b7015fea25c384e78e22710c4ee3ccb3c456e52f
+%global commit 5d2c141a63d4b1d4f6716f539e004e55d2fc33c4
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
 %global snapdate 20261215
 %global selinuxtype targeted
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.78.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.79.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,6 +256,9 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.79.20261215git5d2c141a63d4
+- Track aurora-silicon/speakerguardd main at 5d2c141a63d4 (#405 self-check retry on lost streams, #403 internal speaker stream mutes).
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.78.20261215gitb7015fea25c3
 - Track aurora-silicon/speakerguardd main at b7015fea25c3 (#404 ATSP startup gain fix).
 

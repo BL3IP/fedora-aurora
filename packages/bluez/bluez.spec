@@ -19,7 +19,7 @@
 
 Name:    bluez
 Version: 5.88
-Release: 1%{?dist}.aurora1
+Release: 1%{?dist}.aurora2
 Summary: Bluetooth utilities
 License: GPL-2.0-or-later
 URL:     http://www.bluez.org/
@@ -27,6 +27,7 @@ URL:     http://www.bluez.org/
 Source0: https://www.kernel.org/pub/linux/bluetooth/%{name}-%{version}.tar.xz
 Source1: test-bluez-set-protocol.c
 Patch0:  0001-input-request-report-protocol-for-Apple-Touch-ID-keyboards.patch
+Patch1:  0002-input-preserve-early-keyboard-reports.patch
 
 BuildRequires: dbus-devel >= 1.6
 BuildRequires: glib2-devel
@@ -358,6 +359,9 @@ fi
 %{_userunitdir}/obex.service
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 5.88-1.aurora2
+- Preserve early Bluetooth keyboard input while waiting for SET_PROTOCOL.
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 5.88-1.aurora1
 - Request HIDP SET_PROTOCOL(Report) before UHID setup for Apple Magic
   Keyboards with Touch ID (PIDs 0x029a, 0x029f, 0x0321, 0x0322) on the

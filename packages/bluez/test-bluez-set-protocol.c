@@ -18,6 +18,8 @@
 
 /* --- Mock state --- */
 struct mock_state {
+	unsigned int input_count;
+	uint8_t keys[2];
 	uint16_t vendor;
 	uint16_t product;
 	uint16_t version;
@@ -110,7 +112,15 @@ unsigned int bt_uhid_register(struct bt_uhid *u, uint32_t event, bt_uhid_callbac
 { (void)u; (void)event; (void)func; (void)user_data; return 1; }
 bool bt_uhid_unregister_all(struct bt_uhid *u) { (void)u; return true; }
 int bt_uhid_input(struct bt_uhid *u, uint8_t number, const void *data, size_t size)
-{ (void)u; (void)number; (void)data; (void)size; return 0; }
+{
+	const uint8_t *report = data;
+
+	assert(u && M.uhid_created && number == 0);
+	assert(size == 9 && report[0] == 1);
+	assert(M.input_count < G_N_ELEMENTS(M.keys));
+	M.keys[M.input_count++] = report[3];
+	return 0;
+}
 int bt_uhid_set_report_reply(struct bt_uhid *u, uint32_t id, uint8_t status)
 { (void)u; (void)id; (void)status; M.set_report_reply_calls++; return 0; }
 int bt_uhid_get_report_reply(struct bt_uhid *u, uint32_t id, uint8_t number, uint8_t status, const void *data, size_t size)
@@ -183,19 +193,25 @@ static struct hidp_connadd_req *make_req(uint16_t vendor, uint16_t product)
 	return req;
 }
 
-static struct input_device *make_idev(int *peer_ctrl_fd, int *peer_intr_fd)
+static void open_test_channels(struct input_device *idev, int *peer_ctrl_fd,
+							int *peer_intr_fd)
 {
 	int cfd[2], ifd[2];
 	assert(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0, cfd) == 0);
 	assert(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0, ifd) == 0);
-	struct input_device *idev = g_new0(struct input_device, 1);
-	idev->uhid = bt_uhid_new_default();
 	idev->ctrl_io = g_io_channel_unix_new(cfd[0]);
 	g_io_channel_set_close_on_unref(idev->ctrl_io, TRUE);
 	idev->intr_io = g_io_channel_unix_new(ifd[0]);
 	g_io_channel_set_close_on_unref(idev->intr_io, TRUE);
 	*peer_ctrl_fd = cfd[1];
 	*peer_intr_fd = ifd[1];
+}
+
+static struct input_device *make_idev(int *peer_ctrl_fd, int *peer_intr_fd)
+{
+	struct input_device *idev = g_new0(struct input_device, 1);
+	idev->uhid = bt_uhid_new_default();
+	open_test_channels(idev, peer_ctrl_fd, peer_intr_fd);
 	return idev;
 }
 
@@ -204,6 +220,137 @@ static void cleanup_idev(struct input_device *idev, int pctrl, int pintr)
 	close(pctrl);
 	close(pintr);
 	input_device_free(idev);
+}
+
+/* Run the actual GLib watches with local packet sockets. Count reports
+ * entering bt_uhid_input(), including the release for each press. */
+static void dispatch_input(void)
+{
+	unsigned int n = 0;
+
+	while (g_main_context_iteration(NULL, FALSE))
+		assert(++n < 16);
+}
+
+static void send_key_report(int intr, bool pressed)
+{
+	uint8_t packet[10] = { HIDP_TRANS_DATA | HIDP_DATA_RTYPE_INPUT, 1 };
+
+	packet[4] = pressed ? 4 : 0;
+	assert(write(intr, packet, sizeof(packet)) == sizeof(packet));
+	dispatch_input();
+}
+
+static void input_cycle(struct input_device *idev, int ctrl, int intr,
+				int outcome, int order, bool target)
+{
+	const GIOCondition cond = G_IO_IN | G_IO_HUP | G_IO_ERR | G_IO_NVAL;
+	uint8_t buf[4], ack = outcome ? HIDP_HSHK_ERR_UNSUPPORTED_REQUEST :
+							HIDP_HSHK_SUCCESSFUL;
+	ssize_t n;
+
+	M.input_count = 0;
+	idev->req = make_req(M.vendor, M.product);
+	idev->sec_watch = g_io_add_watch(idev->intr_io, G_IO_OUT,
+							encrypt_notify, idev);
+	idev->intr_watch = g_io_add_watch(idev->intr_io, cond,
+							intr_watch_cb, idev);
+	idev->ctrl_watch = g_io_add_watch(idev->ctrl_io, cond,
+							ctrl_watch_cb, idev);
+	dispatch_input();
+	n = read(ctrl, buf, sizeof(buf));
+	if (target) {
+		assert(n == 1 && buf[0] == 0x71);
+		assert(!M.uhid_created && M.active_timer_cb);
+	} else {
+		assert(n < 0 && errno == EAGAIN);
+		assert(M.uhid_created);
+	}
+
+	/* Press and release before the reply, across it, or both after it. */
+	if (order != 2)
+		send_key_report(intr, true);
+	if (order == 0)
+		send_key_report(intr, false);
+
+	if (outcome == 3) {
+		/* Disconnect with zero, one or both reports still pending. */
+		assert(target && !M.input_count);
+		goto disconnect;
+	}
+
+	if (target) {
+		assert(!M.input_count);
+		if (outcome == 2) {
+			/* A one-shot timer is removed when its callback returns. */
+			assert(!M.active_timer_cb(M.active_timer_data));
+			M.active_timer_id = 0;
+			M.active_timer_cb = NULL;
+			M.active_timer_data = NULL;
+		} else
+			assert(write(ctrl, &ack, 1) == 1);
+		dispatch_input();
+	}
+	assert(M.uhid_created);
+	if (order == 2)
+		send_key_report(intr, true);
+	if (order != 0)
+		send_key_report(intr, false);
+
+	assert(M.input_count == 2);
+	assert(M.keys[0] == 4 && M.keys[1] == 0);
+
+disconnect:
+	close(intr);
+	dispatch_input();
+	close(ctrl);
+	dispatch_input();
+	assert(!idev->intr_io && !idev->ctrl_io);
+	assert(!idev->intr_watch && !idev->ctrl_watch);
+	assert(!idev->req && !idev->report_req_pending && !M.active_timer_cb);
+	assert(!M.uhid_created);
+	if (outcome == 3)
+		assert(!M.input_count);
+}
+
+static void test_early_input(void)
+{
+	const uint16_t products[] = {
+		0x029a, 0x029f, 0x0321, 0x0322, 0x029c, 0x0320,
+	};
+	unsigned int passed = 0, controls = 0, cancelled = 0;
+
+	uhid_state = UHID_ENABLED;
+	for (size_t i = 0; i < G_N_ELEMENTS(products); i++) {
+		bool target = i < 4;
+		for (int outcome = 0; outcome < (target ? 4 : 1); outcome++) {
+			for (int order = 0; order < 3; order++) {
+				int ctrl, intr;
+				struct input_device *idev;
+
+				reset_mock(0x004c, products[i]);
+				idev = make_idev(&ctrl, &intr);
+				idev->device = (struct btd_device *)&M;
+				idev->type = BT_UHID_KEYBOARD;
+				input_cycle(idev, ctrl, intr, outcome, order, target);
+
+				/* Keep the profile and UHID object, replace both sockets. */
+				open_test_channels(idev, &ctrl, &intr);
+				input_cycle(idev, ctrl, intr, outcome == 3 ? 0 : outcome,
+								order, target);
+				assert(M.uhid_create_calls == (outcome == 3 ? 1 : 2));
+				if (outcome == 3)
+					cancelled++;
+				else if (target)
+					passed++;
+				else
+					controls++;
+				input_device_free(idev);
+			}
+		}
+	}
+	printf("PASS early input: %u fresh/reconnect pairs, %u controls, "
+		"%u cancelled then reconnected\n", passed, controls, cancelled);
 }
 
 int main(void)
@@ -469,6 +616,6 @@ int main(void)
 	}
 	printf("PASS 9: connection_disconnect() cancels pending SET_PROTOCOL; late ACK ignored\n");
 
-	printf("ALL 9 BLUEZ SET_PROTOCOL(Report) UHID TESTS PASSED!\n");
+	test_early_input();
 	return 0;
 }

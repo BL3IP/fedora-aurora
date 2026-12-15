@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 82%{?dist}
+Release: 83%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -481,6 +481,10 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-83
+- Match drm/aurora (drm_aurora) and per-generation drm/asahi platform drivers
+  (aurora-g15, aurora-g16, aurora-g18) in 62-aurora-gpu-render-only.rules.
+
 * Tue Dec 15 2026 Diljit Singh <hey@djdev.me> - 44-82
 - Extend aurora-wake-for-network to enable sysfs power/wakeup (including parent
   USB devices for USB-C Ethernet) and fall back to wake-on-anything WoWLAN on

@@ -1,7 +1,7 @@
-%global commit 0dd5c3b2e604418df078587a82d1093337e7228a
+%global commit 7e61ca4a472458c62ce28c306b73ae7058df4d2b
 Name: aurora-kbd-light
 Version: 0.1.0
-Release: 6%{?dist}
+Release: 7%{?dist}
 Summary: Keyboard backlight and display brightness that follow the ambient light sensor
 License: MIT
 URL: https://github.com/aurora-silicon/kbd-light
@@ -30,13 +30,15 @@ are in /etc/default/aurora-kbd-light.
 make check CFLAGS="%{optflags}" LDFLAGS="%{build_ldflags}"
 
 %install
-%make_install PREFIX=%{_prefix} UNITDIR=%{_unitdir} USERUNITDIR=%{_userunitdir}
+make install-core install-dracut DESTDIR=%{buildroot} PREFIX=%{_prefix} UNITDIR=%{_unitdir} USERUNITDIR=%{_userunitdir}
 # On for every Mac, like the keyboard backlight on macOS.
 install -Dm644 %{SOURCE1} %{buildroot}%{_presetdir}/80-aurora-kbd-light.preset
 install -Dm644 %{SOURCE3} %{buildroot}%{_userpresetdir}/80-aurora-display-light.preset
 # The unit's boot start can come before the keyboard backlight LED and the
 # light sensor exist; udev starts it, if it is enabled, when either appears.
 install -Dm644 %{SOURCE2} %{buildroot}%{_udevrulesdir}/90-aurora-kbd-light.rules
+%{_prefix}/lib/aurora-kbd-light/unlock-light
+%{_prefix}/lib/dracut/modules.d/95aurora-kbd-light/
 
 %post
 %systemd_post aurora-kbd-light.service
@@ -66,6 +68,9 @@ systemctl --no-reload --global --preset-mode=enable-only preset aurora-display-l
 %{_udevrulesdir}/90-aurora-kbd-light.rules
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-7
+- Refresh aurora-kbd-light pin to aurora-silicon/kbd-light 7e61ca4a47 (LUKS unlock backlight dracut module and display-light bounds hardening).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-6
 - Refresh aurora-kbd-light pin to aurora-silicon/kbd-light 0dd5c3b2e6.
 

@@ -1,8 +1,8 @@
-%global commit 1a9d40335133bc992ae001a5ad1dd97771418d64
+%global commit eb458c813532b127440004269efaed13896d5d2d
 Name: upower
 Epoch: 1
 Version: 1.91.5
-Release: 5%{?dist}.aurora
+Release: 6%{?dist}.aurora
 Summary: Power management service with Aurora macsmc battery estimates
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/upower
@@ -117,6 +117,9 @@ ln -s ../upower-charge-limit-migrate.service %{buildroot}%{_unitdir}/upower.serv
 %{_datadir}/dbus-1/interfaces/org.freedesktop.UPower*.xml
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.91.5-6.aurora
+- Refresh upower-aurora pin to aurora-silicon/upower eb458c8135 (DMI-less battery hwdb match and charge_full_nominal health capacity).
+
 * Tue Dec 01 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:1.91.5-5
 - Track aurora-silicon/upower main at 1a9d4033.
 

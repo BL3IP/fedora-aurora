@@ -1,7 +1,7 @@
-%global commit f869f1d978667b19d3a66ee18a4cc9c9c2e13d96
+%global commit d531eb1cf9d00002bfe57154368dd8f61e719bdd
 Name: aurora-camera-denoise
 Version: 0.1.0
-Release: 17%{?dist}
+Release: 18%{?dist}
 Summary: Noise filter for the built-in camera on Apple silicon
 License: MIT
 URL: https://github.com/aurora-silicon/camera-denoise
@@ -85,6 +85,9 @@ install -Dm644 %{SOURCE1} %{buildroot}%{_userpresetdir}/80-aurora-camera-denoise
 %{_datadir}/aurora-camera-denoise/framing/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-18
+- Refresh aurora-camera-denoise pin to aurora-silicon/camera-denoise d531eb1cf9 (config, CPU/AVE/ANE/PipeWire bounds and deadlock hardening).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-17
 - Track aurora-silicon/camera-denoise main at f869f1d97866 (#31).
 

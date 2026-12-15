@@ -1,7 +1,7 @@
-%global commit cc604465f47da5bc26f68a642690d46f976c0c06
+%global commit 37328c6c581c2dbab096ef785ec05c5f38361d08
 Name: aurora-audio
 Version: 4.1
-Release: 29%{?dist}
+Release: 30%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -149,6 +149,9 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-30
+- Refresh aurora-audio pin to aurora-silicon/asahi-audio 37328c6c58 (asahi-audio#69 K-series and iMac WirePlumber rules) and rebase 0001-install-no-speaker-graphs.patch (0 fuzz).
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-29
 - Move to asahi-audio cc604465: start built-in speakers and sinks audible at
   50 % (default-sink-volume = 0.125) via aurora-speaker-default.lua while

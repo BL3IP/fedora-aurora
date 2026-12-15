@@ -1,7 +1,7 @@
 %global commit 961df5dfeb9ebd7756106eb42edd12ebd584a5a2
 Name: libva-v4l2-request-avd
 Version: 1.3.r11
-Release: 6%{?dist}.aurora
+Release: 7%{?dist}.aurora
 Summary: VA-API driver for the AVD V4L2 Request decoder and AVE V4L2 M2M encoder
 License: GPL-3.0-or-later
 URL: https://github.com/aurora-silicon/libva-v4l2_request
@@ -44,9 +44,12 @@ browser preferences, LIBVA_DRIVER_NAME overrides, or sandbox exceptions.
 %meson_install
 ln -s v4l2_request_drv_video.so \
   %{buildroot}%{_libdir}/dri/asahi_drv_video.so
-# Aurora kernels name the AGX render node driver "aurora".
+# Aurora kernels name the AGX render node driver "aurora" (drm/asahi) or
+# "aurora-agx" (drm/aurora).
 ln -s v4l2_request_drv_video.so \
   %{buildroot}%{_libdir}/dri/aurora_drv_video.so
+ln -s v4l2_request_drv_video.so \
+  %{buildroot}%{_libdir}/dri/aurora-agx_drv_video.so
 install -Dm644 %{SOURCE1} %{buildroot}%{_prefix}/lib/environment.d/60-aurora-vaapi.conf
 install -Dm644 %{SOURCE2} %{buildroot}%{_sysconfdir}/profile.d/aurora-vaapi.sh
 
@@ -56,10 +59,15 @@ install -Dm644 %{SOURCE2} %{buildroot}%{_sysconfdir}/profile.d/aurora-vaapi.sh
 %{_libdir}/dri/v4l2_request_drv_video.so
 %{_libdir}/dri/asahi_drv_video.so
 %{_libdir}/dri/aurora_drv_video.so
+%{_libdir}/dri/aurora-agx_drv_video.so
 %{_prefix}/lib/environment.d/60-aurora-vaapi.conf
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-vaapi.sh
 
 %changelog
+* Tue Dec 15 2026 Dj <dj@aurorasilicon.org> - 1.3.r11-7
+- Install aurora-agx_drv_video.so alias so libva auto-discovers AVD VA-API on
+  drm/aurora kernels (driver name "aurora-agx") without LIBVA_DRIVER_NAME.
+
 * Sun Dec 13 2026 AxxzyWasTaken <axxzytte@gmail.com> - 1.3.r11-6
 - Ship GST_VA_ALL_DRIVERS=1 environment.d and profile.d drop-ins so GStreamer's
   gst-plugin-va accepts the v4l2_request VA-API driver out of the box.

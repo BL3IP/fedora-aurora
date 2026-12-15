@@ -9,11 +9,11 @@
   },
   "kernel-aurora": {
     "repository": "https://github.com/aurora-silicon/linux",
-    "commit": "240a807d22a510d62d15d565683de1136839c2eb",
+    "commit": "07adaadd88abfb8a267ce1dbe38487df10395319",
     "version": "7.3.0",
-    "source_url": "https://codeload.github.com/aurora-silicon/linux/tar.gz/240a807d22a510d62d15d565683de1136839c2eb",
-    "archive_root": "linux-240a807d22a510d62d15d565683de1136839c2eb",
-    "sha256": "cacf5107f77206d1a50371df435563cea50ef7016bd73e7b435eb3c84c6c0963"
+    "source_url": "https://codeload.github.com/aurora-silicon/linux/tar.gz/07adaadd88abfb8a267ce1dbe38487df10395319",
+    "archive_root": "linux-07adaadd88abfb8a267ce1dbe38487df10395319",
+    "sha256": "d150b1a14067e928dc90a6cc3d2315ce9772ae8ad00f52bbf27d3e3b7f73ec25"
   },
   "aura": {
     "repository": "https://github.com/aurora-silicon/aura",
@@ -41,11 +41,11 @@
   },
   "mesa-aurora": {
     "repository": "https://github.com/aurora-silicon/mesa",
-    "commit": "b1866b40098ce17927a7673756095c72dc4e79dd",
+    "commit": "e3d005e4749b3336b3470c4c810d1fe2f87344bd",
     "version": "27.0.0",
-    "source_url": "https://codeload.github.com/aurora-silicon/mesa/tar.gz/b1866b40098ce17927a7673756095c72dc4e79dd",
-    "archive_root": "mesa-b1866b40098ce17927a7673756095c72dc4e79dd",
-    "sha256": "afcdc5b434977463ef8a7a9aa86a91c7476e3ec14e9fd8d5d402b44242403910",
+    "source_url": "https://codeload.github.com/aurora-silicon/mesa/tar.gz/e3d005e4749b3336b3470c4c810d1fe2f87344bd",
+    "archive_root": "mesa-e3d005e4749b3336b3470c4c810d1fe2f87344bd",
+    "sha256": "c4bee6d04abe7c127fc03d38cf64f1fce0cde3c71670fc272a735ac6265f3592",
     "extra_sources": {
       "syn": {
         "source_url": "https://static.crates.io/crates/syn/2.0.87/download",
@@ -208,11 +208,11 @@
   },
   "mesa-aurora-fex-guest": {
     "repository": "https://github.com/aurora-silicon/mesa",
-    "commit": "b1866b40098ce17927a7673756095c72dc4e79dd",
+    "commit": "e3d005e4749b3336b3470c4c810d1fe2f87344bd",
     "version": "27.0.0",
-    "source_url": "https://codeload.github.com/aurora-silicon/mesa/tar.gz/b1866b40098ce17927a7673756095c72dc4e79dd",
-    "archive_root": "mesa-b1866b40098ce17927a7673756095c72dc4e79dd",
-    "sha256": "afcdc5b434977463ef8a7a9aa86a91c7476e3ec14e9fd8d5d402b44242403910",
+    "source_url": "https://codeload.github.com/aurora-silicon/mesa/tar.gz/e3d005e4749b3336b3470c4c810d1fe2f87344bd",
+    "archive_root": "mesa-e3d005e4749b3336b3470c4c810d1fe2f87344bd",
+    "sha256": "c4bee6d04abe7c127fc03d38cf64f1fce0cde3c71670fc272a735ac6265f3592",
     "extra_sources": {
       "syn": {
         "source_url": "https://static.crates.io/crates/syn/2.0.87/download",
@@ -593,19 +593,19 @@
   },
   "aurora-speaker-upgrade": {
     "repository": "https://github.com/aurora-silicon/speakerguardd",
-    "commit": "b7015fea25c384e78e22710c4ee3ccb3c456e52f",
+    "commit": "5d2c141a63d4b1d4f6716f539e004e55d2fc33c4",
     "version": "0.1",
-    "source_url": "https://codeload.github.com/aurora-silicon/speakerguardd/tar.gz/b7015fea25c384e78e22710c4ee3ccb3c456e52f",
-    "archive_root": "speakerguardd-b7015fea25c384e78e22710c4ee3ccb3c456e52f",
-    "sha256": "c2cd7199a0a107a924ce9c850a0c7c6b1ed5aaf0cf4244c8fe2e209221cfd419"
+    "source_url": "https://codeload.github.com/aurora-silicon/speakerguardd/tar.gz/5d2c141a63d4b1d4f6716f539e004e55d2fc33c4",
+    "archive_root": "speakerguardd-5d2c141a63d4b1d4f6716f539e004e55d2fc33c4",
+    "sha256": "70ac2df9db625b4e1a480092b18e454e2a32092a1ededbf317ab8315a7dfb8ec"
   },
   "speakerguardd-v2": {
     "repository": "https://github.com/aurora-silicon/speakerguardd",
-    "commit": "b7015fea25c384e78e22710c4ee3ccb3c456e52f",
+    "commit": "5d2c141a63d4b1d4f6716f539e004e55d2fc33c4",
     "version": "1.0.0-alpha.2",
-    "source_url": "https://codeload.github.com/aurora-silicon/speakerguardd/tar.gz/b7015fea25c384e78e22710c4ee3ccb3c456e52f",
-    "archive_root": "speakerguardd-b7015fea25c384e78e22710c4ee3ccb3c456e52f",
-    "sha256": "c2cd7199a0a107a924ce9c850a0c7c6b1ed5aaf0cf4244c8fe2e209221cfd419"
+    "source_url": "https://codeload.github.com/aurora-silicon/speakerguardd/tar.gz/5d2c141a63d4b1d4f6716f539e004e55d2fc33c4",
+    "archive_root": "speakerguardd-5d2c141a63d4b1d4f6716f539e004e55d2fc33c4",
+    "sha256": "70ac2df9db625b4e1a480092b18e454e2a32092a1ededbf317ab8315a7dfb8ec"
   },
   "aurora-sep-luks": {
     "repository": "https://github.com/aurora-silicon/aurora-sep-userspace",
@@ -892,6 +892,15 @@
         "sha256": "7dd6c1ca964c86eb6810ccd6639cda634e68bdca43bf3afec39e94e942fac8d4"
       }
     }
+  },
+  "localsearch": {
+    "repository": "https://gitlab.gnome.org/GNOME/localsearch",
+    "commit": "e1defb46035b7cd2a0fe1cc356a0258f6aa52830",
+    "version": "3.11.2",
+    "source_url": "https://download.gnome.org/sources/localsearch/3.11/localsearch-3.11.2.tar.xz",
+    "archive_root": "localsearch-3.11.2",
+    "archive_file": "localsearch-3.11.2.tar.xz",
+    "sha256": "65cf50a8be54bff81fb1ffab539890c82d12895880f11fbbd8815142bc9e93df"
   },
   "bluez": {
     "repository": "https://github.com/bluez/bluez",

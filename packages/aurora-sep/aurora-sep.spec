@@ -3,7 +3,7 @@
 
 Name: aurora-sep
 Version: 1
-Release: 37%{?dist}
+Release: 38%{?dist}
 Summary: SEP trusted-key and fingerprint integration for Aurora
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -257,6 +257,11 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 1-38
+- authselect-vendor-local: gate the pam_unix default=2 jump and pam_permit.so
+  behind with-fingerprint in system-auth and password-auth so disabling
+  with-fingerprint keeps pam_unix sufficient instead of skipping pam_deny.so.
+
 * Sun Dec 06 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-37
 - aurora-touchid-setup and extract-mesa-calibration read the ESP PARTUUID from
   /chosen/aurora,efi-system-partition first, asahi,efi-system-partition

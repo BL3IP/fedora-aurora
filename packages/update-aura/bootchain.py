@@ -254,6 +254,17 @@ def uboot_source(uboot):
         return None
 
 
+def uboot_matches(uboot, compatible):
+    """True if a U-Boot image carries `compatible` as a whole string (a driver's of_match entry)."""
+    needle = compatible.encode('ascii') + b'\0'
+    start = (uboot or b'').find(needle)
+    while start >= 0:
+        if start == 0 or uboot[start - 1] == 0:
+            return True
+        start = uboot.find(needle, start + 1)
+    return False
+
+
 def stage2_uboot(image):
     """The U-Boot image inside a composed Stage 2 (the gzip stream after its trees), or None."""
     blobs = stage2_dtbs(image)
@@ -990,6 +1001,53 @@ class Update:
                     "(run 'sudo update-aura --allow-downgrade' once to allow it)")
         return self.uboot_downgrade_hold(payload, target)
 
+    def boot_storage_nodes(self):
+        """This Mac's internal storage controller and the mailbox and SART it uses, from the live
+        device tree: [(node path, [compatible, ...])]. U-Boot needs a driver for each to boot."""
+        tree = self.path('/proc/device-tree')
+        if not tree.is_dir():
+            return []
+        phandles, storage = {}, []
+        for compatible in sorted(tree.rglob('compatible')):
+            node = compatible.parent
+            ancestors = [node] + list(node.parents)[:len(node.relative_to(tree).parts) - 1]
+            if any((p / 'status').exists() and (p / 'status').read_bytes().rstrip(b'\0')
+                   not in (b'ok', b'okay') for p in ancestors):
+                continue
+            values = [v.decode('ascii', 'replace') for v in compatible.read_bytes().split(b'\0') if v]
+            handle = node / 'phandle'
+            if handle.is_file() and len(handle.read_bytes()) == 4:
+                phandles[int.from_bytes(handle.read_bytes(), 'big')] = (node, values)
+            if any(re.fullmatch(r'apple,(?:[a-z0-9]+-)?nvme-ans\d*', v) for v in values):
+                storage.append((node, values))
+        nodes = []
+        for node, values in storage:
+            nodes.append((node, values))
+            for prop in ('mboxes', 'apple,sart'):
+                data = (node / prop).read_bytes() if (node / prop).is_file() else b''
+                if len(data) >= 4 and int.from_bytes(data[:4], 'big') in phandles:
+                    nodes.append(phandles[int.from_bytes(data[:4], 'big')])
+        return [('/' + str(node.relative_to(tree)), values) for node, values in nodes]
+
+    def uboot_driver_hold(self, payload):
+        """Why `payload`'s U-Boot lacks a driver this Mac needs to boot from internal storage, or None.
+
+        A U-Boot built without a board's storage, mailbox or SART driver
+        cannot load the next stage, whatever its source. The nodes come from
+        the running device tree (boot_storage_nodes); the candidate needs one
+        of each node's compatibles in its image.
+        """
+        candidate = stage2_uboot(payload)
+        if candidate is None:
+            return None
+        missing = [f"{path} ({', '.join(values)})" for path, values in self.boot_storage_nodes()
+                   if not any(uboot_matches(candidate, value) for value in values)]
+        if not missing:
+            return None
+        return (f"the candidate's U-Boot ({uboot_version(candidate) or 'no version banner'}) has no driver for "
+                f"this Mac's {'; '.join(missing)}, so it could not boot from internal storage "
+                "(run 'sudo update-aura --allow-downgrade' once to allow it)")
+
     def uboot_downgrade_hold(self, payload, target):
         """Why `payload` would replace the U-Boot in `target` with an older source, or None.
 
@@ -1001,10 +1059,14 @@ class Update:
         source, is no change. Hold a change if either source is unknown.
         """
         if target is None or not target.is_file() or target.is_symlink():
-            return None
+            return self.uboot_driver_hold(payload)
         current = stage2_uboot(target.read_bytes())
         candidate = stage2_uboot(payload)
-        if current is None or candidate is None or candidate == current:
+        if candidate is None or candidate == current:
+            return None
+        if driver := self.uboot_driver_hold(payload):
+            return driver
+        if current is None:
             return None
         where = self.esp_relative(target)
         allow = "(run 'sudo update-aura --allow-downgrade' once to allow it)"

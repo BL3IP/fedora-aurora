@@ -1,9 +1,9 @@
-%global commit 76276c815f2e96130959e3107e462049ce56afeb
+%global commit 64e8a270a70550f285b059c0f15790ddab4cf34b
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Version: 27.0.0
-Release: 6%{?dist}.aurora
+Release: 7%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -258,6 +258,10 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-7
+- Track rtb-1 at 64e8a270a705: 76276c815f2e plus mesa#2885, which disables
+  compact 88B AGX3B ray-query SCS selection (RT acceleration structure update fix).
+
 * Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-6
 - Track aurora-wip at 76276c815f2e for VM unbind and srsqrt fixes.
 - Drop the RADV padding patch now that Mesa uses the device VA alignment.

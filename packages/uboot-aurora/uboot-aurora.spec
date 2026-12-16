@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit 870bd78147ddbce0f8ef2e3aceb05f099df3835b
+%global commit 1a09488a581da791e2acb853dc8934cf9394049d
 Name: uboot-aurora
 Version: 2026.07
-Release: 23%{?dist}
+Release: 31%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -18,7 +18,7 @@ BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openss
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-870bd78147ddbce0f8ef2e3aceb05f099df3835b
+%autosetup -n u-boot-1a09488a581da791e2acb853dc8934cf9394049d
 
 %build
 # update-aura orders U-Boot images by source, never by build time: put the
@@ -51,9 +51,15 @@ ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nod
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
-* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-23
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-31
 - Put the source key (commit time and commit) in U-Boot's version and build at
   the commit time, so update-aura orders U-Boot images by source.
+
+* Wed Dec 16 2026 Aurora Silicon - 2026.07-30
+- Update Apple MTP handoff and DART handling (1a09488a581d).
+
+* Wed Dec 16 2026 Aurora Silicon - 2026.07-29
+- Update Apple SPI FIFO and clock bounds (3d9a80e89687).
 
 * Mon Dec 14 2026 Aurora Silicon - 2026.07-22
 - Map all Apple DRAM banks and support T8152 EFI boot (870bd78147dd).

@@ -1,7 +1,7 @@
-%global commit 11536fecd30b9005aa88943c54d7796f8565c84f
+%global commit b9b9d159792cb99e6d3ba6d6c8797a0371bedd8c
 Name: aurora-bless
 Version: 0.4.4
-Release: 8%{?dist}
+Release: 13%{?dist}
 Summary: Apple Silicon startup volume selector with Neo NVRAM support
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-bless
@@ -147,6 +147,9 @@ install -Dm644 aurora-wifisync/etc/udev/rules.d/96-aurora-wifisync.rules %{build
 %{_udevrulesdir}/90-aurora-panel-nits.rules
 
 %changelog
+* Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 0.4.4-13
+- Pin aurora-bless to b9b9d159792c for RTB-1.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.4.4-8
 - Refresh aurora-bless pin to aurora-silicon/aurora-bless 11536fecd3.
 

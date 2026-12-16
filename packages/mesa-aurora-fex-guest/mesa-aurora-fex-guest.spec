@@ -10,9 +10,9 @@
 #            --define 'host_release 0.12.aurora.borealis.<12-hex>%%{?dist}' ...
 # Both lines provide mesa-dri-drivers and mesa-vulkan-drivers at their own
 # version-release, which is what this package requires.
-%{!?commit:%global commit 76276c815f2e96130959e3107e462049ce56afeb}
+%{!?commit:%global commit 64e8a270a70550f285b059c0f15790ddab4cf34b}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 6%{?dist}.aurora}
+%{!?host_release:%global host_release 7%{?dist}.aurora}
 %global debug_package %{nil}
 # Fedora's x86_64 build flags carry -m64 and would turn the i686 build into a
 # second x86_64 one; meson's release buildtype sets the optimisation instead.
@@ -220,6 +220,9 @@ fi
 %{_presetdir}/80-aurora-fex-mesa.preset
 
 %changelog
+* Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-7
+- Follow host Mesa at 64e8a270a705.
+
 * Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-6
 - Follow host Mesa at 76276c815f2e.
 - Drop the RADV padding patch now that Mesa uses the device VA alignment.

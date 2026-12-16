@@ -1,4 +1,4 @@
-%global commit 07adaadd88abfb8a267ce1dbe38487df10395319
+%global commit e5ad5200035c3c17ee2f90e7a7be6af5b41b91c0
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -14,7 +14,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 66%{?dist}.aurora
+Release: 68%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -209,6 +209,12 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-68
+- Pin Linux e5ad5200035c to restore boot on the M2 Mac mini (linux#6602).
+
+* Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-67
+- Pin linux to c7eccabbc8ee for RTB-1.
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-66
 - Build in the TPM TIS driver and the EFI IMA measurement policy.
 

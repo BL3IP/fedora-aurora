@@ -31,8 +31,8 @@ PATCH_PATHS = [r'sources\.json', r'packages/(kernel-aurora|aura|mesa-aurora|mesa
                rf"packages/({'|'.join(ARCHIVE_RECIPES)})/(f45/)?\1\.spec"]
 # Fedora 45 overlays of a tracked recipe follow it to the same commit and Release.
 OVERLAYS = ('f45',)
-# fex-emu tracks by hand (merge: manual): its submodules are pinned as
-# extra_sources at the fork's gitlinks and a reviewer moves them with it.
+# Report FEX tips for manual packaging. Review its submodule gitlinks and
+# update both the host and Proton Wine libraries from the same archive.
 # The FEX guest Mesa and the Flatpak GL extension move in lockstep with the
 # host Mesa (tests/test_specs.py).
 GUEST = 'mesa-aurora-fex-guest'
@@ -59,8 +59,14 @@ def update_recipe(root, item, today):
         counter, previous_release = guard_snapshot_release(original, item['old'], key)
         previous = previous[0], previous_release
     # Earlier %changelog entries are history: never rewrite them.
+    # Stage 1 stays separately pinned and never auto-tracks Stage 2 commits.
     head, marker, history = original.partition('\n%changelog\n')
-    text = tl.replace_commit(head, item['old'], item['new']) + marker + history
+    updated_head = ''.join(
+        line if (key == 'aura' and line.startswith('%global stage1_commit '))
+        else tl.replace_commit(line, item['old'], item['new'])
+        for line in head.splitlines(keepends=True)
+    )
+    text = updated_head + marker + history
     # A release label belongs to the commit it was tagged on, not to the next one.
     text = re.sub(r'^(#.*\n)*%global release_tag \S+\n', '', text, flags=re.M)
     if not re.search(rf'^%global commit {item["new"]}$', text, re.M):

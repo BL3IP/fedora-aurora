@@ -1,17 +1,18 @@
-%global commit f7123d2206302dcad092262823fc374973e72c84
+%global commit ae5bbbdc7c3c4a43c67ee13f724c567976139e85
 
 Name: aurora-nvidia-egpu
 Version: 0.1.14
-Release: 2%{?dist}
+Release: 4%{?dist}
 Summary: Opt-in Thunderbolt/USB4 NVIDIA eGPU bring-up and desktop session integration
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
 Source0: aurora-nvidia-egpu-%{commit}.tar.gz
 BuildArch: noarch
 BuildRequires: make python3 systemd-rpm-macros
-Requires: bash coreutils gawk kmod systemd
+Requires: bash coreutils gawk kmod python3 systemd
 Recommends: nvidia-open-aurora-dkms
 Suggests: xorg-x11-drv-nvidia-libs
+Suggests: aurora-nvidia-egpu-upload-shadow
 
 %description
 Opt-in runtime and session integration for discrete NVIDIA eGPUs attached over
@@ -34,7 +35,7 @@ installed.
 %build
 
 %check
-python3 -m unittest tests.test_nvidia_egpu
+python3 -m unittest tests.test_nvidia_egpu tests.test_nvidia_ngx_extract
 
 %install
 make install-egpu DESTDIR=%{buildroot} PREFIX=%{_prefix}
@@ -66,9 +67,17 @@ fi
 %{_prefix}/lib/systemd/user-environment-generators/60-aurora-egpu
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-egpu.sh
 %{_presetdir}/90-aurora-nvidia-egpu.preset
+%{_bindir}/nvidia-ngx-extract
 %{_datadir}/doc/aurora-nvidia-egpu/
+%{_datadir}/doc/nvidia-ngx-extract/
 
 %changelog
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 0.1.14-4
+- Refresh aurora-nvidia-egpu pin to aurora-platform ae5bbbdc7c (#78/#79/#80) and suggest aurora-nvidia-egpu-upload-shadow.
+
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 0.1.14-3
+- Bump aurora-platform pin to 7001113c09 (KWIN_DRM_DEVICES + NVIDIA NGX/DLSS support and nvidia-ngx-extract).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.14-2
 - Refresh aurora-nvidia-egpu pin to aurora-silicon/aurora-platform f7123d2206.
 

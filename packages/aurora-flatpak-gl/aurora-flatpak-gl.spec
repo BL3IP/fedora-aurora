@@ -17,9 +17,9 @@
 #
 # Source10 is mandatory. scripts/build-rpm builds it for both supported
 # runtimes (or consumes AURORA_FLATPAK_GL_REPO_TAR). Never publish settings alone.
-%{!?commit:%global commit a4a28276bee9be8ddcc8641e11a5c2d94090a121}
+%{!?commit:%global commit e3d005e4749b3336b3470c4c810d1fe2f87344bd}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 2%{?dist}.aurora}
+%{!?host_release:%global host_release 5%{?dist}.aurora}
 %global shortcommit %{sub %{commit} 1 12}
 %global debug_package %{nil}
 %global __requires_exclude_from ^%{_datadir}/aurora-flatpak-gl/
@@ -102,6 +102,15 @@ fi
 %{_datadir}/aurora-flatpak-gl/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-5
+- Track aurora-silicon/mesa aurora-wip at e3d005e4749b (post src/asahi -> src/aurora cutover).
+
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 27.0.0-4
+- Track aurora-silicon/mesa aurora-wip at b1866b40098c.
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-3
+- Track aurora-silicon/mesa aurora-wip at 53d0ae50e045.
+
 * Sun Dec 13 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-2
 - Keep Mesa builds in sync with the Flatpak driver search path fix.
 

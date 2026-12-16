@@ -1,6 +1,6 @@
-%global commit c7c47c818ec2c19876e7ee89e23fff2d29cfd27d
+%global commit 4975d8e19b48bc276b70ff3c7f19a01311a953c7
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261213
+%global snapdate 20261216
 %global selinuxtype targeted
 %global modulename speakerguardd
 # The crates this package ships; the rig and benchmark crates stay out.
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.76.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.80.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,6 +256,20 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.80.20261216git4975d8e19b48
+- Track aurora-silicon/speakerguardd main at 4975d8e19b48 (#410 LR2 admittance in the
+  current filter, #411 RT threads on E-cores, #407/#413 faster boot, #409 7.1 spatial
+  default sink, #399 render/core parity).
+
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.79.20261215git5d2c141a63d4
+- Track aurora-silicon/speakerguardd main at 5d2c141a63d4 (#405 self-check retry on lost streams, #403 internal speaker stream mutes).
+
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.78.20261215gitb7015fea25c3
+- Track aurora-silicon/speakerguardd main at b7015fea25c3 (#404 ATSP startup gain fix).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.77.20261213gite64f21f
+- Track aurora-silicon/speakerguardd main at e64f21f41e55 (#361, #383, #393).
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.76.20261213gitc7c47c818ec2
 - Refresh speakerguardd-v2 pin to aurora-silicon/speakerguardd c7c47c818e.
 

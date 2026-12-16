@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 76%{?dist}
+Release: 83%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -54,7 +54,6 @@ Source122: aurora-kdump.service.conf
 Source123: aurora-kdump-setup
 Source124: aurora-kdump-clock-module-setup.sh
 Source125: aurora-kdump-clock.sh
-Source126: 60-aurora-t6041-trackpad.quirks
 Source127: aurora-power-defaults.service
 Source128: aurora-irq-steerable
 Source129: 60_aurora-apple-keys.gschema.override
@@ -84,6 +83,12 @@ Source156: 60-aurora-topbar-gdm.locks
 Source157: aurora-gdm-monitors-sync
 Source158: 60-aurora-gdm-monitors-sync-gdm.conf
 Source159: 60-aurora-gdm-monitors-sync-user.conf
+Source160: 99-aurora-mthp-2m.conf
+Source161: 90-aurora-mount-ratelimit.conf
+Source162: 66-aurora-ddc-i2c.rules
+Source163: 90-aurora-shutdown-timeouts.conf
+Source164: 90-aurora-user-shutdown-timeouts.conf
+Source165: 63-aurora-wake-usb-hid.rules
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -261,10 +266,12 @@ install -Dm644 %{SOURCE112} %{buildroot}%{_prefix}/lib/tuned/profiles/aurora-per
 install -Dm755 %{SOURCE113} %{buildroot}%{_libexecdir}/aurora/aurora-ppd-config
 install -Dm755 %{SOURCE115} %{buildroot}%{_libexecdir}/aurora/aurora-wake-for-network
 install -Dm644 %{SOURCE116} %{buildroot}%{_udevrulesdir}/63-aurora-wake-for-network.rules
+install -Dm644 %{SOURCE165} %{buildroot}%{_udevrulesdir}/63-aurora-wake-usb-hid.rules
 install -Dm755 %{SOURCE142} %{buildroot}%{_libexecdir}/aurora/aurora-wifi-regdom
 install -Dm644 %{SOURCE143} %{buildroot}%{_unitdir}/aurora-wifi-regdom.service
 install -Dm644 %{SOURCE144} %{buildroot}%{_unitdir}/aurora-wifi-regdom.timer
 install -Dm644 %{SOURCE145} %{buildroot}%{_udevrulesdir}/65-aurora-wifi-regdom.rules
+install -Dm644 %{SOURCE162} %{buildroot}%{_udevrulesdir}/66-aurora-ddc-i2c.rules
 install -d %{buildroot}%{_unitdir}/multi-user.target.wants
 ln -s ../aurora-wifi-regdom.service %{buildroot}%{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.service
 ln -s ../aurora-wifi-regdom.timer %{buildroot}%{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.timer
@@ -273,7 +280,6 @@ install -Dm644 %{SOURCE120} %{buildroot}%{_udevrulesdir}/64-aurora-trackpad-clic
 # user, instead of systemd's mode 0666; rpm creates the group from sysusers.d.
 install -Dm644 %{SOURCE130} %{buildroot}%{_udevrulesdir}/70-aurora-accel.rules
 install -Dm644 %{SOURCE131} %{buildroot}%{_sysusersdir}/aurora-accel.conf
-install -Dm644 %{SOURCE126} %{buildroot}%{_datadir}/libinput/60-aurora-t6041-trackpad.quirks
 install -Dm644 %{SOURCE129} %{buildroot}%{_datadir}/glib-2.0/schemas/60_aurora-apple-keys.gschema.override
 install -Dm644 %{SOURCE146} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/extension.js
 install -Dm644 %{SOURCE147} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/geometry.js
@@ -298,11 +304,15 @@ install -Dm644 %{SOURCE127} %{buildroot}%{_unitdir}/aurora-power-defaults.servic
 install -d %{buildroot}%{_unitdir}/sysinit.target.wants
 ln -s ../aurora-power-defaults.service %{buildroot}%{_unitdir}/sysinit.target.wants/aurora-power-defaults.service
 install -Dm644 %{SOURCE118} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
+install -Dm644 %{SOURCE161} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
+install -Dm644 %{SOURCE163} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf
+install -Dm644 %{SOURCE162} %{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf
 install -Dm644 %{SOURCE137} %{buildroot}%{_prefix}/lib/systemd/user/app.slice.d/50-aurora-oomd.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE139} %{buildroot}%{_unitdir}/user@.service.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE140} %{buildroot}%{_prefix}/lib/systemd/user/session.slice.d/50-aurora-session-protect.conf
+install -Dm644 %{SOURCE160} %{buildroot}%{_tmpfilesdir}/99-aurora-mthp-2m.conf
 install -Dm644 %{SOURCE121} %{buildroot}%{_prefix}/lib/kdump/dracut.conf.d/99-zz-aurora.conf
 install -Dm644 %{SOURCE122} %{buildroot}%{_unitdir}/kdump.service.d/50-aurora-kdump.conf
 install -Dm755 %{SOURCE123} %{buildroot}%{_libexecdir}/aurora/aurora-kdump-setup
@@ -318,6 +328,7 @@ install -Dm755 %{SOURCE125} %{buildroot}%{_prefix}/lib/dracut/modules.d/99aurora
 if [ -S /run/udev/control ] && ! systemd-detect-virt -q --chroot; then
   udevadm control --reload >/dev/null 2>&1 || :
   udevadm trigger --action=add --subsystem-match=accel >/dev/null 2>&1 || :
+  udevadm trigger --action=add --subsystem-match=i2c-dev >/dev/null 2>&1 || :
 fi
 # Fedora's flicker-free GRUB output, once per system; see the script.
 %{_libexecdir}/aurora/aurora-grub-console || :
@@ -398,20 +409,25 @@ fi
 %{_udevrulesdir}/61-aurora-dmi-id.rules
 %{_udevrulesdir}/62-aurora-gpu-render-only.rules
 %{_udevrulesdir}/63-aurora-wake-for-network.rules
+%{_udevrulesdir}/63-aurora-wake-usb-hid.rules
 %{_udevrulesdir}/64-aurora-trackpad-clicks.rules
 %{_udevrulesdir}/65-aurora-wifi-regdom.rules
+%{_udevrulesdir}/66-aurora-ddc-i2c.rules
 %{_udevrulesdir}/70-aurora-accel.rules
 %{_sysusersdir}/aurora-accel.conf
-%{_datadir}/libinput/60-aurora-t6041-trackpad.quirks
 %{_datadir}/glib-2.0/schemas/60_aurora-apple-keys.gschema.override
 %{_udevhwdbdir}/60-aurora-dmi-vendor.hwdb
 %{_udevhwdbdir}/60-aurora-gpu-switcheroo.hwdb
 %{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
+%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
+%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf
+%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf
 %{_prefix}/lib/systemd/user/app.slice.d/50-aurora-oomd.conf
 %{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 %{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
 %{_unitdir}/user@.service.d/50-aurora-session-protect.conf
 %{_prefix}/lib/systemd/user/session.slice.d/50-aurora-session-protect.conf
+%{_tmpfilesdir}/99-aurora-mthp-2m.conf
 %{_prefix}/lib/dracut/modules.d/91aurora-usb4/
 %{_prefix}/lib/dracut/modules.d/91aurora-early-kms/
 %{_prefix}/lib/dracut/dracut.conf.d/90-aurora-ane.conf
@@ -465,6 +481,34 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-83
+- Match drm/aurora (drm_aurora) and per-generation drm/asahi platform drivers
+  (aurora-g15, aurora-g16, aurora-g18) in 62-aurora-gpu-render-only.rules.
+
+* Tue Dec 15 2026 Diljit Singh <hey@djdev.me> - 44-82
+- Extend aurora-wake-for-network to enable sysfs power/wakeup (including parent
+  USB devices for USB-C Ethernet) and fall back to wake-on-anything WoWLAN on
+  Apple Centauri N1 Wi-Fi; add 63-aurora-wake-usb-hid.rules to enable remote
+  wakeup on USB HID devices (mice, trackpads, non-boot keyboards).
+
+* Tue Dec 15 2026 Dj <dj@aurorasilicon.org> - 44-80
+- Ship 66-aurora-ddc-i2c.rules to grant active-session uaccess on apple-drm DDC
+  I2C buses while keeping internal i2c-apple SMBus buses root-only.
+
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-79
+- Ship /usr/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf raising
+  SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST to 50 so early boot mounts do not trip
+  systemd's 5/s mount-monitor-dispatch throttle twice (~1.15 s boot speedup).
+
+* Mon Dec 14 2026 Erik Bourget <erik@ebourget.net> - 44-78
+- Retire the board-specific libinput palm override.
+
+* Mon Dec 14 2026 AxxzyWasTaken <axxzytte@gmail.com> - 44-77
+- Ship /usr/lib/tmpfiles.d/99-aurora-mthp-2m.conf in aurora-platform-core to
+  demote 32 MiB PMD THP to madvise, enable 2 MiB contpte mTHP unconditionally,
+  and cap khugepaged/max_ptes_none at 256 on 16 KiB Apple Silicon kernels
+  without disturbing global THP or 64 KiB mTHP for user4k.
+
 * Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-76
 - aurora-gnome-topbar: read /sys/class/drm/cardN-eDP-M/panel_geometry
   safe_area_top_insets (with corner_radius + scanout_offset_y derivation

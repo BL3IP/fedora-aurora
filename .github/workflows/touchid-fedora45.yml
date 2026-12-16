@@ -2,9 +2,9 @@ name: Touch ID Fedora 45
 on:
   push:
     branches: [main]
-    paths: [sources.json, packages/aurora-sep/**, packages/aurora-xart/**, packages/aurora-touchid-rearm/**, packages/aurora-sep-host-state/**, packages/libfprint/**, packages/fprintd/**, scripts/build-rpm, scripts/fetch-sources.py, scripts/build-receipt.py, scripts/test-touchid-upgrade, .github/workflows/touchid-fedora45.yml]
+    paths: [sources.json, packages/aurora-sep/**, packages/aurora-xart/**, packages/aurora-touchid-rearm/**, packages/aurora-sep-host-state/**, packages/libfprint/**, packages/fprintd/**, scripts/build-rpm, scripts/fetch-sources.py, scripts/build-receipt.py, scripts/test-touchid-upgrade, scripts/ci-subset-affected.py, .github/workflows/touchid-fedora45.yml]
   pull_request:
-    paths: [sources.json, packages/aurora-sep/**, packages/aurora-xart/**, packages/aurora-touchid-rearm/**, packages/aurora-sep-host-state/**, packages/libfprint/**, packages/fprintd/**, scripts/build-rpm, scripts/fetch-sources.py, scripts/build-receipt.py, scripts/test-touchid-upgrade, .github/workflows/touchid-fedora45.yml]
+    paths: [sources.json, packages/aurora-sep/**, packages/aurora-xart/**, packages/aurora-touchid-rearm/**, packages/aurora-sep-host-state/**, packages/libfprint/**, packages/fprintd/**, scripts/build-rpm, scripts/fetch-sources.py, scripts/build-receipt.py, scripts/test-touchid-upgrade, scripts/ci-subset-affected.py, .github/workflows/touchid-fedora45.yml]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -14,9 +14,52 @@ on:
         default: false
 permissions:
   contents: read
+concurrency:
+  group: touchid-fedora45-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  plan:
+    runs-on: >-
+      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
+          'namespace-profile-linux-amd64-build' || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" && "${GITHUB_EVENT_NAME}" != "push" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 scripts/ci-subset-affected.py \
+            --package aurora-sep \
+            --package aurora-xart \
+            --package aurora-touchid-rearm \
+            --package aurora-sep-host-state \
+            --package libfprint \
+            --package fprintd \
+            --path scripts/build-rpm \
+            --path scripts/fetch-sources.py \
+            --path scripts/build-receipt.py \
+            --path scripts/test-touchid-upgrade \
+            --path scripts/ci-subset-affected.py \
+            --path .github/workflows/touchid-fedora45.yml >> "$GITHUB_OUTPUT"
   touchid:
-    runs-on: ubuntu-24.04-arm
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: >-
+      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
+          'namespace-profile-linux-arm64-8x16' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

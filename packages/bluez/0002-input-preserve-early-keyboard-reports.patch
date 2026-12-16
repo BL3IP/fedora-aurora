@@ -1,0 +1,58 @@
+Subject: [PATCH] input: defer keyboard reads until UHID creation
+
+While an initial SET_PROTOCOL is outstanding the interrupt watch
+can read a key report before UHID exists. Leave input on the socket
+until the request completes and UHID creation succeeds. Continue
+watching for errors and disconnects throughout the wait.
+---
+--- a/profiles/input/device.c
++++ b/profiles/input/device.c
+@@ -76,6 +76,7 @@
+ 	guint			intr_watch;
+ 	guint			sec_watch;
+ 	struct hidp_connadd_req *req;
++	bool			deferred_input;
+ 	bool			disable_sdp;
+ 	enum reconnect_mode_t	reconnect_mode;
+ 	unsigned int		reconnect_timer;
+@@ -437,6 +438,18 @@
+ 	struct input_device *idev = data;
+ 	char address[18];
+ 
++	/* Wait for a destination without consuming an early key report. */
++	if (cond == G_IO_IN && idev->req && idev->uhid &&
++			(idev->report_req_pending & HIDP_HEADER_TRANS_MASK) ==
++						HIDP_TRANS_SET_PROTOCOL &&
++			!bt_uhid_created(idev->uhid)) {
++		idev->deferred_input = true;
++		idev->intr_watch = g_io_add_watch(chan,
++					G_IO_HUP | G_IO_ERR | G_IO_NVAL,
++					intr_watch_cb, idev);
++		return FALSE;
++	}
++
+ 	if (cond & G_IO_IN) {
+ 		if (hidp_recv_intr_data(chan, idev) && (cond == G_IO_IN))
+ 			return TRUE;
+@@ -453,6 +466,7 @@
+ 		g_io_channel_shutdown(chan, TRUE, NULL);
+ 
+ 	idev->intr_watch = 0;
++	idev->deferred_input = false;
+ 
+ 	if (idev->intr_io) {
+ 		g_io_channel_unref(idev->intr_io);
+@@ -1107,6 +1121,13 @@
+ 		goto done;
+ 
+ 	err = uhid_connadd(idev, req);
++	if (!err && idev->deferred_input) {
++		g_source_remove(idev->intr_watch);
++		idev->intr_watch = g_io_add_watch(idev->intr_io,
++				G_IO_IN | G_IO_HUP | G_IO_ERR | G_IO_NVAL,
++				intr_watch_cb, idev);
++	}
++	idev->deferred_input = false;
+ 	if (err < 0) {
+ 		error("uhid_connadd(): %s (%d)", strerror(-err), -err);
+ 

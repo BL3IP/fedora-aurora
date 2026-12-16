@@ -18,6 +18,7 @@ The RPM owns both files in libva's system driver directory:
 /usr/lib64/dri/v4l2_request_drv_video.so
 /usr/lib64/dri/asahi_drv_video.so -> v4l2_request_drv_video.so
 /usr/lib64/dri/aurora_drv_video.so -> v4l2_request_drv_video.so
+/usr/lib64/dri/aurora-agx_drv_video.so -> v4l2_request_drv_video.so
 ```
 
 The relative aliases match the older and current render-node driver names, so
@@ -59,6 +60,7 @@ client versions. Keep failed and fallback runs as evidence.
    rpm -q libva-v4l2-request-avd avd-fw kernel-aurora mesa-aurora-dri-drivers libva
    readlink /usr/lib64/dri/asahi_drv_video.so
    readlink /usr/lib64/dri/aurora_drv_video.so
+   readlink /usr/lib64/dri/aurora-agx_drv_video.so
    env -u LIBVA_DRIVER_NAME vainfo --display drm
    LIBVA_DRIVER_NAME=v4l2_request LIBVA_V4L2_DIAG=json vainfo --display drm
    ```

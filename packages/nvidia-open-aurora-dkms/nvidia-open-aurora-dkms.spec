@@ -4,7 +4,7 @@
 
 Name: nvidia-open-aurora-dkms
 Version: 620.85.02
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: NVIDIA open GPU kernel modules patched for Apple Silicon (16K, user4k, non-posted BARs)
 License: MIT AND GPL-2.0-only
 URL: https://github.com/NVIDIA/open-gpu-kernel-modules
@@ -12,10 +12,11 @@ ExclusiveArch: aarch64
 Source0: nvidia-open-aurora-dkms-%{commit}.tar.gz
 Source1: dkms.conf
 Patch0: 0001-apple-silicon-16k-subpage-ioremap-np.patch
-Patch1: 0002-system-page-size-16k.patch
-Patch2: 0003-apple-tunnel-root-port.patch
-Patch3: 0004-allow-msi-only-probe.patch
-Patch4: 0005-apple-tunnel-101a.patch
+Patch1: 0002-nvidia-drm-avoid-mode-config-mutex-deadlock-on-master-drop.patch
+Patch2: 0002-system-page-size-16k.patch
+Patch3: 0003-apple-tunnel-root-port.patch
+Patch4: 0004-allow-msi-only-probe.patch
+Patch5: 0005-apple-tunnel-101a.patch
 BuildRequires: gcc gcc-c++ make vim-common
 Requires: dkms aurora-nvidia-egpu
 
@@ -75,10 +76,15 @@ fi
 %{_usrsrc}/%{dkms_name}-%{version}/
 
 %changelog
-* Mon Dec 14 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 620.85.02-2
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 620.85.02-3
 - Allow MSI-only PCI probe, handle 16K page attributes and recognize Apple
   tunnel root ports 106b:100f and 106b:101a.
 - Refresh same-version DKMS builds for all kernels with headers on upgrade.
+
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 620.85.02-2
+- Fix 3 s nvidia-drm flip event timeout deadlock on VT switch and suspend
+  prepare by replacing drm_modeset_lock_all() with DRM_MODESET_LOCK_ALL_BEGIN/END
+  in nv_drm_master_drop().
 
 * Tue Dec 08 2026 DjDeveloperr <hey@djdev.me> - 620.85.02-1
 - Package opt-in nvidia-open-aurora-dkms 620.85.02 with Apple Silicon 16K,

@@ -1,8 +1,8 @@
-%global commit f7123d2206302dcad092262823fc374973e72c84
+%global commit 0d7bb188f8818ce4d53e786d2b58d196804aa431
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 13%{?dist}
+Release: 15%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -72,6 +72,7 @@ lockdown=integrity. Shim and GRUB stay the boot path until the owner runs
 aurora-secboot enable. It also makes owner keys, builds the U-Boot Secure
 Boot variable seed, moves the Stage 2 key the installer left on the EFI
 partition into the encrypted root, and reports the state of the boot chain.
+Use aurora-dma-audit to check DMA isolation on the running system.
 
 %prep
 %autosetup -p1 -n aurora-platform-%{commit}
@@ -202,6 +203,7 @@ fi
 %files -n aurora-secboot
 %license LICENSE
 %{_bindir}/aurora-secboot
+%{_bindir}/aurora-dma-audit
 %{_prefix}/lib/kernel/install.d/92-aurora-secboot.install
 %{_unitdir}/aurora-secboot-adopt.service
 /usr/lib/systemd/system-preset/90-aurora-secboot.preset
@@ -212,6 +214,12 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 0.1.13-15
+- Track aurora-platform at 0d7bb188f881 and ship aurora-dma-audit in aurora-secboot.
+
+* Wed Dec 16 2026 Aurora Silicon - 0.1.13-14
+- Include K-series board files when splitting the installer Stage 2 image.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-13
 - Refresh aurora-firstboot pin to aurora-silicon/aurora-platform f7123d2206.
 

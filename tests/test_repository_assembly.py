@@ -118,6 +118,53 @@ class RepositoryTests(unittest.TestCase):
         result = assembly.assemble(self.base, self.candidates, output, {source})
         self.assertEqual(result, ['mesa-base.rpm'])
 
+    def same_evr_rebuild(self, base_recipe, candidate_recipe):
+        """kwin rebuilt at the published EVR with different bytes; the source
+        RPMs hold `base_recipe` and `candidate_recipe` (None: no source RPM)."""
+        source = 'kwin-6.8.2-3.fc44.aurora3.src.rpm'
+        srpms = self.root / 'srpms'
+        srpms.mkdir()
+        for directory, name, payload in ((self.base, 'kwin-base.rpm', b'published build'),
+                                         (self.candidates, 'kwin-rebuilt.rpm', b'unreproducible rebuild')):
+            self.rpm(directory, name, 'kwin', source)
+            (directory / name).write_bytes(payload)
+        if base_recipe is not None:
+            (self.base / source).write_text(base_recipe)
+        if candidate_recipe is not None:
+            (srpms / source).write_text(candidate_recipe)
+        patch.object(assembly, 'recipe_digest', side_effect=lambda p, options=(): p.read_text()).start()
+        return source, srpms
+
+    def test_same_evr_rebuild_of_the_same_recipe_keeps_the_published_rpm(self):
+        source, srpms = self.same_evr_rebuild('kwin.spec v1', 'kwin.spec v1')
+        output = self.root / 'result'
+        result = assembly.assemble(self.base, self.candidates, output, {source}, srpms)
+        self.assertEqual(result, ['kwin-base.rpm'])
+        self.assertEqual((output / 'kwin-base.rpm').read_bytes(), b'published build')
+
+    def test_same_evr_with_a_changed_recipe_is_refused(self):
+        source, srpms = self.same_evr_rebuild('kwin.spec v1', 'kwin.spec v2')
+        output = self.root / 'result'
+        with self.assertRaisesRegex(assembly.UnbumpedPayloadReplacement, r'bump Release.*kwin\.aarch64'):
+            assembly.assemble(self.base, self.candidates, output, {source}, srpms)
+        self.assertFalse(output.exists())
+
+    def test_same_evr_without_both_source_rpms_is_refused(self):
+        for base_recipe, candidate_recipe in (('kwin.spec v1', None), (None, 'kwin.spec v1')):
+            with self.subTest(base=base_recipe, candidate=candidate_recipe):
+                self.setUp()
+                source, srpms = self.same_evr_rebuild(base_recipe, candidate_recipe)
+                with self.assertRaises(assembly.UnbumpedPayloadReplacement):
+                    assembly.assemble(self.base, self.candidates, self.root / 'result', {source}, srpms)
+        with self.assertRaises(assembly.UnbumpedPayloadReplacement):
+            assembly.assemble(self.base, self.candidates, self.root / 'result', {source})
+
+    def test_unreadable_source_rpms_never_match(self):
+        source, srpms = self.same_evr_rebuild('same text', 'same text')
+        patch.object(assembly, 'recipe_digest', return_value=None).start()
+        with self.assertRaises(assembly.UnbumpedPayloadReplacement):
+            assembly.assemble(self.base, self.candidates, self.root / 'result', {source}, srpms)
+
     def test_bumped_evr_with_changed_payload_is_accepted(self):
         old_source = 'kernel-aurora-7.3.0-61.fc45.aurora.src.rpm'
         new_source = 'kernel-aurora-7.3.0-62.fc45.aurora.src.rpm'
@@ -155,6 +202,67 @@ class RepositoryTests(unittest.TestCase):
                     with self.assertRaisesRegex(assembly.UnbumpedPayloadReplacement, r'bump Release.*demo\.aarch64'):
                         assembly.assemble(self.base, self.candidates, output, {source})
                 self.assertFalse(output.exists())
+
+
+def newc(members):
+    """An uncompressed newc cpio archive, as rpm2cpio writes one."""
+    out = b''
+    for name, body in list(members) + [('TRAILER!!!', b'')]:
+        encoded = name.encode() + b'\0'
+        fields = [0, 0o100644, 0, 0, 1, 0, len(body), 0, 0, 0, 0, len(encoded), 0]
+        header = b'070701' + b''.join(b'%08X' % field for field in fields)
+        out += header + encoded
+        out += b'\0' * (-len(out) % 4) + body
+        out += b'\0' * (-len(out) % 4)
+    return out
+
+
+class RecipeDigestTests(unittest.TestCase):
+    """Two source RPMs compare by the recipe a Fedora release builds from them."""
+    LISTING = 'kwin.spec\taaaa\t33188\nkwin-6.8.2.tar.xz\tbbbb\t33188\n'
+
+    def digest(self, parsed, listing=LISTING, spec=b'Name: kwin\n'):
+        def run(command, **kwargs):
+            if command[0] == 'rpm':
+                return listing
+            if command[0] == 'rpm2cpio':
+                return newc([('kwin.spec', spec), ('kwin-6.8.2.tar.xz', b'xz')])
+            if command[0] == 'rpmspec':
+                if parsed is None:
+                    raise assembly.subprocess.CalledProcessError(1, command)
+                return parsed
+            raise AssertionError(command)
+        with patch.object(assembly.subprocess, 'check_output', side_effect=run):
+            return assembly.recipe_digest(Path('kwin.src.rpm'))
+
+    def test_cpio_members_reads_every_file(self):
+        archive = newc([('a.spec', b'spec text'), ('b.tar', b'')])
+        self.assertEqual(list(assembly.cpio_members(archive)), [('a.spec', b'spec text'), ('b.tar', b'')])
+        with self.assertRaises(ValueError):
+            list(assembly.cpio_members(b'not cpio'))
+
+    def test_dropped_conditionals_and_changelog_do_not_count(self):
+        before = 'Name: kwin\nRelease: 3.fc44.aurora3\nBuildRequires: qt6-qtbase-private-devel\n%changelog\n* old\n'
+        after = ('Name: kwin\n\n\nRelease: 3.fc44.aurora3\n\n\nBuildRequires: qt6-qtbase-private-devel\n\n'
+                 '%changelog\n* Sun Dec 13 2026 - 6.8.2-4.aurora1\n- Fedora 45 rebuild\n* old\n')
+        self.assertIsNotNone(self.digest(before))
+        self.assertEqual(self.digest(before), self.digest(after))
+
+    def test_a_change_the_release_builds_counts(self):
+        before = 'Name: kwin\nBuildRequires: qt6-qtbase-private-devel\n%build\n%cmake\n'
+        for after in ('Name: kwin\nBuildRequires: qt6-qtbase-private-devel >= 6.12\n%build\n%cmake\n',
+                      'Name: kwin\nBuildRequires: qt6-qtbase-private-devel\n%build\n%cmake -DX=1\n'):
+            with self.subTest(after=after):
+                self.assertNotEqual(self.digest(before), self.digest(after))
+
+    def test_a_changed_source_or_patch_counts(self):
+        parsed = 'Name: kwin\n'
+        self.assertNotEqual(self.digest(parsed),
+                            self.digest(parsed, listing=self.LISTING.replace('bbbb', 'cccc')))
+
+    def test_unreadable_recipes_have_no_digest(self):
+        self.assertIsNone(self.digest(None))
+        self.assertIsNone(self.digest('\n\n%changelog\n* only a changelog\n'))
 
 
 class RequiredFirefoxTests(unittest.TestCase):

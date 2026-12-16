@@ -86,6 +86,69 @@ def payload_digest(path):
     return hashlib.sha256(rows.encode('utf-8')).hexdigest()
 
 
+def cpio_members(data):
+    """(name, bytes) of each file in an uncompressed newc cpio archive, the
+    format rpm2cpio writes."""
+    offset = 0
+    while True:
+        if data[offset:offset + 6] not in (b'070701', b'070702'):
+            raise ValueError('Not a newc cpio archive')
+        fields = [int(data[offset + 6 + 8 * i:offset + 14 + 8 * i], 16) for i in range(13)]
+        size, name_size = fields[6], fields[11]
+        name_start = offset + 110
+        name = data[name_start:name_start + name_size - 1].decode()
+        body = (name_start + name_size + 3) & ~3
+        if name == 'TRAILER!!!':
+            return
+        yield name, data[body:body + size]
+        offset = (body + size + 3) & ~3
+
+
+def recipe_digest(path, options=()):
+    """SHA-256 of the recipe in a source RPM, as this Fedora release builds it:
+    the spec after rpmspec preprocessing (with the release's macros, so
+    conditional blocks for another release drop out), without its
+    %changelog, plus the content digest of every source and patch. Build host
+    and build time are left out. None when the source RPM cannot be read."""
+    try:
+        listing = subprocess.check_output(
+            ['rpm', '-qp', '--qf', '[%{FILENAMES}\t%{FILEDIGESTS}\t%{FILEMODES}\n]', str(path)],
+            stderr=subprocess.DEVNULL, text=True)
+        archive = subprocess.check_output(['rpm2cpio', str(path)], stderr=subprocess.DEVNULL)
+        specs = [(name, body) for name, body in cpio_members(archive) if name.endswith('.spec')]
+        if len(specs) != 1:
+            return None
+        with tempfile.TemporaryDirectory(prefix='aurora-recipe-') as temporary:
+            spec = Path(temporary) / Path(specs[0][0]).name
+            spec.write_bytes(specs[0][1])
+            parsed = subprocess.check_output(['rpmspec', '-P', *options, str(spec)],
+                                             stderr=subprocess.DEVNULL, text=True)
+    except (FileNotFoundError, subprocess.CalledProcessError, ValueError, UnicodeDecodeError):
+        return None
+    sources = [row for row in listing.splitlines() if row and not row.split('\t', 1)[0].endswith('.spec')]
+    # rpmspec leaves a blank line for each conditional line it drops; blank
+    # lines do not change what gets built.
+    parsed = '\n'.join(line.rstrip() for line in
+                       re.split(r'^%changelog\b', parsed, maxsplit=1, flags=re.M)[0].splitlines()
+                       if line.strip())
+    if not parsed:
+        return None
+    return hashlib.sha256(('\n'.join(sorted(sources)) + '\0' + parsed).encode('utf-8')).hexdigest()
+
+
+def same_recipe(base, candidate_srpms, source, options=()):
+    """Whether the base snapshot and the candidate built `source` from the
+    same recipe. A missing or unreadable source RPM on either side is a no."""
+    if base is None or candidate_srpms is None:
+        return False
+    old = base / asset_name(source)
+    new = candidate_srpms / source
+    if old.is_symlink() or new.is_symlink() or not old.is_file() or not new.is_file():
+        return False
+    old_digest = recipe_digest(old, options)
+    return old_digest is not None and old_digest == recipe_digest(new, options)
+
+
 def asset_name(filename):
     """The name GitHub stored a release asset under: other characters
     become '.'. A snapshot signed before sign-repository.py used these
@@ -101,9 +164,13 @@ def metadata(path):
     return tuple(row)
 
 
+def rpmspec_options(fedora=44):
+    return [] if fedora == 44 else ["--define", "fedora 45", "--define", "dist .fc45"]
+
+
 def expected_sources(fedora=44):
     specs = [fedoralib.recipe_files(ROOT, name, fedora)[name + ".spec"] for name in fedoralib.package_names(ROOT)]
-    options = [] if fedora == 44 else ["--define", "fedora 45", "--define", "dist .fc45"]
+    options = rpmspec_options(fedora)
     return {subprocess.check_output([
         'rpmspec', '--srpm', '-q', '--qf', '%{NAME}-%{VERSION}-%{RELEASE}.%|NOSOURCE?{no}:{}|src.rpm', *options, str(spec),
     ], text=True).strip() for spec in specs}
@@ -163,7 +230,8 @@ class MissingRequiredPackage(ValueError):
 
 
 class UnbumpedPayloadReplacement(ValueError):
-    """A candidate RPM changed installed payload at the same EVR as the live base snapshot."""
+    """A candidate RPM changed installed payload at the same EVR as the live base
+    snapshot, and its source RPM does not show the same recipe as the base's."""
 
     def __init__(self, conflicts):
         lines = [
@@ -195,7 +263,7 @@ def check_required(selected, expected):
                 raise MissingRequiredPackage(recipe, f'{name}.{arch} comes from {found[1]}, not {source}')
 
 
-def assemble(base, candidates, output, expected):
+def assemble(base, candidates, output, expected, candidate_srpms=None, spec_options=()):
     fresh = {}
     for path in sorted(candidates.glob('*.rpm')):
         if path.name.endswith(('.src.rpm', '.nosrc.rpm')):
@@ -226,21 +294,36 @@ def assemble(base, candidates, output, expected):
         if source.rsplit('-', 2)[0] not in rebuilt:
             selected[name, arch] = (path, source)
     conflicts = []
+    carried = []
     chosen_fresh = {}
+    recipe_unchanged = {}
     for key, (fresh_path, fresh_source) in sorted(fresh.items()):
         base_entry = base_items.get(key)
         if base_entry is not None and base_entry[1] == fresh_source:
             base_digest = payload_digest(base_entry[0])
             fresh_digest = payload_digest(fresh_path)
-            if fresh_digest != base_digest:
-                conflicts.append((key[0], key[1], fresh_source, base_digest, fresh_digest))
-            else:
+            if fresh_digest == base_digest:
                 # Identical payload at the same EVR: keep the already-authenticated base RPM.
                 chosen_fresh[key] = base_entry
                 continue
+            if fresh_source not in recipe_unchanged:
+                recipe_unchanged[fresh_source] = same_recipe(base, candidate_srpms, fresh_source, spec_options)
+            if recipe_unchanged[fresh_source]:
+                # The recipe is the one the base was built from, so this is a
+                # rebuild that is not bit-for-bit reproducible, not a change.
+                # Keep serving the published bytes: installed systems already
+                # have them, and dnf would never replace them at the same EVR.
+                carried.append(f'{key[0]}.{key[1]}')
+                chosen_fresh[key] = base_entry
+                continue
+            conflicts.append((key[0], key[1], fresh_source, base_digest, fresh_digest))
+            continue
         chosen_fresh[key] = (fresh_path, fresh_source)
     if conflicts:
         raise UnbumpedPayloadReplacement(conflicts)
+    if carried:
+        print('Same recipe and EVR as the base snapshot; kept the published RPM for: '
+              + ', '.join(carried), file=sys.stderr)
     selected.update(chosen_fresh)
     actual = {source for _, source in selected.values()}
     if actual != expected:
@@ -257,6 +340,8 @@ def main():
     parser.add_argument('--fedora-release', type=int, choices=fedoralib.RELEASES, default=44)
     parser.add_argument('--base', type=Path)
     parser.add_argument('--candidates', type=Path, required=True)
+    parser.add_argument('--candidate-srpms', type=Path,
+                        help='source RPMs of the candidates (default: srpms next to --candidates)')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--missing-output', type=Path,
                         help='on an incomplete set, write the package names that need a native build')
@@ -267,7 +352,9 @@ def main():
             parser.error("Base snapshot belongs to another Fedora release")
         verify_base(args.base, ROOT / 'keys/RPM-GPG-KEY-aurora', (ROOT / 'keys/fingerprint.txt').read_text().strip())
     try:
-        names = assemble(args.base, args.candidates, args.output, expected_sources(args.fedora_release))
+        srpms = args.candidate_srpms or args.candidates.parent / 'srpms'
+        names = assemble(args.base, args.candidates, args.output, expected_sources(args.fedora_release),
+                         srpms if srpms.is_dir() else None, rpmspec_options(args.fedora_release))
     except IncompleteSnapshot as error:
         if args.missing_output:
             args.missing_output.write_text(' '.join(sorted(n.rsplit('-', 2)[0] for n in error.missing)) + '\n')

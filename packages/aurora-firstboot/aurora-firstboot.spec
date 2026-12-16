@@ -2,11 +2,14 @@
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 16%{?dist}
+Release: 17%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
 Source0: aurora-firstboot-%{commit}.tar.gz
+# aurora-platform#107: boot an installed Mac when Stage 1 skips the ESP handoff.
+# Drop at the next pin past its merge.
+Patch0: 0001-initrd-root-boot-an-installed-root-without-the-EFI-partition-handoff.patch
 BuildArch: noarch
 BuildRequires: make systemd-rpm-macros
 Requires: bash cryptsetup >= 2.8 btrfs-progs util-linux coreutils systemd python3 shadow-utils sudo kbd procps-ng
@@ -219,6 +222,11 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-17
+- Carry aurora-platform#107: aurora-initrd-root no longer hangs the initrd
+  silently when Stage 1 does not hand over the EFI system partition. An
+  installed root boots, and a fresh image stops with a console message.
+
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-16
 - Refresh aurora-firstboot pin to aurora-platform af3bab30797d (counted UKI boot-complete readiness drop-in, systemd-bless-boot SELinux confinement, ESP aurora/secboot/policy sync, Arch pkgbase discovery).
 - Package 50-aurora-secboot.conf and restorecon /usr/lib/systemd/systemd-bless-boot on install and removal.

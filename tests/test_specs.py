@@ -234,7 +234,8 @@ class SpecTests(unittest.TestCase):
         self.assertIn('make install-secboot install-selinux-secboot', text)
         self.assertIn('selinux/aurora_secboot.pp', text.split('%build', 1)[1].split('%install', 1)[0])
         files = text.split('%files -n aurora-secboot', 1)[1].split('%changelog', 1)[0]
-        for path in ('%{_bindir}/aurora-secboot', '%{_prefix}/lib/kernel/install.d/92-aurora-secboot.install',
+        for path in ('%{_bindir}/aurora-secboot', '%{_bindir}/aurora-dma-audit',
+                     '%{_prefix}/lib/kernel/install.d/92-aurora-secboot.install',
                      '%{_unitdir}/aurora-secboot-adopt.service', '%config(noreplace) %{_sysconfdir}/aurora/secboot.conf',
                      '%dir %attr(0700,root,root) %{_sharedstatedir}/aurora/secboot',
                      '%{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp'):

@@ -1002,14 +1002,18 @@ class SpecTests(unittest.TestCase):
         shell, flags, script = shlex.split(unit['Service']['ExecStart'])
         with tempfile.TemporaryDirectory() as tmp:
             mem_sleep = Path(tmp) / 'mem_sleep'
-            dropin = '90-aurora-m5-lid.conf'
+            dropin = '01-aurora-m5-lid.conf'
+            legacy_dropin = '90-aurora-m5-lid.conf'
             source = package / dropin
             destination = Path(tmp) / 'logind.conf.d' / dropin
+            legacy = Path(tmp) / 'logind.conf.d' / legacy_dropin
             script = script.replace('/sys/power/mem_sleep', shlex.quote(str(mem_sleep)))
             script = script.replace(f'/usr/share/aurora-m5-platform-config/{dropin}',
                                     shlex.quote(str(source)))
             script = script.replace(f'/run/systemd/logind.conf.d/{dropin}',
                                     shlex.quote(str(destination)))
+            script = script.replace(f'/run/systemd/logind.conf.d/{legacy_dropin}',
+                                    shlex.quote(str(legacy)))
             for modes, installs_policy in (
                 ('s2idle [deep]', True),
                 ('[s2idle] deep', False),
@@ -1017,12 +1021,15 @@ class SpecTests(unittest.TestCase):
                 (None, False),
             ):
                 with self.subTest(modes=modes):
+                    legacy.parent.mkdir(parents=True, exist_ok=True)
+                    legacy.write_text('[Login]\nHandleLidSwitch=suspend\n')
                     if modes is None:
                         mem_sleep.unlink()
                     else:
                         mem_sleep.write_text(modes + '\n')
                     subprocess.run([shell, flags, script], check=True, timeout=5)
                     self.assertEqual(destination.is_file(), installs_policy)
+                    self.assertFalse(legacy.exists())
                     if installs_policy:
                         self.assertEqual(destination.read_bytes(), source.read_bytes())
                         self.assertEqual(destination.stat().st_mode & 0o777, 0o644)
@@ -1036,15 +1043,17 @@ class SpecTests(unittest.TestCase):
 
         lid = configparser.ConfigParser(interpolation=None)
         lid.optionxform = str
-        lid.read_string((package / '90-aurora-m5-lid.conf').read_text())
+        lid.read_string((package / '01-aurora-m5-lid.conf').read_text())
         self.assertEqual(dict(lid['Login']), {
             'HandleLidSwitch': 'suspend',
             'HandleLidSwitchExternalPower': 'suspend',
-            'HandleLidSwitchDocked': 'suspend',
         })
+        self.assertNotIn('HandleLidSwitchDocked', lid['Login'])
         spec = (package / 'aurora-m5-platform-config.spec').read_text()
         self.assertIn('ln -s ../aurora-m5-sleep-policy.service '
                       '%{buildroot}%{_unitdir}/sysinit.target.wants/aurora-m5-sleep-policy.service', spec)
+        self.assertIn('rm -f /run/systemd/logind.conf.d/90-aurora-m5-lid.conf', spec)
+        self.assertIn('systemctl restart aurora-m5-sleep-policy.service', spec)
         self.assertNotIn('/system-sleep/', spec)
         self.assertNotIn('/90-aurora-m5-deep.conf', spec)
         platform = (ROOT / 'packages' / 'aurora-platform' / 'aurora-platform.spec').read_text()

@@ -1,11 +1,11 @@
 Name: aurora-m5-platform-config
 Version: 1
-Release: 3%{?dist}
+Release: 4%{?dist}
 Summary: Lid policy for kernel-selected deep sleep
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
 Source0: aurora-m5-sleep-policy.service
-Source1: 90-aurora-m5-lid.conf
+Source1: 01-aurora-m5-lid.conf
 Source2: README.md
 Source3: LICENSE
 BuildArch: noarch
@@ -26,17 +26,26 @@ install -Dm644 %{SOURCE0} %{buildroot}%{_unitdir}/aurora-m5-sleep-policy.service
 # The sysinit dependency also reaches systems that already have the package.
 install -d %{buildroot}%{_unitdir}/sysinit.target.wants
 ln -s ../aurora-m5-sleep-policy.service %{buildroot}%{_unitdir}/sysinit.target.wants/aurora-m5-sleep-policy.service
-install -Dm644 %{SOURCE1} %{buildroot}%{_datadir}/%{name}/90-aurora-m5-lid.conf
+install -Dm644 %{SOURCE1} %{buildroot}%{_datadir}/%{name}/01-aurora-m5-lid.conf
 
 %check
 grep -Fxq 'RemainAfterExit=yes' %{SOURCE0}
 grep -Fq 'grep -Fq "[deep]" /sys/power/mem_sleep' %{SOURCE0}
-grep -Fxq 'HandleLidSwitchDocked=suspend' %{SOURCE1}
+grep -Fxq 'HandleLidSwitch=suspend' %{SOURCE1}
+grep -Fxq 'HandleLidSwitchExternalPower=suspend' %{SOURCE1}
+! grep -Eq '^[[:space:]]*HandleLidSwitchDocked[[:space:]]*=' %{SOURCE1}
 
 %post
 # Logind reads the lid policy on its next start.
 if [ "$1" -eq 1 ]; then
   systemctl start aurora-m5-sleep-policy.service >/dev/null 2>&1 || :
+else
+  # Before 1-4 the policy was 90-aurora-m5-lid.conf, which sorted after other
+  # lid settings. Reload the unit file before rerunning it so the new drop-in
+  # name and contents take effect cleanly.
+  rm -f /run/systemd/logind.conf.d/90-aurora-m5-lid.conf
+  systemctl daemon-reload >/dev/null 2>&1 || :
+  systemctl restart aurora-m5-sleep-policy.service >/dev/null 2>&1 || :
 fi
 
 %files
@@ -47,6 +56,9 @@ fi
 %{_datadir}/%{name}/
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-4
+- Rename the drop-in to 01-aurora-m5-lid.conf so other logind drop-ins win.
+- Drop HandleLidSwitchDocked=suspend so docked Macs keep systemd's ignore default for clamshell mode.
 * Wed Nov 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-3
 - Complete the boot unit without installing a policy on s2idle kernels.
 * Wed Nov 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-2

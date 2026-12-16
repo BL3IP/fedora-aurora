@@ -51,6 +51,7 @@ class ConfigureTests(unittest.TestCase):
                 f'<packages type="image" profiles="{profile}"><package name="kernel-16k"/>'
                 '<package name="fedora-release-kde"/><package name="mesa-dri-drivers"/>'
                 '<package name="dracut-asahi"/><package name="linux-firmware-vendor"/>'
+                '<ignore name="linux-firmware"/>'
                 '<ignore name="amd-gpu-firmware"/><ignore name="intel-gpu-firmware"/>'
                 '<ignore name="nvidia-gpu-firmware"/><ignore name="iwlwifi-mvm-firmware"/>'
                 '<ignore name="qcom-firmware"/><ignore name="dracut-config-rescue"/></packages></image>')
@@ -471,6 +472,19 @@ class ConfigureTests(unittest.TestCase):
         self.assertLessEqual({"gamemode", "aurora-gamemode"}, desktop_packages)
         base = ET.parse(output / "components/base.xml").getroot()
         self.assertFalse({"gamemode", "aurora-gamemode"} & {n.get("name") for n in base.iter("package")})
+
+    def test_tg3_firmware_is_common_without_split_firmware(self):
+        for release in ("44", "45"):
+            with self.subTest(release=release):
+                output = self.root / f"tg3-{release}"
+                self.prepare(output, profile="fedora-minimal", lock={**self.lock, "fedora_release": release})
+                base = ET.parse(output / "components/base.xml")
+                common = base.findall(".//packages[@profiles='Common']")
+                self.assertTrue(any(g.find("package[@name='linux-firmware']") is not None for g in common))
+                excluded = {n.get("name") for g in common for n in g.iter("ignore")}
+                self.assertNotIn("linux-firmware", excluded)
+                self.assertLessEqual({"brcmfmac-firmware", "iwlwifi-mvm-firmware", "cirrus-audio-firmware",
+                                      "amd-ucode-firmware"}, excluded)
 
     def test_mpv_defaults_are_fedora_45_desktop_only(self):
         component = "components/desktop-environments.xml"

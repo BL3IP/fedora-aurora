@@ -44,6 +44,8 @@ PACKAGES = {
         "aurora-sep-luks",
         "libfprint", "mesa-aurora-dri-drivers", "mesa-aurora-vulkan-drivers", "mesa-aurora-va-drivers",
         "mesa-aurora-libOpenCL",
+        # The tg3 driver needs tigon/tg357766.bin for BCM57766 Ethernet.
+        "linux-firmware",
         "amd-gpu-firmware", "intel-gpu-firmware", "nvidia-gpu-firmware",
         # Flatpak apps load GL and Vulkan from the runtime's GL extension, not
         # the host: without GL.aurora they run Flathub's GL.default Mesa.
@@ -82,10 +84,10 @@ INSTALLED = (
     {name for _, names in PACKAGES.values() for name in names}
     | {name for groups in PROFILE_PACKAGES.values() for _, names in groups for name in names}
 )
-# The Fedora hardware-support collection includes the stock firmware bundle.
-# The installer provisions firmware for the target Mac separately.
+# Keep split firmware packages for unrelated hardware out of the image.
+# The installer provisions the target Mac's wireless firmware separately.
 STOCK_FIRMWARE = [
-    "linux-firmware", "amd-ucode-firmware",
+    "amd-ucode-firmware",
     "atheros-firmware", "brcmfmac-firmware", "cirrus-audio-firmware",
     "intel-audio-firmware", "intel-npu-firmware",
     "iwlbluetooth-firmware", "iwlegacy-firmware", "iwlwifi-dvm-firmware",

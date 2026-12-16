@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 21%{?dist}.aurora
+Release: 22%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -175,6 +175,14 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/sysconfig/update-aura
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-22
+- Hold a changed U-Boot whenever the live U-Boot's source is unknown: a build
+  date does not bound a source (SOURCE_DATE_EPOCH can be fixed), so the
+  day-margin rule could let a known older U-Boot replace it.
+- Hold a U-Boot without a driver for this Mac's internal storage controller,
+  its mailbox or its SART (from the running device tree): a newer source key
+  cannot show the drivers were built.
+
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-21
 - Order U-Boot images by the source key in their version (source commit time
   and commit), not by build time, which misordered builds made on different

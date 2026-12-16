@@ -182,7 +182,9 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
   or by their sha256. The same source is no change; a changed U-Boot of
   unknown source is held unless --allow-downgrade is given, and so is a live
   U-Boot of unknown source unless the candidate's source is a day newer than
-  the live image's build date.
+  the live image's build date. A U-Boot without a driver for this Mac's
+  internal storage controller, its mailbox or its SART (from the running
+  device tree) is held too.
 
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-20
 - Refuse a Stage 2 whose U-Boot was built before the U-Boot in the Stage 2 it

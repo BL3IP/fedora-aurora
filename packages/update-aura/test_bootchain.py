@@ -2476,6 +2476,54 @@ class Stage1PathTests(unittest.TestCase):
             self.uboot_case(aurora14, aurora13)
             self.assert_kept(self.esp(), "the candidate's U-Boot (source 2026-12-12 08:03:55 UTC 44d2a3e62472) is older")
 
+    def storage_tree(self, nvme=b'apple,t8152-nvme-ans2\0', status=None):
+        """A device tree with J873g's storage nodes, as /proc/device-tree shows them."""
+        self.put('/proc/device-tree/soc/mailbox@316010300/compatible', b'apple,t8152-ans-mailbox\0')
+        self.put('/proc/device-tree/soc/mailbox@316010300/phandle', (7).to_bytes(4, 'big'))
+        self.put('/proc/device-tree/soc/sart@325c50000/compatible', b'apple,t8152-sart\0')
+        self.put('/proc/device-tree/soc/sart@325c50000/phandle', (8).to_bytes(4, 'big'))
+        self.put('/proc/device-tree/soc/nvme@325cc0000/compatible', nvme)
+        self.put('/proc/device-tree/soc/nvme@325cc0000/mboxes', (7).to_bytes(4, 'big'))
+        self.put('/proc/device-tree/soc/nvme@325cc0000/apple,sart', (8).to_bytes(4, 'big'))
+        if status:
+            self.put('/proc/device-tree/soc/nvme@325cc0000/status', status)
+
+    def test_boot_storage_nodes_come_from_the_live_tree(self):
+        self.setup()
+        self.storage_tree()
+        self.assertEqual(bootchain.Update(self.root, self.env).boot_storage_nodes(),
+                         [('/soc/nvme@325cc0000', ['apple,t8152-nvme-ans2']),
+                          ('/soc/mailbox@316010300', ['apple,t8152-ans-mailbox']),
+                          ('/soc/sart@325c50000', ['apple,t8152-sart'])])
+        self.storage_tree(status=b'disabled\0')
+        self.assertEqual(bootchain.Update(self.root, self.env).boot_storage_nodes(), [])
+
+    def test_a_uboot_without_this_macs_storage_driver_is_held(self):
+        # J873g: a U-Boot from before T8152 support has no driver for its NVMe, mailbox or SART.
+        t8152 = (b'\0apple,t8152-nvme-ans2\0apple,t8152-ans-mailbox\0apple,t8152-sart\0')
+        with_drivers = self.KEYED_1A09488A + t8152
+        without = self.KEYED_1A09488A + b'\0apple,t8103-nvme-ans2\0apple,asc-mailbox-v4\0apple,t8103-sart\0'
+        for running, packaged, armed in ((self.ALARM_870BD781, with_drivers, True),
+                                         (self.ALARM_870BD781, without, False),
+                                         (b'U-BOOT', without, False)):  # whatever the live U-Boot
+            with self.subTest(running=running, packaged=packaged):
+                self.uboot_case(running, packaged)
+                self.storage_tree()
+                if armed:
+                    self.hook()
+                    self.assert_armed()
+                else:
+                    self.assert_kept(self.esp(), "has no driver for this Mac's /soc/nvme@325cc0000 "
+                                                 '(apple,t8152-nvme-ans2); /soc/mailbox@316010300 '
+                                                 '(apple,t8152-ans-mailbox); /soc/sart@325c50000 (apple,t8152-sart), '
+                                                 'so it could not boot from internal storage')
+
+    def test_a_driver_match_is_a_whole_string(self):
+        self.assertTrue(bootchain.uboot_matches(b'x\0apple,t8152-sart\0', 'apple,t8152-sart'))
+        self.assertTrue(bootchain.uboot_matches(b'apple,t8152-sart\0', 'apple,t8152-sart'))
+        self.assertFalse(bootchain.uboot_matches(b'x\0zapple,t8152-sart\0', 'apple,t8152-sart'))
+        self.assertFalse(bootchain.uboot_matches(b'x\0apple,t8152-sartx\0', 'apple,t8152-sart'))
+
     def test_an_older_source_is_not_written_by_direct_replacement_either(self):
         self.uboot_case(self.KEYED_1A09488A, self.KEYED_870BD781, version='1.0.0b3')  # No aura-try.
         self.assert_kept(self.esp(), "the candidate's U-Boot (source 2026-12-14 07:29:07 UTC 870bd78147dd) is older")

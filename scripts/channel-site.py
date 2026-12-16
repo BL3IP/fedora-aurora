@@ -7,7 +7,8 @@ signed metadata of an immutable snapshot release (its RPMs stay at the
 release's URLs). A channel is the same signed bytes at another path, so
 promotion never re-signs anything. `assemble` authenticates the snapshots and
 writes the next channel state; `record` commits it after Pages accepted the
-site.
+site. `served` waits until the public site serves what was deployed: Pages
+reports success before every cache serves the new site (2026-12-16).
 """
 import argparse
 import datetime
@@ -19,6 +20,11 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
+import hashlib
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -290,6 +296,85 @@ def record(args):
     print(f'Recorded {entry["tag"]} on {key}.')
 
 
+REPOMD_NS = '{http://linux.duke.edu/metadata/repo}'
+
+
+def public_get(url, bust=False):
+    """GET url from the public site, or None on 404. bust asks past any cache."""
+    if not url.startswith('https://'):
+        raise SystemExit(f'refusing a URL that is not https: {url}')
+    headers = {'User-Agent': 'aurora-update-automation'}
+    if bust:
+        url += ('&' if '?' in url else '?') + f'served-check={time.time_ns()}'
+        headers.update({'Cache-Control': 'no-cache', 'Pragma': 'no-cache'})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+
+
+def served_now(site, site_url, repodata, fetch):
+    """None when site_url serves site/repodata (a deployed repodata/ dir, relative) exactly; else why not."""
+    base = f'{site_url.rstrip("/")}/{repodata.parent.as_posix()}'
+    for name in ('repomd.xml', 'repomd.xml.asc'):
+        expected = (site / repodata / name).read_bytes()
+        for bust in (False, True):
+            url = f'{base}/repodata/{name}'
+            try:
+                answer = fetch(url, bust)
+            except (urllib.error.URLError, OSError) as error:
+                return f'cannot read {url}: {error}'
+            if answer != expected:
+                digest = hashlib.sha256(answer).hexdigest()[:16] if answer is not None else 'nothing'
+                return (f'{url} {"past the cache " if bust else ""}serves {digest}, '
+                        f'not {hashlib.sha256(expected).hexdigest()[:16]}')
+    root = ET.fromstring((site / repodata / 'repomd.xml').read_bytes())
+    for data in root.findall(f'{REPOMD_NS}data'):
+        href = data.find(f'{REPOMD_NS}location').get('href')
+        checksum = data.find(f'{REPOMD_NS}checksum')
+        if checksum is None or checksum.get('type') != 'sha256':
+            return f'{repodata}/repomd.xml lists {href} without a sha256 checksum'
+        url = f'{base}/{href}'
+        try:
+            answer = fetch(url, False)
+        except (urllib.error.URLError, OSError) as error:
+            return f'cannot read {url}: {error}'
+        if answer is None or hashlib.sha256(answer).hexdigest() != checksum.text.strip():
+            return f'{url} does not match the signed repomd.xml'
+    return None
+
+
+def served(site, site_url, wait=2700, interval=30, fetch=public_get, sleep=time.sleep, clock=time.monotonic):
+    """Wait until site_url serves every channel's signed metadata under site, and the files it lists."""
+    site = Path(site)
+    pending = sorted(path.parent.relative_to(site) for path in site.glob('*/*/aarch64/repodata/repomd.xml'))
+    if not pending:
+        raise SystemExit(f'{site} holds no channel metadata')
+    deadline = clock() + wait
+    done = {}
+    while True:
+        reasons = []
+        for repodata in pending:
+            if repodata in done:
+                continue
+            # The deployed copy's relative path is the path on the public site.
+            reason = served_now(site, site_url, repodata, fetch)
+            if reason is None:
+                done[repodata] = hashlib.sha256((site / repodata / 'repomd.xml').read_bytes()).hexdigest()
+                print(f'{repodata.parent}: the public site serves repomd.xml {done[repodata][:16]} and its files',
+                      file=sys.stderr)
+            else:
+                reasons.append(reason)
+        if not reasons:
+            return {str(path.parent): digest for path, digest in done.items()}
+        if clock() >= deadline:
+            raise SystemExit('the public site does not serve this deployment yet:\n' + '\n'.join(reasons))
+        sleep(interval)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--repository', default=os.environ.get('GITHUB_REPOSITORY', ''))
@@ -305,6 +390,10 @@ def main():
     build.add_argument('--state-out', required=True)
     build.add_argument('--site-url', default='https://aurorasilicon.org/fedora-aurora')
     build.add_argument('--edge-train', help="aurora-distributions' adopted site/installer/edge-train.json")
+    check = commands.add_parser('served')
+    check.add_argument('--site', required=True, help='the deployed signed metadata (each repodata/ of the site)')
+    check.add_argument('--site-url', default='https://aurorasilicon.org/fedora-aurora')
+    check.add_argument('--wait', type=int, default=2700, help='how long to wait, in seconds')
     store = commands.add_parser('record')
     store.add_argument('--fedora-release', type=int, choices=fedoralib.RELEASES, default=44)
     store.add_argument('--channel', choices=CHANNELS, required=True)
@@ -312,7 +401,12 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', args.repository):
         parser.error('--repository owner/name is required')
-    assemble(args) if args.command == 'assemble' else record(args)
+    if args.command == 'served':
+        print(json.dumps(served(args.site, args.site_url, args.wait)))
+    elif args.command == 'assemble':
+        assemble(args)
+    else:
+        record(args)
 
 
 if __name__ == '__main__':

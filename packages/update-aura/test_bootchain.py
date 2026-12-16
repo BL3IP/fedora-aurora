@@ -1212,6 +1212,91 @@ class TrialTests(unittest.TestCase):
         self.assertTrue(self.marker.exists())
         self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
 
+    def pending_aura(self, first, later, ctxr=False):
+        if ctxr:
+            self.ctxr_setup()
+        else:
+            self.trial_setup()
+        path = self.put('/usr/lib/aurora-boot/aura.bin', b'##aura_ver##' + first + b'\0')
+        self.apply()
+        trial = self.candidate.read_bytes()
+        path.write_bytes(b'##aura_ver##' + later + b'\0')
+        if first != later:
+            with self.assertRaisesRegex(bootchain.Refused, 'already armed'):
+                self.apply()
+        self.assertEqual(self.candidate.read_bytes(), trial)
+        if ctxr:
+            self.ctxr_trial_boot()
+        else:
+            self.trial_boot()
+            self.sane()
+        return trial
+
+    def test_newer_aura_waits_for_commit_then_arms_once(self):
+        trial = self.pending_aura(b'1.0.0b21-10-g12345678', b'1.0.0b21-17-gabcdef12')
+        self.commit()
+        self.assertEqual(self.target.read_bytes(), trial)
+        self.assertEqual(self.prev.read_bytes(), b'GOOD-STAGE2')
+        self.assertEqual(self.marker.read_bytes(), b'armed\nm1n1/boot.bin.next\n')
+        newer = self.candidate.read_bytes()
+        self.assertEqual(bootchain.aura_tag(newer), '1.0.0b21-17-gabcdef12')
+        self.commit()  # Restarting the service does not commit the new trial.
+        self.assertEqual(self.target.read_bytes(), trial)
+        self.trial_boot()
+        self.commit()
+        self.assertEqual(self.target.read_bytes(), newer)
+        self.assertEqual(self.prev.read_bytes(), trial)
+        self.assertFalse(self.marker.exists())
+
+    def test_newer_aura_after_ctxr_commit(self):
+        trial = self.pending_aura(b'1.0.0b21-g12345678', b'1.0.0b21.3-gabcdef12', ctxr=True)
+        self.commit()
+        self.assertEqual(self.ctxr.read_bytes(), trial)
+        self.assertFalse((self.ctxr.parent / 'ctxr.pin').exists())
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        self.assertEqual(self.marker.read_bytes(), b'armed\nm1n1/boot-ctxr.bin.next\n')
+        self.assertEqual(bootchain.aura_tag(self.candidate.read_bytes()), '1.0.0b21.3-gabcdef12')
+
+    def test_unordered_aura_builds_do_not_arm_after_commit(self):
+        trial = self.pending_aura(b'1.0.0b21-g12345678', b'1.0.0b21-gabcdef12')
+        self.commit()
+        self.assertEqual(self.target.read_bytes(), trial)
+        self.assertFalse(self.marker.exists())
+
+    def test_older_installed_aura_does_not_arm_after_commit(self):
+        trial = self.pending_aura(b'1.0.0b21.3', b'1.0.0b21.2')
+        self.commit()
+        self.assertEqual(self.target.read_bytes(), trial)
+        self.assertFalse(self.marker.exists())
+
+    def test_fallen_back_trial_does_not_queue_newer_aura(self):
+        trial = self.pending_aura(b'1.0.0b21.2', b'1.0.0b21.3')
+        self.ordinary_boot()
+        self.commit()
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        self.assertEqual(self.candidate.read_bytes(), trial)
+        self.assertEqual(self.marker.read_bytes(), b'spent\nm1n1/boot.bin.next\n')
+
+    def test_attempted_newer_aura_does_not_get_another_trial_on_commit(self):
+        trial = self.pending_aura(b'1.0.0b21.2', b'1.0.0b21.3')
+        newer = bootchain.Update(self.root, self.env).plan()[-1]
+        attempt = self.attempt(newer)
+        attempt.write_text(json.dumps({'kernel': '7.3', 'sha256': attempt.name}))
+        self.commit()
+        self.assertEqual(self.target.read_bytes(), trial)
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(self.candidate.exists())
+
+    def test_failed_followup_sign_does_not_undo_commit(self):
+        trial = self.pending_aura(b'1.0.0b21.2', b'1.0.0b21.3')
+        with patch.object(bootchain.Update, 'sign', side_effect=bootchain.Refused('signing failed')), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            self.commit()
+        self.assertIn('signing failed', err.getvalue())
+        self.assertEqual(self.target.read_bytes(), trial)
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(self.candidate.exists())
+
     def test_commit_on_trial_boot(self):
         self.trial_setup()
         self.apply()

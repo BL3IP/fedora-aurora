@@ -148,6 +148,13 @@ like an ordinary boot and package updates can stage the next candidate. Records 
 20261107-1 are named after the kernel version and still block the candidate whose hash they
 contain.
 
+If a newer Aura package arrives while a trial is pending, the scheduled trial boots
+first. After a successful commit, the service checks the installed Aura version. If
+it is strictly newer, the updater prepares a separate trial for the next reboot
+using the usual signing, downgrade and attempt checks. A fallback leaves the
+previous image in place. Two Git hashes without a version difference or commit
+counts cannot establish upgrade order.
+
 ### Only the Stage 2 that Stage 1 loads, and never an older aura
 
 Stage 1 loads the one ESP path in its own configuration, which Linux cannot read. Before it writes a

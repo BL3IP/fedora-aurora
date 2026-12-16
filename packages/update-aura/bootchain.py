@@ -1953,7 +1953,8 @@ class Update:
         previous = target.read_bytes()
         backup, saved = self.backup_paths(target)
         if self.pin_target(target):
-            return self.publish_ctxr(self.trial_paths(), details, attempt, payload, previous)
+            self.publish_ctxr(self.trial_paths(), details, attempt, payload, previous)
+            return self.stage_newer_aura(target, payload)
         rotating = backup.is_file()
         published = False
         if rotating:
@@ -2008,6 +2009,35 @@ class Update:
                 sync_dir(attempt.parent)
         except OSError as error:
             print(f'aurora-stage2-commit: could not record the committed attempt: {error}')
+
+            return
+        self.stage_newer_aura(target, payload)
+
+    def stage_newer_aura(self, target, committed):
+        """A package update while a trial was armed could not replace it.
+
+        Only after a successful commit, try a strictly newer installed Aura.
+        Keep the committed image and its backup even if the next trial fails.
+        """
+        try:
+            old = aura_tag(committed)
+            if not old or self.allow_downgrade or not self.supports_trial():
+                return
+            installed = self.aura_path().read_bytes()
+            if not aura_is_older(old, aura_tag(installed), running_aura=True):
+                return
+            selected, _, _, payload = self.plan()
+            if not payload.startswith(installed):
+                raise Refused('installed Aura changed during planning')
+            signed = self.sign(payload)
+            live, candidate, _, marker, _ = self.trial_paths()
+            if (live != target or live.read_bytes() != committed
+                    or marker.exists() or candidate.exists()):
+                raise Refused('Stage 2 state changed after commit')
+            self.stage_trial(selected, signed)
+        except (Refused, OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f'aurora-stage2-commit: committed trial retained, '
+                  f'could not stage newer Aura: {error}', file=sys.stderr)
 
     def sign(self, payload):
         """Hand the composed Stage 2 to aurora-secboot ("stage2 hook"), which signs it with the

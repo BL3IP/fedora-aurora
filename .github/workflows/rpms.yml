@@ -102,11 +102,13 @@ jobs:
     if: needs.plan.outputs.builds != '[]'
     # Keep the privileged sandbox, toolchain exceptions and GStreamer group
     # (a row with a producer) on GitHub. The remaining packages share the
-    # native container steps.
+    # native container steps. mutter stays on GitHub too: its Fedora 45
+    # %check (our session-lock screencopy test) fails on the Namespace
+    # runners and passes on ubuntu-24.04-arm.
     runs-on: >-
       ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           !matrix.producer &&
-          !contains(fromJSON('["aurora-flatpak-gl","libva-v4l2-request-avd","mil-hwx-compiler"]'), matrix.package) &&
+          !contains(fromJSON('["aurora-flatpak-gl","libva-v4l2-request-avd","mil-hwx-compiler","mutter"]'), matrix.package) &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
           'namespace-profile-linux-arm64-8x16' || 'ubuntu-24.04-arm' }}

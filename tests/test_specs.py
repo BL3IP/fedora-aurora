@@ -671,6 +671,19 @@ class SpecTests(unittest.TestCase):
                           '%{buildroot}/usr/lib/asahi-boot/u-boot-nodtb.bin\n', uboot, rel)
             self.assertIn('/usr/lib/aurora-boot/u-boot-nodtb.bin\n', uboot, rel)
 
+    def test_uboot_carries_the_source_key_update_aura_orders_by(self):
+        # update-aura's uboot_source() reads -aurora-src.<UTC commit time>-g<commit> from the banner.
+        for rel in ('packages/uboot-aurora/uboot-aurora.spec', 'packages/uboot-aurora/f45/uboot-aurora.spec'):
+            uboot = (ROOT / rel).read_text()
+            self.assertIn('Requires: update-aura >= 20261124-21\n', uboot, rel)
+            self.assertIn('if archive.pax_headers.get("comment") != sys.argv[2]:', uboot, rel)
+            self.assertIn("' %{SOURCE0} %{commit})\n", uboot, rel)
+            self.assertIn("printf -- '-aurora-src.%%s-g%%.12s\\n' \"$(date -u -d \"@$src_epoch\" +%%Y%%m%%d%%H%%M%%S)\" "
+                          '%{commit} > .scmversion\n', uboot, rel)
+            build = uboot.split('%build\n', 1)[1].split('%install\n', 1)[0]
+            self.assertLess(build.index('export SOURCE_DATE_EPOCH=$src_epoch\n'),
+                            build.index('make O=build-aurora apple_m1_defconfig\n'), rel)
+
     def test_fex_guest_mesa_moves_in_lockstep_with_the_host_mesa(self):
         def fields(name):
             text = (ROOT / 'packages' / name / (name + '.spec')).read_text()

@@ -1,9 +1,9 @@
-%global commit e3d005e4749b3336b3470c4c810d1fe2f87344bd
+%global commit 76276c815f2e96130959e3107e462049ce56afeb
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Version: 27.0.0
-Release: 5%{?dist}.aurora
+Release: 6%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -18,7 +18,6 @@ Source7: mesa-libclc-%{mesa_libclc_version}-spirv-mesa3d-.spv
 Source8: mesa-libclc-%{mesa_libclc_version}-spirv64-mesa3d-.spv
 Source9: mesa-libclc-%{mesa_libclc_version}.pc.in
 Source10: mesa-libclc-%{mesa_libclc_version}.LICENSE.TXT
-Patch0: 0001-radv-amdgpu-pad-page-cpu-page-size.patch
 Patch1: 0002-compiler-rust-bindings-no-lto.patch
 Patch2: 0003-intel-lto-test-fixes.patch
 ExclusiveArch: aarch64
@@ -259,6 +258,10 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-6
+- Track aurora-wip at 76276c815f2e for VM unbind and srsqrt fixes.
+- Drop the RADV padding patch now that Mesa uses the device VA alignment.
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-5
 - Track aurora-silicon/mesa aurora-wip at e3d005e4749b (post src/asahi -> src/aurora cutover).
 

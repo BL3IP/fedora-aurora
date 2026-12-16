@@ -11,9 +11,9 @@
 #            --define 'host_release 0.12.aurora.borealis.<12-hex>%%{?dist}' ...
 # Both lines provide mesa-dri-drivers and mesa-vulkan-drivers at their own
 # version-release, which is what this package requires.
-%{!?commit:%global commit e3d005e4749b3336b3470c4c810d1fe2f87344bd}
+%{!?commit:%global commit 76276c815f2e96130959e3107e462049ce56afeb}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 5%{?dist}.aurora}
+%{!?host_release:%global host_release 6%{?dist}.aurora}
 %{!?host_epoch:%global host_epoch 1}
 %global debug_package %{nil}
 # Fedora's x86_64 build flags carry -m64 and would turn the i686 build into a
@@ -38,7 +38,6 @@ URL: https://github.com/aurora-silicon/mesa
 Source0: mesa-aurora-fex-guest-%{commit}.tar.gz
 Source1: aurora-fex-mesa.service
 Source2: 80-aurora-fex-mesa.preset
-Patch0: 0001-radv-amdgpu-pad-page-cpu-page-size.patch
 # The payload is x86 code for an aarch64 host: it is built on an x86_64 builder
 # (Fedora multilib for i686) and shipped as noarch with automatic dependencies off.
 #
@@ -224,6 +223,10 @@ fi
 %{_presetdir}/80-aurora-fex-mesa.preset
 
 %changelog
+* Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-6
+- Follow host Mesa at 76276c815f2e.
+- Drop the RADV padding patch now that Mesa uses the device VA alignment.
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-5
 - Track aurora-silicon/mesa aurora-wip at e3d005e4749b (post src/asahi -> src/aurora cutover).
 

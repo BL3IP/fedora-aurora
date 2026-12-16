@@ -26,7 +26,7 @@ import subprocess
 import sys
 import tempfile
 import zlib
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 
 class Refused(RuntimeError):
@@ -226,18 +226,6 @@ def uboot_version(uboot):
     """The version in a U-Boot image's banner, such as '2026.07-aurora-src.20261215133403-g1a09488a581d', or None."""
     match = UBOOT_BANNER.search(uboot or b'')
     return match[1].decode('ascii', 'replace') if match else None
-
-
-def uboot_built(uboot):
-    """The build date in a U-Boot image's banner (UTC), or None."""
-    match = UBOOT_BANNER.search(uboot or b'')
-    if not match:
-        return None
-    try:
-        built = datetime.strptime(f'{match[2].decode()} {match[3].decode()}', '%b %d %Y - %H:%M:%S %z')
-    except ValueError:
-        return None
-    return built.astimezone(timezone.utc).replace(tzinfo=None)
 
 
 def uboot_source(uboot):
@@ -1010,10 +998,7 @@ class Update:
         newer one installed some other way (an installer image, a hand-built
         Stage 2). Sources are ordered by the source key in the version banner
         (uboot_source), never by build time. The same image, or the same
-        source, is no change. A candidate of unknown source cannot be shown
-        to be no older, so it is held. A live U-Boot of unknown source is
-        replaced only by a candidate whose source is a day newer than the
-        live image's build date (uboot_built); otherwise it is held.
+        source, is no change. Hold a change if either source is unknown.
         """
         if target is None or not target.is_file() or target.is_symlink():
             return None
@@ -1030,15 +1015,9 @@ class Update:
                     f"({uboot_version(current) or 'no version banner'}) {allow}")
         old = uboot_source(current)
         if old is None:
-            # No image is built before its source, so a candidate whose source
-            # is newer than the live image's build is newer than its source.
-            # A day's margin covers banners dated by a changelog day.
-            built = uboot_built(current)
-            if built is not None and new[0] >= built + timedelta(days=1):
-                return None
+            # SOURCE_DATE_EPOCH can predate the source by years.
             return (f"the U-Boot in {where} ({uboot_version(current) or 'no version banner'}) is of unknown source "
-                    f"and the candidate's (source {new[0]:%Y-%m-%d %H:%M:%S} UTC) is not a day newer than its build, "
-                    f'so the candidate cannot be shown to be no older {allow}')
+                    f"and the candidate cannot be shown to be no older {allow}")
         (new_time, new_commit), (old_time, old_commit) = new, old
         if new_commit and old_commit and (new_commit.startswith(old_commit) or old_commit.startswith(new_commit)):
             return None

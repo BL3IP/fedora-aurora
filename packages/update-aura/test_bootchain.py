@@ -1297,8 +1297,8 @@ class TrialTests(unittest.TestCase):
     def test_same_kernel_boot_input_updates_trial_after_commit(self):
         # aura, U-Boot and m1n1.conf updates keep the kernel but are new candidates.
         self.trial_setup()
-        # A live U-Boot built before the new one's source (uboot_downgrade_hold).
-        self.put('/usr/share/uboot/apple_m1/u-boot-nodtb.bin', b'U-Boot 2026.07 (Dec 01 2026 - 00:00:00 +0000)')
+        # A live U-Boot identified by its git revision (uboot_downgrade_hold).
+        self.put('/usr/share/uboot/apple_m1/u-boot-nodtb.bin', b'U-Boot 2026.07-g1ee10f7efb8b (Dec 01 2026 - 06:15:03 +0000)')
         self.sane()
         self.apply()
         self.trial_boot()
@@ -2447,22 +2447,18 @@ class Stage1PathTests(unittest.TestCase):
                 self.hook()
                 self.assert_armed()
 
-    def test_a_live_uboot_of_unknown_source_is_replaced_only_by_a_newer_source(self):
-        # No image is built before its source: a candidate whose source is a
-        # day newer than the live image's build is newer than the live source.
-        future = b'UBOOT\0U-Boot 2026.07-future-aaa.20261218133403-g0123456789ab (Dec 18 2026 - 13:34:03 +0000)\0'
-        changelog_day = b'UBOOT\0U-Boot 2026.07 (Dec 14 2026 - 00:00:00 +0000)\0'
-        for running, packaged, armed in ((self.FEDORA_89DAA88A, self.KEYED_870BD781, True),  # built Dec 09
-                                         (future, self.ALARM_870BD781, False),
-                                         (changelog_day, self.KEYED_870BD781, False),  # the same day
-                                         (b'U-BOOT', self.KEYED_870BD781, False)):  # no banner
-            with self.subTest(running=running, packaged=packaged):
-                self.uboot_case(running, packaged)
-                if armed:
-                    self.hook()
-                    self.assert_armed()
-                else:
-                    self.assert_kept(self.esp(), 'is of unknown source and the candidate')
+    def test_a_live_uboot_of_unknown_source_is_held_even_with_an_early_build_date(self):
+        fixed_epoch = b'UBOOT\0U-Boot 2026.07 (Jan 01 1970 - 00:00:01 +0000)\0'
+        for running in (fixed_epoch, self.UNKNOWN_COMMIT, self.FEDORA_89DAA88A, b'U-BOOT'):
+            with self.subTest(running=running):
+                self.uboot_case(running, self.KEYED_870BD781)
+                self.assert_kept(self.esp(), 'is of unknown source and the candidate')
+
+    def test_a_known_fedora_build_can_upgrade_to_a_keyed_source(self):
+        with self.known_image(self.FEDORA_89DAA88A, '89daa88a0401f02d3477b3da08ada9f0dd46a10b'):
+            self.uboot_case(self.FEDORA_89DAA88A, self.KEYED_870BD781)
+            self.hook()
+            self.assert_armed()
 
     def test_the_debian_aurora13_to_aurora14_repair_is_armed(self):
         # Debian's 13-3 (44d2a3e6) and 14-2 (870bd781): no commit in either version.

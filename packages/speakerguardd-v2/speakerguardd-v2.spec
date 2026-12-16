@@ -1,6 +1,6 @@
-%global commit b7015fea25c384e78e22710c4ee3ccb3c456e52f
+%global commit 9d5f572d732cf6aa50efe0da24b0b89085f198e6
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261215
+%global snapdate 20261216
 %global selinuxtype targeted
 %global modulename speakerguardd
 # The crates this package ships; the rig and benchmark crates stay out.
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.78.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.81.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,6 +256,21 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.81.20261216git9d5f572d732c
+- Track aurora-silicon/speakerguardd main at 9d5f572d732c: the session holds
+  the speaker chain at the amps' quantum before the grant (#419, first-sound
+  fix for #417), the LV2 host keeps khugepaged out (#418), a late lease
+  renewal with no sleep is not a system sleep (#289), and LV2 fail-safe
+  port aliasing and sens NaN fixes (#398).
+
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.80.20261216git4975d8e19b48
+- Track aurora-silicon/speakerguardd main at 4975d8e19b48 (#410 LR2 admittance in the
+  current filter, #411 RT threads on E-cores, #407/#413 faster boot, #409 7.1 spatial
+  default sink, #399 render/core parity).
+
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.79.20261215git5d2c141a63d4
+- Track aurora-silicon/speakerguardd main at 5d2c141a63d4 (#405 self-check retry on lost streams, #403 internal speaker stream mutes).
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.78.20261215gitb7015fea25c3
 - Track aurora-silicon/speakerguardd main at b7015fea25c3 (#404 ATSP startup gain fix).
 

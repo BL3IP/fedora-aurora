@@ -1,7 +1,7 @@
-%global commit b2a101155ce6ebcbe9298603c3c423d560dca891
+%global commit 11536fecd30b9005aa88943c54d7796f8565c84f
 Name: aurora-bless
 Version: 0.4.4
-Release: 12%{?dist}
+Release: 8%{?dist}
 Summary: Apple Silicon startup volume selector with Neo NVRAM support
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-bless

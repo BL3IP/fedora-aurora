@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit 1a09488a581da791e2acb853dc8934cf9394049d
+%global commit 870bd78147ddbce0f8ef2e3aceb05f099df3835b
 Name: uboot-aurora
 Version: 2026.07
-Release: 30%{?dist}
+Release: 23%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -10,16 +10,30 @@ Source0: uboot-aurora-%{commit}.tar.gz
 ExclusiveArch: aarch64
 Provides: uboot-images-armv8
 Conflicts: uboot-images-armv8
-Requires: update-aura >= 20261107
+# update-aura orders U-Boot images by the source key below.
+Requires: update-aura >= 20261124-21
 BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openssl-devel openssl-devel-engine gnutls-devel perl-interpreter
 
 %description
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-1a09488a581da791e2acb853dc8934cf9394049d
+%autosetup -n u-boot-870bd78147ddbce0f8ef2e3aceb05f099df3835b
 
 %build
+# update-aura orders U-Boot images by source, never by build time: put the
+# source commit's UTC commit time and the commit in the version (.scmversion),
+# and build at that time (SOURCE_DATE_EPOCH) so the banner date is the source's.
+# GitHub's archive records the commit and sets every member's time to its commit time.
+src_epoch=$(python3 -c 'import sys, tarfile
+with tarfile.open(sys.argv[1]) as archive:
+    member = archive.next()
+    if archive.pax_headers.get("comment") != sys.argv[2]:
+        sys.exit("Source0 is not an archive of commit " + sys.argv[2])
+    print(member.mtime)' %{SOURCE0} %{commit})
+test -n "$src_epoch"
+printf -- '-aurora-src.%%s-g%%.12s\n' "$(date -u -d "@$src_epoch" +%%Y%%m%%d%%H%%M%%S)" %{commit} > .scmversion
+export SOURCE_DATE_EPOCH=$src_epoch
 make O=build-aurora apple_m1_defconfig
 make O=build-aurora %{?_smp_mflags}
 
@@ -37,11 +51,9 @@ ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nod
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
-* Wed Dec 16 2026 Aurora Silicon - 2026.07-30
-- Update Apple MTP handoff and DART handling (1a09488a581d).
-
-* Wed Dec 16 2026 Aurora Silicon - 2026.07-29
-- Update Apple SPI FIFO and clock bounds (3d9a80e89687).
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-23
+- Put the source key (commit time and commit) in U-Boot's version and build at
+  the commit time, so update-aura orders U-Boot images by source.
 
 * Mon Dec 14 2026 Aurora Silicon - 2026.07-22
 - Map all Apple DRAM banks and support T8152 EFI boot (870bd78147dd).

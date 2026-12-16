@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -10,9 +11,9 @@ FPRINTD = 'auth        sufficient                                   pam_fprintd.
 GUARD = ('auth        [success=1 default=ignore]                   pam_succeed_if.so service notin '
          'sudo:sudo-i:polkit-1 quiet {include if "with-fingerprint"}\n')
 UNIX = 'auth        sufficient                                   pam_unix.so {if not "without-nullok":nullok}\n'
-REARM = ('auth        [success=ok new_authtok_reqd=ok default=2]   pam_unix.so {if not "without-nullok":nullok}\n'
+REARM = ('auth        {if "with-fingerprint":[success=ok new_authtok_reqd=ok default=2]|sufficient} pam_unix.so {if not "without-nullok":nullok}\n'
          '-auth       optional                                     pam_aurora_touchid.so {include if "with-fingerprint"}\n'
-         'auth        sufficient                                   pam_permit.so\n')
+         'auth        sufficient                                   pam_permit.so {include if "with-fingerprint"}\n')
 SYSTEM_AUTH = ('auth        required                                     pam_env.so\n' + FPRINTD + UNIX +
                'auth        required                                     pam_deny.so\n')
 PASSWORD_AUTH = ('auth        required                                     pam_env.so\n' + UNIX +
@@ -105,6 +106,52 @@ class AuthselectVendorLocalTests(unittest.TestCase):
         self.run_script()
         self.assertEqual(self.run_script('--remove').returncode, 0)
         self.assertFalse(self.vendor.exists())
+
+    def render_template(self, text, features):
+        """Render authselect {include if ...} and {if ...:a|b} operators."""
+        rendered = []
+        for raw_line in text.splitlines():
+            line = raw_line
+            m_inc = re.search(r'\{include if "([^"]+)"\}', line)
+            if m_inc:
+                if m_inc.group(1) not in features:
+                    continue
+                line = line[:m_inc.start()] + line[m_inc.end():]
+
+            def eval_if(match):
+                negated, feat, yes, no = match.groups()
+                cond = (feat not in features) if negated else (feat in features)
+                return yes if cond else (no or '')
+
+            line = re.sub(r'\{if (not )?"([^"]+)":([^{}|]*)(?:\|([^{}]*))?\}', eval_if, line)
+            rendered.append(' '.join(line.split()))
+        return rendered
+
+    def test_rendered_pam_jump_never_skips_past_permit_with_or_without_fingerprint(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        for name, expected_next in (
+            ('system-auth', 'auth required pam_deny.so'),
+            ('password-auth', 'auth required pam_faillock.so authfail'),
+        ):
+            template = (self.vendor / name).read_text()
+            # Without with-fingerprint: pam_unix stays plain sufficient, no
+            # pam_aurora_touchid or pam_permit emitted, next rule untouched.
+            off = self.render_template(template, set())
+            unix_idx = next(i for i, l in enumerate(off) if 'pam_unix.so' in l)
+            self.assertEqual(off[unix_idx], 'auth sufficient pam_unix.so nullok')
+            self.assertFalse(any('pam_aurora_touchid.so' in l for l in off))
+            self.assertFalse(any('pam_permit.so' in l for l in off))
+            self.assertEqual(off[unix_idx + 1], expected_next)
+
+            # With with-fingerprint: default=2 skips exactly pam_aurora_touchid
+            # and pam_permit and lands directly on expected_next.
+            on = self.render_template(template, {'with-fingerprint'})
+            unix_idx = next(i for i, l in enumerate(on) if 'pam_unix.so' in l)
+            self.assertEqual(on[unix_idx],
+                             'auth [success=ok new_authtok_reqd=ok default=2] pam_unix.so nullok')
+            self.assertEqual(on[unix_idx + 1], '-auth optional pam_aurora_touchid.so')
+            self.assertEqual(on[unix_idx + 2], 'auth sufficient pam_permit.so')
+            self.assertEqual(on[unix_idx + 3], expected_next)
 
 
 if __name__ == '__main__':

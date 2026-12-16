@@ -36,11 +36,11 @@ Export the screen cast window functions the test calls.
 ---
  src/backends/meta-screen-cast-window.h        |   7 +
  src/tests/meson.build                         |   1 +
- src/tests/wayland-session-lock-tests.c        | 982 ++++++++++++++++++
+ src/tests/wayland-session-lock-tests.c        | 986 ++++++++++++++++++
  src/tests/wayland-test-clients/meson.build    |   3 +
  .../wayland-test-clients/session-lock-spy.c   | 949 +++++++++++++++++
  src/tests/wayland-test-clients/session-lock.c |  87 ++
- 6 files changed, 2029 insertions(+)
+ 6 files changed, 2033 insertions(+)
  create mode 100644 src/tests/wayland-test-clients/session-lock-spy.c
 
 diff --git a/src/backends/meta-screen-cast-window.h b/src/backends/meta-screen-cast-window.h
@@ -102,7 +102,7 @@ index 41d612b..04b53bf 100644
    },
    {
 diff --git a/src/tests/wayland-session-lock-tests.c b/src/tests/wayland-session-lock-tests.c
-index 1f05be7..e421537 100644
+index 1f05be7..727f54f 100644
 --- a/src/tests/wayland-session-lock-tests.c
 +++ b/src/tests/wayland-session-lock-tests.c
 @@ -26,11 +26,15 @@
@@ -121,7 +121,7 @@ index 1f05be7..e421537 100644
  #include "meta-test/meta-context-test.h"
  #include "tests/meta-monitor-manager-test.h"
  #include "tests/meta-monitor-test-utils.h"
-@@ -810,6 +814,974 @@ session_lock_protocol_error (gconstpointer data)
+@@ -810,6 +814,978 @@ session_lock_protocol_error (gconstpointer data)
    stop_normal_client (normal);
  }
  
@@ -451,7 +451,11 @@ index 1f05be7..e421537 100644
 +  wait_for_sync (SYNC_SPY_READY);
 +  spy_round ();
 +
-+  /* Control: unlocked, the animation completes damage frames. */
++  /* Control: unlocked, the animation completes damage frames while it
++   * runs. Nothing drains the pending frame before the mark on purpose:
++   * this also checks that screencopy frames are not starved by the
++   * redraws of a stage that is always due for one (paints slower than the
++   * client's 10 ms commits, as with llvmpipe on a slow or loaded runner). */
 +  spy_mark (log_path);
 +  command (EVENT_APP_ANIMATE, SYNC_APP_DONE);
 +  damage_unlocked = spy_mark (log_path);
@@ -1096,7 +1100,7 @@ index 1f05be7..e421537 100644
  static void
  on_before_tests (MetaContext *context)
  {
-@@ -870,6 +1842,16 @@ init_tests (void)
+@@ -870,6 +1846,16 @@ init_tests (void)
                     session_lock_second);
    g_test_add_func ("/wayland/session-lock/cancel",
                     session_lock_cancel);

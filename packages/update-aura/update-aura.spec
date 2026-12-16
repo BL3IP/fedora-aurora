@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 19%{?dist}.aurora
+Release: 20%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -175,6 +175,11 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/sysconfig/update-aura
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-20
+- Refuse a Stage 2 whose U-Boot was built before the U-Boot in the Stage 2 it
+  replaces (dates from U-Boot's version banner), unless --allow-downgrade is
+  given: an older packaged U-Boot can lack the running board's support.
+
 * Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 20261124-19
 - Recheck CTXR selection before arming and report successful retries.
 

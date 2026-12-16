@@ -109,6 +109,17 @@ jobs:
         if: ${{ !inputs.dry-run }}
         with:
           path: site
+      # The signed metadata the deploy job checks the public site against.
+      # channels.json keeps the artifact rooted at site/.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !inputs.dry-run }}
+        with:
+          name: served-metadata
+          path: |
+            site/channels.json
+            site/*/*/aarch64/repodata/repomd.xml
+            site/*/*/aarch64/repodata/repomd.xml.asc
+          retention-days: 30
 
   deploy:
     needs: assemble
@@ -118,12 +129,27 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     permissions:
+      contents: read
       pages: write
       id-token: write
     steps:
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - id: deploy
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+      # Pages reports success before every cache serves the new site: on
+      # 2026-12-16 a public URL served the previous snapshot well after the
+      # deployment. The channel is recorded as live only once the public site,
+      # through the cache and past it, serves the signed repomd.xml just
+      # deployed and every file it lists.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: served-metadata
+          path: served
+      - name: Wait until the public site serves this deployment
+        run: python3 scripts/channel-site.py served --site served --wait 2700
 
   record:
     needs: [assemble, deploy]

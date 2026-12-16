@@ -181,7 +181,7 @@ install -m0755 tools/btsnoop $RPM_BUILD_ROOT%{_bindir}
 
 # btmgmt is not installed by "make install", but it is useful for debugging
 # some issues and to set the MAC address on HCIs which don't have their
-# MAC address configured 
+# MAC address configured
 install -m0755 tools/btmgmt $RPM_BUILD_ROOT%{_bindir}
 rst2man doc/btmgmt.rst --no-datestamp --no-generator $RPM_BUILD_ROOT%{_mandir}/man1/btmgmt.1
 

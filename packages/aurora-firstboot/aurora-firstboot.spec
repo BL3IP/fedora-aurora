@@ -1,8 +1,8 @@
-%global commit ba120ab4dde3b2b4e8a5b7593311eafbd1d1a67b
+%global commit 95c98aad346f0e4bd5719c03530b5db0550f55a4
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 17%{?dist}
+Release: 18%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -219,6 +219,9 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 0.1.13-18
+- Refresh aurora-firstboot pin to aurora-platform 95c98aad346f (initrd-root refuses to boot when the boot disk holds two partitions with this image's ESP serial, Boot UUID or Root UUID, and names them).
+
 * Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 0.1.13-17
 - Refresh aurora-firstboot pin to aurora-platform ba120ab4dde3 (initrd-root boots an installed root without the EFI partition handoff and pins the root before trusting a declined Boot; measured boot no longer has an ESP policy opt-out).
 

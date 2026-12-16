@@ -33,7 +33,7 @@ grep -Fxq 'RemainAfterExit=yes' %{SOURCE0}
 grep -Fq 'grep -Fq "[deep]" /sys/power/mem_sleep' %{SOURCE0}
 grep -Fxq 'HandleLidSwitch=suspend' %{SOURCE1}
 grep -Fxq 'HandleLidSwitchExternalPower=suspend' %{SOURCE1}
-! grep -Fq 'HandleLidSwitchDocked' %{SOURCE1}
+! grep -Eq '^[[:space:]]*HandleLidSwitchDocked[[:space:]]*=' %{SOURCE1}
 
 %post
 # Logind reads the lid policy on its next start.

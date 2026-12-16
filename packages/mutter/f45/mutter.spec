@@ -20,7 +20,7 @@
 
 Name:          mutter
 Version:       51.1
-Release:       32%{?dist}.aurora
+Release:       33%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -356,6 +356,12 @@ xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --nu
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-33.aurora
+- wlr-screencopy: process pending frames ahead of the next redraw instead of
+  at default idle priority, so a stage that is always due for a redraw (slow
+  or loaded machine) cannot starve screen recorders. Document that the
+  session-lock screencopy control also checks for that starvation.
+
 * Sat Dec 12 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-32.aurora
 - Reject partial Meson test listings and retain the selected and excluded
   test names with the logs. Record the evidence for each exclusion.

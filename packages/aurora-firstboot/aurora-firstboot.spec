@@ -1,8 +1,8 @@
-%global commit af3bab30797d047de2e5ef22f83f709617b07cbd
+%global commit ba120ab4dde3b2b4e8a5b7593311eafbd1d1a67b
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 16%{?dist}
+Release: 17%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -219,6 +219,9 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 0.1.13-17
+- Refresh aurora-firstboot pin to aurora-platform ba120ab4dde3 (initrd-root boots an installed root without the EFI partition handoff and pins the root before trusting a declined Boot; measured boot no longer has an ESP policy opt-out).
+
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-16
 - Refresh aurora-firstboot pin to aurora-platform af3bab30797d (counted UKI boot-complete readiness drop-in, systemd-bless-boot SELinux confinement, ESP aurora/secboot/policy sync, Arch pkgbase discovery).
 - Package 50-aurora-secboot.conf and restorecon /usr/lib/systemd/systemd-bless-boot on install and removal.

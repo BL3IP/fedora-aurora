@@ -29,11 +29,11 @@ portal. Each manager object logs once which process is capturing.
 ---
  data/org.gnome.mutter.wayland.gschema.xml.in |   20 +
  src/meson.build                              |    2 +
- src/wayland/meta-wayland-screencopy.c        | 1151 ++++++++++++++++++
+ src/wayland/meta-wayland-screencopy.c        | 1162 ++++++++++++++++++
  src/wayland/meta-wayland-screencopy.h        |   22 +
  src/wayland/meta-wayland-versions.h          |    1 +
  src/wayland/meta-wayland.c                   |    2 +
- 6 files changed, 1198 insertions(+)
+ 6 files changed, 1209 insertions(+)
  create mode 100644 src/wayland/meta-wayland-screencopy.c
  create mode 100644 src/wayland/meta-wayland-screencopy.h
 
@@ -83,10 +83,10 @@ index 11839d9..d717ab6 100644
    'wayland/meta-wayland-shell-surface.c',
 diff --git a/src/wayland/meta-wayland-screencopy.c b/src/wayland/meta-wayland-screencopy.c
 new file mode 100644
-index 0000000..b371313
+index 0000000..48bb2c7
 --- /dev/null
 +++ b/src/wayland/meta-wayland-screencopy.c
-@@ -0,0 +1,1151 @@
+@@ -0,0 +1,1162 @@
 +/*
 + * Copyright (C) 2026 Aurora Silicon
 + *
@@ -585,7 +585,7 @@ index 0000000..b371313
 +  frame_detach (frame);
 +}
 +
-+static void
++static gboolean
 +process_frames (gpointer user_data)
 +{
 +  MetaWaylandScreencopy *screencopy = user_data;
@@ -602,6 +602,8 @@ index 0000000..b371313
 +      if (frame->state == FRAME_STATE_PENDING)
 +        process_frame (frame);
 +    }
++
++  return G_SOURCE_REMOVE;
 +}
 +
 +static void
@@ -610,8 +612,17 @@ index 0000000..b371313
 +  if (screencopy->process_idle_id)
 +    return;
 +
-+  screencopy->process_idle_id = mtk_idle_add_once (process_frames,
-+                                                   screencopy);
++  /* Run ahead of the next redraw. At the default idle priority a stage
++   * that is always due for a redraw (an animation whose paints take longer
++   * than the client's frame interval, e.g. on a slow or loaded machine)
++   * keeps the frame clock source ready, and pending frames would never be
++   * processed: a recorder would get no frames for as long as the animation
++   * lasts. This source is only added when there are pending frames, and it
++   * removes itself after one run, so it cannot starve the redraw in turn. */
++  screencopy->process_idle_id = mtk_idle_add_full (CLUTTER_PRIORITY_REDRAW - 1,
++                                                   process_frames,
++                                                   screencopy,
++                                                   NULL);
 +  mtk_source_set_name_by_id (screencopy->process_idle_id,
 +                             "[mutter] wlr-screencopy process frames");
 +}

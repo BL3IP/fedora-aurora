@@ -1248,6 +1248,18 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(self.prev.read_bytes(), trial)
         self.assertFalse(self.marker.exists())
 
+    def test_newer_aura_checks_published_dtbs_before_arming(self):
+        trial = self.pending_aura(b'1.0.0b21.2', b'1.0.0b21.3')
+        path = self.put('/boot/dtb-7.3/apple/t8112-j413.dtb', self.dtb('j413', 5))
+        saved = path.read_bytes()
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.commit()
+        self.assertIn('differs from the installed kernel DTBs', err.getvalue())
+        self.assertEqual(path.read_bytes(), saved)
+        self.assertEqual(self.target.read_bytes(), trial)
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(self.candidate.exists())
+
     def test_newer_aura_after_ctxr_commit(self):
         trial = self.pending_aura(b'1.0.0b21-g12345678', b'1.0.0b21.3-gabcdef12', ctxr=True)
         self.commit()

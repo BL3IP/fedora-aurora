@@ -1,4 +1,4 @@
-%global commit 9d5f572d732cf6aa50efe0da24b0b89085f198e6
+%global commit 2285f4a4ed1c79ec7755bdec553300640e7fd0a7
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
 %global snapdate 20261216
 %global selinuxtype targeted
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.81.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.82.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,6 +256,16 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 1.0.0~alpha.2-0.82.20261216git2285f4a4ed1c
+- Track aurora-silicon/speakerguardd main at 2285f4a4ed1c: the lsm2 velocity
+  water-fill stops after 64 passes instead of looping forever on a sample it
+  cannot bring under the limit (#424, for #423; the adversarial
+  lsm2_bounded_finite_no_alloc property no longer hangs the build), the
+  supervisor reads a speaker PCM status again when the read blocked behind an
+  open (#421, for #420), the session tests no longer read the build host's
+  device tree (#422), and NEON voicing and lsm2 DSP hot paths with the voicing
+  parity attestations re-attested (#396).
+
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.81.20261216git9d5f572d732c
 - Track aurora-silicon/speakerguardd main at 9d5f572d732c: the session holds
   the speaker chain at the amps' quantum before the grant (#419, first-sound

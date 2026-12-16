@@ -623,6 +623,38 @@ class Update:
                 return self.path(path)
         raise Refused(f'kernel {version} has no DTB directory')
 
+    def kernels_without_dtbs(self, images):
+        """Bootable kernels with no device trees to check Stage 2 against.
+
+        A rescue image borrows the tree of the kernel it copies (plan), and a
+        missing image is refused by name there.
+        """
+        missing = []
+        for version, image in sorted(images.items()):
+            if version.startswith('0-rescue-') or not image.is_file():
+                continue
+            try:
+                self.dtb_dir(version)
+            except Refused:
+                missing.append(version)
+        return missing
+
+    def without_dtbs_message(self, missing, images):
+        """Name every kernel without device trees and how to clear it."""
+        lines = [f'kernel {v} has no DTB directory (/{images[v].relative_to(self.root)})' for v in missing]
+        lines.append('GRUB can boot each of these, so update-aura must check the new Stage 2\'s device '
+                     'trees against them. Stage 2 and /boot/dtb are kept. For each listed kernel, either '
+                     'install its device trees in /usr/lib/modules/<version>/dtb/, or remove it:')
+        for v in missing:
+            image = f'/{images[v].relative_to(self.root)}'
+            unowned = f'`sudo kernel-install remove {v}`'
+            if image.startswith('/usr/lib/modules/'):
+                unowned += f', then move /usr/lib/modules/{v} out of /usr/lib/modules'
+            lines.append(f"  {v}: `sudo dnf remove '{image}'` if `rpm -qf '{image}'` names its package, "
+                         f'otherwise {unowned}')
+        lines.append('Then run `sudo update-aura` again. No kernel is removed automatically')
+        return '\n'.join(lines)
+
     def generation(self, version):
         self.validate_version(version)
         marker = self.path(f'/usr/lib/modules/{version}/dtb-abi')
@@ -828,6 +860,10 @@ class Update:
         images = self.kernel_images()
         if not images:
             raise Refused('no remaining installed kernels; preserving Stage 2 and /boot/dtb')
+        # Name every kernel without device trees at once, rather than the first.
+        missing = self.kernels_without_dtbs(images)
+        if missing:
+            raise Refused(self.without_dtbs_message(missing, images))
         selected = self.select_kernel(images, self.boot_menu(images))
         source = self.dtb_dir(selected)
         configured = self.env.get('DTBS', '/boot/dtb')

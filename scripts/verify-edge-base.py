@@ -42,14 +42,23 @@ def git_is_ancestor(root, older, newer):
 
 
 def git_shared_equal(root, commit_a, commit_b, *, legacy_hosted=False):
-    for path in fedoralib.SHARED:
-        if legacy_hosted and path == '.github/ci/build-rpm-on-gcp.sh':
+    # The retired helper is still part of historical producers' identity.
+    helper = '.github/ci/build-rpm-on-gcp.sh'
+    for path in (*fedoralib.SHARED, helper):
+        if path == helper:
             # Old hosted publications predate this input. Only successful tree
             # queries proving absence on both sides permit the historical case.
             entries = [_git(root, 'ls-tree', commit, '--', path, check=False)
                        for commit in (commit_a, commit_b)]
             if all(item.returncode == 0 and not item.stdout.strip() for item in entries):
-                continue
+                if legacy_hosted:
+                    continue
+                # A managed producer may omit the helper only after the
+                # workflow itself stopped invoking it. Its blob matched above.
+                workflow = _git(root, 'show', f'{commit_a}:.github/workflows/rpms.yml', check=False)
+                if (workflow.returncode == 0 and 'namespace-profile-linux-arm64-8x16' in workflow.stdout
+                        and helper not in workflow.stdout):
+                    continue
         left = _git(root, 'rev-parse', f'{commit_a}:{path}', check=False)
         right = _git(root, 'rev-parse', f'{commit_b}:{path}', check=False)
         if left.returncode != 0 or right.returncode != 0 or left.stdout.strip() != right.stdout.strip():
@@ -445,9 +454,9 @@ def verify_snapshot_producer(builds, used_receipts, current_commit, scratch, fed
                     )
                 else:
                     job_names, label = expected_builder_jobs(name, fedora, expected_arch, is_heavy)
-                    if (name == 'mesa-aurora' and fedora == 44 and meta.get('event') == 'workflow_dispatch'
+                    if (name in {'mesa-aurora', 'kernel-aurora'} and fedora == 44 and meta.get('event') == 'workflow_dispatch'
                             and meta.get('head_branch') == 'main'):
-                        job_names.add('F44 candidate (mesa-aurora)')
+                        job_names.add(f'F44 candidate ({name})')
                     eligible = any(job.get('conclusion') == 'success' and job.get('name') in job_names
                                    and job.get('runner_group_name') == 'GitHub Actions'
                                    and label in (job.get('labels') or ()) for job in jobs)

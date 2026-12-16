@@ -1,0 +1,59 @@
+From 59de1be93346372607f855284141faa114def935 Mon Sep 17 00:00:00 2001
+From: DjDeveloperr <hey@djdev.me>
+Date: Mon, 7 Dec 2026 13:13:52 -0500
+Subject: [PATCH] v4l2videodec: register JPEG decoders at secondary rank
+
+V4L2 JPEG decoders typically support only baseline Huffman frames with a
+subset of chroma subsamplings and MCU layouts (for example, Apple's
+apple-jpeg-dec refuses progressive JPEGs, 4:1:1, and 2x2/1x2 4:2:2).
+Because v4l2jpegdec and secondary engine instances (v4l2videoNNjpegdec)
+register at GST_RANK_PRIMARY + 1, decodebin/decodebin3/playbin pick them
+over software jpegdec (GST_RANK_PRIMARY) and fail with no fallback on
+those files.
+
+Register V4L2 JPEG decoders at GST_RANK_SECONDARY so auto-plugging uses
+jpegdec across all valid JPEGs while explicit v4l2jpegdec pipelines and
+GST_PLUGIN_FEATURE_RANK overrides keep hardware decode, and all other
+V4L2 video decoders retain GST_RANK_PRIMARY + 1.
+
+Signed-off-by: DjDeveloperr <hey@djdev.me>
+---
+ sys/v4l2/gstv4l2videodec.c | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/sys/v4l2/gstv4l2videodec.c b/sys/v4l2/gstv4l2videodec.c
+index 04b67f1..7a1611c 100644
+--- a/sys/v4l2/gstv4l2videodec.c
++++ b/sys/v4l2/gstv4l2videodec.c
+@@ -1527,6 +1527,7 @@ gst_v4l2_video_dec_register (GstPlugin * plugin, const gchar * basename,
+     GTypeInfo type_info = { 0, };
+     GType type, subtype;
+     gchar *type_name;
++    guint rank = GST_RANK_PRIMARY + 1;
+ 
+     s = gst_caps_get_structure (sink_caps, i);
+ 
+@@ -1573,9 +1574,18 @@ gst_v4l2_video_dec_register (GstPlugin * plugin, const gchar * basename,
+     type_info.class_data = cdata;
+     type_info.instance_init = gst_v4l2_video_dec_subinstance_init;
+ 
++    /*
++     * V4L2 JPEG decoders typically support only baseline Huffman frames with a
++     * subset of chroma subsamplings and MCU layouts, and decodebin does not
++     * fall back to software decode once an element is plugged. Register them
++     * below software jpegdec (GST_RANK_PRIMARY) so auto-plugging handles all
++     * valid JPEGs while explicit v4l2jpegdec pipelines keep hardware decode.
++     */
++    if (gst_structure_has_name (s, "image/jpeg"))
++      rank = GST_RANK_SECONDARY;
++
+     subtype = g_type_register_static (type, type_name, &type_info, 0);
+-    if (!gst_element_register (plugin, type_name, GST_RANK_PRIMARY + 1,
+-            subtype))
++    if (!gst_element_register (plugin, type_name, rank, subtype))
+       GST_WARNING ("Failed to register plugin '%s'", type_name);
+ 
+     g_free (type_name);
+-- 
+2.56.0
+

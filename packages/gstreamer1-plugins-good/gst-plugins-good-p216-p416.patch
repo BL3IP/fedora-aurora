@@ -1,0 +1,34 @@
+--- a/sys/v4l2/ext/videodev2.h
++++ b/sys/v4l2/ext/videodev2.h
+@@ -615,6 +615,8 @@
+ #define V4L2_PIX_FMT_NV61    v4l2_fourcc('N', 'V', '6', '1') /* 16  Y/CrCb 4:2:2  */
+ #define V4L2_PIX_FMT_NV24    v4l2_fourcc('N', 'V', '2', '4') /* 24  Y/CbCr 4:4:4  */
+ #define V4L2_PIX_FMT_NV42    v4l2_fourcc('N', 'V', '4', '2') /* 24  Y/CrCb 4:4:4  */
++#define V4L2_PIX_FMT_P216    v4l2_fourcc('P', '2', '1', '6') /* 32  Y/CbCr 4:2:2 16-bit */
++#define V4L2_PIX_FMT_P416    v4l2_fourcc('P', '4', '1', '6') /* 48  Y/CbCr 4:4:4 16-bit */
+ #define V4L2_PIX_FMT_P010    v4l2_fourcc('P', '0', '1', '0') /* 24  Y/CbCr 4:2:0 10-bit per component */
+ #define V4L2_PIX_FMT_P012    v4l2_fourcc('P', '0', '1', '2') /* 24  Y/CbCr 4:2:0 12-bit per component */
+ 
+--- a/sys/v4l2/gstv4l2object.c
++++ b/sys/v4l2/gstv4l2object.c
+@@ -229,6 +229,8 @@
+   {MAP_FMT (NV24, NV24),                        KNOWN_DRM_MAP,                      GST_V4L2_RAW},
+   {MAP_FMT (NV42, UNKNOWN),                     MAP_DRM (NV42, LINEAR),             GST_V4L2_RAW},
+   {MAP_FMT (MM21, NV12_16L32S),                 KNOWN_DRM_MAP,                      GST_V4L2_RAW | GST_V4L2_MPLANE},
++  {MAP_FMT (P216, P216_LE),                    MAP_DRM (INVALID, INVALID),         GST_V4L2_RAW},
++  {MAP_FMT (P416, P416_LE),                    MAP_DRM (INVALID, INVALID),         GST_V4L2_RAW},
+   {MAP_FMT (P010, P010_10LE),                   KNOWN_DRM_MAP,                      GST_V4L2_RAW},
+ 
+   /* Bayer formats - see http://www.siliconimaging.com/RGB%20Bayer.htm */
+@@ -1195,6 +1197,11 @@
+ 
+     case V4L2_PIX_FMT_GREY:    /*  8  Greyscale     */
+       rank = GREY_BASE_RANK;
++      break;
++
++    case V4L2_PIX_FMT_P216:
++    case V4L2_PIX_FMT_P416:
++      rank = YUV_BASE_RANK;
+       break;
+ 
+     case V4L2_PIX_FMT_NV12MT:  /* NV12 64x32 tile   */

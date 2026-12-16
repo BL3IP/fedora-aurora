@@ -4,7 +4,11 @@ ExcludeArch: %{ix86}
 
 Name:    kinfocenter
 Version: 6.8.2
+%if 0%{?fedora} >= 45
+Release: 2%{?dist}.aurora1
+%else
 Release: 1%{?dist}.aurora
+%endif
 Summary: KDE Info Center
 
 License: BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND FSFAP AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only)
@@ -15,7 +19,11 @@ Patch0: 0001-handle-unknown-installed-memory.patch
 
 BuildRequires:  gcc-c++
 BuildRequires:  cmake
+%if 0%{?fedora} >= 45
+BuildRequires:  qt6-qtbase-devel >= 6.12
+%else
 BuildRequires:  qt6-qtbase-devel
+%endif
 
 BuildRequires:  kf6-rpm-macros
 BuildRequires:  extra-cmake-modules
@@ -120,6 +128,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/kcm_about-distro.desk
 %{_libexecdir}/kinfocenter-vulkan-helper
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.2-2.aurora1
+- Rebuild for the Qt 6.12 private ABI on Fedora 45 (#774)
+
 * Sun Nov 01 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.2-1.aurora
 - Rebase to 6.8.2, now in Fedora 44 updates, keeping the fix that treats
   unknown installed memory as unavailable rather than zero

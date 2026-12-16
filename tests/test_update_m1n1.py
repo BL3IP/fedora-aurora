@@ -4,6 +4,7 @@ The updater helper runs against a temporary root with valid DTBs and declared
 kernel generations. RPM transaction checks exercise its shell entry point.
 """
 import contextlib
+import fcntl
 import io
 import gzip
 import importlib.util
@@ -410,6 +411,16 @@ class PrepareCtxrStage2(unittest.TestCase):
         for chip in EARLIER_CHIPS:
             self.assertFalse(prepare_ctxr.uses_macho([f'apple,{chip}']), chip)
 
+    def test_k_board_stage2_files_get_ctxr_copies(self):
+        k_boards = {'k114s': 't6050', 'k114c': 't6051', 'k116s': 't6050', 'k116c': 't6051'}
+        for board, chip in k_boards.items():
+            (self.m1n1 / f'boot-{board}.bin').write_bytes(board_image(board, chip))
+        written = prepare_ctxr.prepare(self.m1n1, self.m1n1)
+        for board in k_boards:
+            name = f'boot-ctxr-{board}.bin'
+            self.assertIn(name, written)
+            self.assertEqual((self.m1n1 / name).read_bytes(), (self.m1n1 / f'boot-{board}.bin').read_bytes())
+
 
 class Recipes(unittest.TestCase):
     def test_the_package_ships_the_tested_script_and_replaces_fedoras_files(self):
@@ -417,9 +428,22 @@ class Recipes(unittest.TestCase):
         self.assertRegex(spec, r'(?m)^Source0: update-aura$')
         self.assertIn('install -Dpm0755 %{SOURCE0} %{buildroot}%{_sbindir}/update-aura', spec)
         self.assertRegex(spec, r'(?m)^Name: update-aura$')
-        self.assertIn('%config(noreplace) %{_sysconfdir}/sysconfig/update-m1n1', spec)
-        self.assertIn('%{_kernel_install_dir}/15-update-m1n1.install', spec)
-        self.assertIn('%transfiletriggerin -- /usr/lib/m1n1 /usr/lib64/m1n1 /usr/share/uboot/apple_m1 /etc/m1n1.conf', spec)
+        self.assertRegex(spec, r'(?m)^Requires: aura uboot-aurora grubby$')
+        self.assertIn('%config(noreplace) %{_sysconfdir}/sysconfig/update-aura', spec)
+        self.assertIn('%{_kernel_install_dir}/15-update-aura.install', spec)
+        self.assertIn('%transfiletriggerin -- /usr/lib/aurora-boot /etc/aura.conf /usr/lib/m1n1 /usr/lib64/m1n1 /usr/share/uboot/apple_m1 /etc/m1n1.conf', spec)
+
+    def test_boot_input_trigger_propagates_updater_refusal(self):
+        body = SPEC.read_text().split('%transfiletriggerin -- /usr/lib/aurora-boot ', 1)[1]
+        script = body.split('\n', 1)[1].split('\n%', 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            updater = Path(directory) / 'update-aura'
+            updater.write_text('#!/bin/sh\nexit "$result"\n')
+            updater.chmod(0o755)
+            for status in (0, 1, 37):
+                result = subprocess.run(['sh', '-c', script.replace('%{_sbindir}', '"$bindir"')],
+                                        env=dict(os.environ, bindir=directory, result=str(status)))
+                self.assertEqual(result.returncode, status)
 
     def test_kernel_transactions_are_recorded_before_and_closed_after(self):
         spec = SPEC.read_text()
@@ -505,8 +529,10 @@ class Recipes(unittest.TestCase):
         post = spec.split('%post\n', 1)[1].split('\n%preun', 1)[0]
         self.assertIn('\nfi\n%systemd_post aurora-kernel-install-repair.service', post)
         posttrans = spec.split('%posttrans\n', 1)[1].split('\n%transfiletriggerin', 1)[0]
-        for booted, call in ((True, 'systemctl --no-block start aurora-kernel-install-repair.service'),
-                             (False, 'kernel-install-repair')):
+        # Under systemd, reload first: systemd's own reload runs after every %posttrans.
+        for booted, calls in ((True, ['systemctl daemon-reload',
+                                      'systemctl --no-block start aurora-kernel-install-repair.service']),
+                              (False, ['kernel-install-repair'])):
             with self.subTest(booted=booted), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 (root / 'bin').mkdir()
@@ -524,7 +550,7 @@ class Recipes(unittest.TestCase):
                 result = subprocess.run(['sh', '-ec', script], capture_output=True, text=True,
                                         env=dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}'))
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual([line.strip() for line in log.read_text().splitlines()], [call])
+                self.assertEqual([line.strip() for line in log.read_text().splitlines()], calls)
                 self.assertTrue((root / 'state/repair-pending').exists())
 
     def test_allow_downgrade_flag_forwards_to_helper_and_rejects_mode_flags(self):
@@ -540,6 +566,7 @@ class Recipes(unittest.TestCase):
             (root / 'present').write_bytes(compatible_file('j700', 't8140'))
             script = SCRIPT.read_text().replace('/run/lock', str(root / 'lock')).replace(
                 '/etc/sysconfig/update-m1n1', str(root / 'none')).replace(
+                '/etc/sysconfig/update-aura', str(root / 'none')).replace(
                 '/etc/u-boot.conf', str(root / 'none'))
             (root / 'update-aura').write_text(script)
             env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}',
@@ -578,6 +605,7 @@ class Recipes(unittest.TestCase):
                 (root / 'present').write_bytes(compatible_file('j493', 't8112'))
                 script = SCRIPT.read_text().replace('/run/lock', str(root / 'lock')).replace(
                     '/etc/sysconfig/update-m1n1', str(root / 'none')).replace(
+                    '/etc/sysconfig/update-aura', str(root / 'none')).replace(
                     '/etc/u-boot.conf', str(root / 'none')).replace(
                     '/usr/libexec/aurora/mount-system-esp.sh', str(root / 'functions.sh'))
                 (root / 'update-m1n1').write_text(script)
@@ -590,31 +618,64 @@ class Recipes(unittest.TestCase):
                 self.assertEqual('MOUNTED' in result.stdout, mount, result.stdout + result.stderr)
                 self.assertEqual(result.returncode, 1 if mount else 0, result.stderr)
 
-    def run_entry_point(self, *args, defer=1, end=1, **env):
-        """The shell entry point with a stubbed helper: its result and the helper modes it ran."""
+    def run_entry_point(self, *args, defer=1, end=1, check=0, finish=0, target=None,
+                        compatible=True, **env):
+        """The shell entry point with a stubbed helper: its result and the helper modes it ran.
+
+        Without a target the ESP mount fails, so nothing after it runs.
+        """
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / 'bin').mkdir()
             calls = root / 'calls'
             (root / 'bin/python3').write_text(
                 f'#!/bin/sh\necho "${{2:-apply}}" >> {calls}\n'
-                f'case "$2" in --defer-remove) exit {defer};; --transaction-end) exit {end};; esac\nexit 0\n')
+                f'case "$2" in --defer-remove) exit {defer};; --transaction-end) exit {end};; '
+                f'--check) exit {check};; --finish-add) exit {finish};; esac\nexit 0\n')
             (root / 'bin/flock').write_text('#!/bin/sh\nexit 0\n')
-            for tool in ('python3', 'flock'):
+            (root / 'bin/findmnt').write_text('#!/bin/sh\necho /esp\n')
+            for tool in ('python3', 'flock', 'findmnt'):
                 (root / 'bin' / tool).chmod(0o755)
             (root / 'functions.sh').write_text('mount_sys_esp() { echo MOUNTED; return 1; }\n')
-            (root / 'present').write_bytes(compatible_file('j700', 't8140'))
+            if compatible:
+                (root / 'present').write_bytes(compatible_file('j700', 't8140'))
             script = SCRIPT.read_text().replace('/run/lock', str(root / 'lock')).replace(
                 '/etc/sysconfig/update-m1n1', str(root / 'none')).replace(
+                '/etc/sysconfig/update-aura', str(root / 'none')).replace(
                 '/etc/u-boot.conf', str(root / 'none')).replace(
                 '/usr/libexec/aurora/mount-system-esp.sh', str(root / 'functions.sh'))
             (root / 'update-m1n1').write_text(script)
             settings = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}',
                             AURORA_DEVICE_TREE_COMPATIBLE=str(root / 'present'), **env)
             settings.pop('TARGET', None)
+            if target:
+                settings['TARGET'] = target
             result = subprocess.run(['bash', str(root / 'update-m1n1'), *args], env=settings,
                                     capture_output=True, text=True)
             return result, calls.read_text().split() if calls.exists() else []
+
+    def test_recover_ctxr_routes_only_to_mounted_recovery(self):
+        mode = '--recover-ctxr'
+        target = '/esp/m1n1/boot.bin'
+        result, calls = self.run_entry_point(mode, target=target, check=1)
+        self.assertEqual((result.returncode, calls), (0, [mode]), result.stderr)
+        result, calls = self.run_entry_point(mode)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('MOUNTED', result.stdout)
+        self.assertEqual(calls, [])
+        result, calls = self.run_entry_point(mode, target=target, AURA_UPDATE_DISABLED='1')
+        self.assertEqual((result.returncode, calls), (1, []))
+        for args in ((mode, '--commit'), ('--retry', mode), ('--allow-downgrade', mode)):
+            result, calls = self.run_entry_point(*args, target=target)
+            self.assertEqual((result.returncode, calls), (2, []))
+
+    def test_explicit_check_reaches_mounted_esp_without_apply(self):
+        result, calls = self.run_entry_point('--check', target='/esp/m1n1/boot.bin')
+        self.assertEqual((result.returncode, calls), (0, ['--check', '--check']), result.stderr)
+
+    def test_disabled_updater_cannot_report_a_successful_check(self):
+        result, calls = self.run_entry_point('--check', AURA_UPDATE_DISABLED='1')
+        self.assertEqual((result.returncode, calls), (1, []))
 
     def test_a_removal_inside_a_package_transaction_stops_before_the_esp(self):
         result, calls = self.run_entry_point(defer=0, AURORA_KERNEL_ACTION='remove',
@@ -631,6 +692,31 @@ class Recipes(unittest.TestCase):
         result, calls = self.run_entry_point(defer=0, AURORA_KERNEL_ACTION='add', AURORA_KERNEL_VERSION='7.3')
         self.assertEqual(calls[:1], ['--check'])
         self.assertIn('MOUNTED', result.stdout)
+
+    def test_a_refused_add_leaves_kernel_install_to_the_finish_check(self):
+        # kernel-install stops at a failing plugin, before the kernel's
+        # initramfs and boot entry: only --finish-add decides that.
+        for finish in (0, 1):
+            with self.subTest(finish=finish):
+                result, calls = self.run_entry_point(check=1, finish=finish, target='/esp/m1n1/boot.bin',
+                                                     AURORA_KERNEL_ACTION='add', AURORA_KERNEL_VERSION='7.3')
+                self.assertEqual((result.returncode, calls), (finish, ['--check', '--finish-add']),
+                                 result.stderr)
+        # Without a target, the check runs on the mounted system ESP.
+        result, calls = self.run_entry_point(check=1, AURORA_KERNEL_ACTION='add', AURORA_KERNEL_VERSION='7.3')
+        self.assertEqual(calls, ['--check'])
+        self.assertIn('MOUNTED', result.stdout)
+
+    def test_a_refused_add_in_an_image_build_still_fails(self):
+        result, calls = self.run_entry_point(check=1, compatible=False, AURORA_KERNEL_ACTION='add',
+                                             AURORA_KERNEL_VERSION='7.3')
+        self.assertEqual((result.returncode, calls), (1, ['--check']), result.stderr)
+        self.assertNotIn('MOUNTED', result.stdout)
+
+    def test_a_refused_refresh_stops_before_the_esp(self):
+        result, calls = self.run_entry_point(check=1)
+        self.assertEqual((result.returncode, calls), (1, ['--check']), result.stderr)
+        self.assertNotIn('MOUNTED', result.stdout)
 
     def test_transaction_triggers_touch_the_esp_only_for_a_deferred_removal(self):
         result, calls = self.run_entry_point('--transaction-begin', AURORA_RPM_TRANSACTION_PID='4242')
@@ -665,6 +751,180 @@ class Recipes(unittest.TestCase):
         self.assertLess(mount, guarded)
         self.assertLess(guarded, unmount)
         self.assertEqual(text.count('prepare-ctxr-stage2.py'), 1)
+
+    def test_update_aura_prefers_aurora_boot_sysconfig_and_aura_conf(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'bin').mkdir()
+            env_log = root / 'env.log'
+            (root / 'bin/python3').write_text(
+                f'#!/bin/sh\nprintf "%s|%s|%s\\n" "$M1N1" "$U_BOOT" "$CONFIG" > {env_log}\nexit 0\n')
+            (root / 'bin/flock').write_text('#!/bin/sh\nexit 0\n')
+            (root / 'bin/findmnt').write_text('#!/bin/sh\necho /esp\n')
+            for tool in ('python3', 'flock', 'findmnt'):
+                (root / 'bin' / tool).chmod(0o755)
+            (root / 'present').write_bytes(compatible_file('j700', 't8140'))
+            (root / 'etc/sysconfig').mkdir(parents=True)
+            (root / 'usr/lib/aurora-boot').mkdir(parents=True)
+            script = (
+                SCRIPT.read_text()
+                .replace('/run/lock', str(root / 'lock'))
+                .replace('/etc/sysconfig/update-m1n1', str(root / 'etc/sysconfig/update-m1n1'))
+                .replace('/etc/sysconfig/update-aura', str(root / 'etc/sysconfig/update-aura'))
+                .replace('/etc/u-boot.conf', str(root / 'none'))
+                .replace('/usr/lib/aurora-boot', str(root / 'usr/lib/aurora-boot'))
+                .replace('/etc/aura.conf', str(root / 'etc/aura.conf'))
+                .replace('/etc/m1n1.conf', str(root / 'etc/m1n1.conf'))
+            )
+            (root / 'update-aura').write_text(script)
+            base_env = {k: v for k, v in os.environ.items()
+                        if k not in ('AURA', 'M1N1', 'U_BOOT', 'CONFIG', 'SOURCE',
+                                     'AURA_UPDATE_DISABLED', 'M1N1_UPDATE_DISABLED', 'TARGET')}
+            base_env.update(PATH=f'{root / "bin"}:{os.environ["PATH"]}',
+                            AURORA_DEVICE_TREE_COMPATIBLE=str(root / 'present'))
+
+            # Legacy fallback when /usr/lib/aurora-boot/* and /etc/aura.conf do not exist.
+            r = subprocess.run(['bash', str(root / 'update-aura'), '/esp/m1n1/boot.bin'],
+                               env=base_env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(env_log.read_text().strip(),
+                             f'/usr/lib64/m1n1/m1n1.bin|/usr/share/uboot/apple_m1/u-boot-nodtb.bin|{root / "etc/m1n1.conf"}')
+
+            # Populated /usr/lib/aurora-boot/* and /etc/aura.conf win over legacy defaults.
+            (root / 'usr/lib/aurora-boot/aura.bin').write_bytes(b'AURA')
+            (root / 'usr/lib/aurora-boot/u-boot-nodtb.bin').write_bytes(b'UBOOT')
+            (root / 'etc/aura.conf').write_text('display=1920x1080\n')
+            r = subprocess.run(['bash', str(root / 'update-aura'), '/esp/m1n1/boot.bin'],
+                               env=base_env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(
+                env_log.read_text().strip(),
+                f'{root / "usr/lib/aurora-boot/aura.bin"}|{root / "usr/lib/aurora-boot/u-boot-nodtb.bin"}|{root / "etc/aura.conf"}')
+
+            # AURA_UPDATE_DISABLED="" in update-aura overrides M1N1_UPDATE_DISABLED=1 in update-m1n1,
+            # and AURA overrides M1N1.
+            (root / 'etc/sysconfig/update-m1n1').write_text('M1N1_UPDATE_DISABLED=1\nM1N1=/old/m1n1.bin\n')
+            (root / 'etc/sysconfig/update-aura').write_text('AURA_UPDATE_DISABLED=\nAURA=/new/aura.bin\n')
+            env_log.unlink()
+            r = subprocess.run(['bash', str(root / 'update-aura'), '/esp/m1n1/boot.bin'],
+                               env=base_env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(env_log.read_text().startswith('/new/aura.bin|'))
+
+            # AURA_UPDATE_DISABLED=1 disables execution before touching python3.
+            (root / 'etc/sysconfig/update-aura').write_text('AURA_UPDATE_DISABLED=1\n')
+            env_log.unlink()
+            r = subprocess.run(['bash', str(root / 'update-aura'), '/esp/m1n1/boot.bin'],
+                               env=base_env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertFalse(env_log.exists())
+
+    def test_sysconfig_upgrade_preserves_modified_rpmsave_only(self):
+        spec = self.spec('update-aura')
+        pre = spec.split('%pre\n', 1)[1].split('\n%post', 1)[0]
+        posttrans = spec.split('%posttrans\n', 1)[1].split('\n%transfiletriggerin', 1)[0]
+        for customized in (False, True):
+            with self.subTest(customized=customized), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                (root / 'etc/sysconfig').mkdir(parents=True)
+                (root / 'bin').mkdir()
+                (root / 'libexec/aurora').mkdir(parents=True)
+                (root / 'bin/rpm').write_text('#!/bin/sh\nexit 1\n')
+                (root / 'libexec/aurora/kernel-install-repair').write_text('#!/bin/sh\nexit 0\n')
+                for tool in (root / 'bin/rpm', root / 'libexec/aurora/kernel-install-repair'):
+                    tool.chmod(0o755)
+                legacy = root / 'etc/sysconfig/update-m1n1'
+                rpmsave = root / 'etc/sysconfig/update-m1n1.rpmsave'
+                legacy.write_text('M1N1_UPDATE_DISABLED=1\n')
+                env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}')
+                pre_s = pre.replace('/run/update-aura', str(root / 'run-update-aura')).replace(
+                    '/etc/sysconfig/update-m1n1', str(legacy))
+                r = subprocess.run(['sh', '-ec', pre_s], env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                # Simulate RPM dropping the old %config(noreplace) file.
+                if customized:
+                    legacy.rename(rpmsave)
+                else:
+                    legacy.unlink()
+                post_s = (
+                    posttrans.replace('/run/systemd/system', str(root / 'no-systemd'))
+                    .replace('/run/update-aura', str(root / 'run-update-aura'))
+                    .replace('/etc/sysconfig/update-m1n1', str(legacy))
+                    .replace('%{_libexecdir}', str(root / 'libexec'))
+                    .replace('/var/lib/update-aura', str(root / 'state'))
+                )
+                r = subprocess.run(['sh', '-ec', post_s], env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(legacy.exists(), customized)
+                self.assertFalse(rpmsave.exists())
+                if customized:
+                    self.assertEqual(legacy.read_text(), 'M1N1_UPDATE_DISABLED=1\n')
+
+    def test_mount_system_esp_validates_uuid_and_accepts_aurora_dir(self):
+        helper = (ROOT / 'packages/update-aura/mount-system-esp.sh').read_text()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'bin').mkdir()
+            mounts = root / 'mounts'
+            (root / 'bin/mountpoint').write_text('#!/bin/sh\nexit 1\n')
+            (root / 'bin/mount').write_text(f'#!/bin/sh\necho "$*" >> {mounts}\n')
+            for tool in ('mountpoint', 'mount'):
+                (root / 'bin' / tool).chmod(0o755)
+            chosen = root / 'chosen'
+            chosen.mkdir()
+            (chosen / 'aurora,efi-system-partition').write_bytes(b'   \0')
+            (chosen / 'asahi,efi-system-partition').write_bytes(b'12345678-1234-1234-1234-123456789abc\0')
+            script = (
+                helper.replace('/proc/device-tree/chosen', str(chosen))
+                .replace('/boot/efi/.builder', str(root / 'boot/efi/.builder'))
+                .replace('/boot/.builder', str(root / 'boot/.builder'))
+                .replace('for bootmnt in /boot/efi /boot;', f'for bootmnt in {root / "boot/efi"} {root / "boot"};')
+            )
+            env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}')
+            r = subprocess.run(['bash', '-ec', f'{script}\nmount_sys_esp {root / "mp"}'],
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(mounts.read_text().strip(),
+                             f'PARTUUID=12345678-1234-1234-1234-123456789abc {root / "mp"}')
+
+            # Without DT properties, /boot/efi/aurora is recognized.
+            (chosen / 'aurora,efi-system-partition').unlink()
+            (chosen / 'asahi,efi-system-partition').unlink()
+            (root / 'boot/efi/aurora').mkdir(parents=True)
+            mounts.unlink()
+            r = subprocess.run(['bash', '-ec', f'{script}\nmount_sys_esp {root / "mp"}'],
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(mounts.read_text().strip(), f'--bind {root / "boot/efi"} {root / "mp"}')
+
+    def test_update_aura_serializes_with_legacy_m1n1_lock(self):
+        script = (ROOT / 'packages/update-aura/update-aura').read_text()
+        start = script.index('mkdir -p /run/lock\n')
+        end = script.index('# A package transaction that removes kernels')
+        lock_block = script[start:end]
+        self.assertIn('exec 9>/run/lock/update-aura.lock', lock_block)
+        self.assertIn('exec 8>/run/lock/update-m1n1.lock', lock_block)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lock_dir = Path(tmp) / 'run/lock'
+            probe = lock_block.replace('/run/lock', str(lock_dir)) + 'printf "ACQUIRED\\n"\n'
+            r = subprocess.run(['bash', '-euo', 'pipefail', '-c', probe],
+                               capture_output=True, text=True, timeout=5)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.strip(), 'ACQUIRED')
+
+            for held_name in ('update-aura.lock', 'update-m1n1.lock'):
+                with self.subTest(held=held_name):
+                    held_path = lock_dir / held_name
+                    held_path.parent.mkdir(parents=True, exist_ok=True)
+                    with open(held_path, 'wb') as fh:
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                        try:
+                            with self.assertRaises(subprocess.TimeoutExpired):
+                                subprocess.run(['bash', '-euo', 'pipefail', '-c', probe],
+                                               capture_output=True, text=True, timeout=0.3)
+                        finally:
+                            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 if __name__ == '__main__':

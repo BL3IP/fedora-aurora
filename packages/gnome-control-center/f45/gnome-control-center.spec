@@ -16,12 +16,17 @@
 
 Name:           gnome-control-center
 Version:        51.1
-Release:        1%{?dist}.aurora2
+Release:        1%{?dist}.aurora8
 Summary:        Utilities to configure the GNOME desktop
 
 License:        GPL-2.0-or-later AND CC0-1.0
 URL:            https://gitlab.gnome.org/GNOME/gnome-control-center/
 Source0:        https://download.gnome.org/sources/%{name}/%{gnome_major_version}/%{name}-%{gnome_tarball_version}.tar.xz
+
+Source1:        cc-click-level.h
+Source2:        aurora-trackpad-click
+Source3:        org.aurorasilicon.trackpad.policy
+Source4:        65-aurora-trackpad-level.rules
 
 # Aurora: Night Light switch for the ambient white point
 Patch0:         0001-display-ambient-white-point-switch.patch
@@ -29,8 +34,18 @@ Patch0:         0001-display-ambient-white-point-switch.patch
 # Aurora: touchpad scroll speed slider (org.gnome.desktop.peripherals.touchpad scroll-speed)
 Patch1:         0002-mouse-Add-a-touchpad-scroll-speed-slider.patch
 
+# Aurora: host-driven Force Touch presets
+Patch2:         0003-mouse-Offer-host-trackpad-click-levels.patch
+
+# Upstream GNOME #3842 (f499bf38): restore bolt D-Bus property nicks broken in 51.1
+Patch3:         0004-privacy-bolt-Restore-the-D-Bus-property-names-in-the.patch
+
 %gnome_check_version
 
+Patch4:         device-security.patch
+Requires:       fwupd >= 2.1.10-1%{?dist}.aurora1
+
+BuildRequires:  systemd-rpm-macros
 BuildRequires:  blueprint-compiler >= %{blueprint_compiler_version}
 BuildRequires:  desktop-file-utils
 BuildRequires:  docbook-style-xsl libxslt
@@ -104,6 +119,8 @@ Requires: colord
 # For the printers panel
 Requires: cups-pk-helper
 Requires: dbus
+Requires: /usr/bin/pkexec
+Requires: python3
 # For the user languages
 Requires: iso-codes
 %if %{with malcontent}
@@ -161,6 +178,7 @@ utilities.
 
 %prep
 %autosetup -p1 -n %{name}-%{gnome_tarball_version}
+install -m644 %{SOURCE1} panels/mouse/cc-click-level.h
 
 %build
 %meson \
@@ -184,6 +202,10 @@ utilities.
 
 %install
 %meson_install
+install -Dm755 %{SOURCE2} %{buildroot}%{_libexecdir}/aurora-trackpad-click
+install -Dm644 %{SOURCE3} %{buildroot}%{_datadir}/polkit-1/actions/org.aurorasilicon.trackpad.policy
+install -Dm644 %{SOURCE4} %{buildroot}%{_udevrulesdir}/65-aurora-trackpad-level.rules
+install -d %{buildroot}%{_localstatedir}/lib/aurora-trackpad
 
 # We do want this
 mkdir -p $RPM_BUILD_ROOT%{_datadir}/gnome/wm-properties
@@ -198,6 +220,10 @@ rm -rf $RPM_BUILD_ROOT%{_datadir}/gnome/cursor-fonts
 %license COPYING
 %doc NEWS README.md
 %{_bindir}/gnome-control-center
+%{_libexecdir}/aurora-trackpad-click
+%{_datadir}/polkit-1/actions/org.aurorasilicon.trackpad.policy
+%{_udevrulesdir}/65-aurora-trackpad-level.rules
+%dir %{_localstatedir}/lib/aurora-trackpad
 %{_datadir}/applications/*.desktop
 %{_datadir}/bash-completion/completions/gnome-control-center
 %{_datadir}/dbus-1/services/org.gnome.Settings.SearchProvider.service
@@ -228,6 +254,13 @@ rm -rf $RPM_BUILD_ROOT%{_datadir}/gnome/cursor-fonts
 %dir %{_datadir}/gnome/wm-properties
 
 %changelog
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora4
+- Backport upstream GNOME #3842 (f499bf38) restoring bolt D-Bus property names
+  in GParamSpec nicks so Privacy > Thunderbolt detects active boltd domains
+
+* Sat Dec 12 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora3
+- Offer Light, Medium and Firm on host-controlled Force Touch trackpads
+
 * Wed Dec 02 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora2
 - Add an "Adapt to Ambient Light" switch on the Displays Night Light page,
   shown when a light sensor reports colour. The daemon's live

@@ -1,6 +1,6 @@
 Name: plymouth-theme-aurora
 Version: 1
-Release: 12%{?dist}
+Release: 13%{?dist}
 Summary: Aurora boot splash: the bootloader's logo, kept in place, with the distribution's branding
 # The spinner and watermark images come from the distribution's spinner theme
 # (ImageDir); this package adds the script, aura's logos, and native 1x/2x
@@ -159,11 +159,23 @@ fi
 flag=%{_localstatedir}/lib/rpm-state/plymouth-theme-aurora-initrd
 if [ -e $flag ]; then
   rm -f $flag
-  # A failed rebuild leaves the previous initramfs in place: say so, and
-  # fail the scriptlet so the package manager reports it.
-  if [ -d /run/systemd/system ] && ! dracut -f --regenerate-all; then
-    echo 'plymouth-theme-aurora: rebuilding the initramfs failed; the splash changes once "dracut -f --regenerate-all" succeeds' >&2
-    exit 1
+  # Rebuild only the initramfs images that exist. A kernel whose boot files
+  # kernel-install has not written yet gets its initramfs, with this theme,
+  # when it does; "dracut --regenerate-all" would guess a location for it
+  # (/boot/efi/<machine-id>/<version>) and fail. A failed rebuild leaves the
+  # previous initramfs in place and must not fail the update: say so.
+  if [ -d /run/systemd/system ]; then
+    failed=
+    for modules in /usr/lib/modules/*/; do
+      kver=$(basename "$modules")
+      image=/boot/initramfs-$kver.img
+      [ -f "$image" ] || continue
+      [ -e "${modules}modules.dep" ] || [ -e "${modules}modules.dep.bin" ] || continue
+      dracut -f "$image" "$kver" || failed="$failed $kver"
+    done
+    if [ -n "$failed" ]; then
+      echo "plymouth-theme-aurora: could not rebuild the initramfs of kernel(s)$failed; they show the previous splash until \"sudo dracut -f --kver <version>\" succeeds" >&2
+    fi
   fi
 fi
 
@@ -194,6 +206,12 @@ fi
 %{_prefix}/lib/dracut/modules.d/96aurora-plymouth
 
 %changelog
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-13
+- Rebuild only the initramfs images that exist in /boot, never fail the
+  update over a rebuild: "dracut -f --regenerate-all" also built images for
+  kernels kernel-install had not finished, at /boot/efi/<machine-id>, failed,
+  and failed the package transaction.
+
 * Sun Dec 06 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-12
 - Ship native 1x and 2x Aurora password prompt assets (entry field, lock icon,
   and passphrase bullet) instead of upscaling the stock spinner theme assets.

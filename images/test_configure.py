@@ -42,11 +42,16 @@ class ConfigureTests(unittest.TestCase):
           <preferences><release-version>44</release-version><rpm-check-signatures>true</rpm-check-signatures></preferences>
           <include from="this://./repositories/asahi.xml"/></image>''')
         for path, (profile, _) in configure.PACKAGES.items():
+            extra_profiles = "".join(
+                f'<profile name="{extra}"/>'
+                for extra, _ in configure.PROFILE_PACKAGES.get(path, [])
+            )
             (cls.source / path).write_text(
-                f'<image><profiles><profile name="{profile}"/></profiles>'
+                f'<image><profiles><profile name="{profile}"/>{extra_profiles}</profiles>'
                 f'<packages type="image" profiles="{profile}"><package name="kernel-16k"/>'
                 '<package name="fedora-release-kde"/><package name="mesa-dri-drivers"/>'
                 '<package name="dracut-asahi"/><package name="linux-firmware-vendor"/>'
+                '<ignore name="linux-firmware"/>'
                 '<ignore name="amd-gpu-firmware"/><ignore name="intel-gpu-firmware"/>'
                 '<ignore name="nvidia-gpu-firmware"/><ignore name="iwlwifi-mvm-firmware"/>'
                 '<ignore name="qcom-firmware"/><ignore name="dracut-config-rescue"/></packages></image>')
@@ -141,6 +146,7 @@ class ConfigureTests(unittest.TestCase):
                 self.assertIn("mesa-aurora-libOpenCL", names)
                 self.assertIn("aurora-flatpak-gl", names)
                 self.assertIn("libva-v4l2-request-avd", names)
+                self.assertIn("libavcodec-freeworld", names)
                 exclusions = {n.get("name") for p in out.rglob("*.xml")
                               for n in ET.parse(p).getroot().iter("ignore")}
                 self.assertTrue(set(configure.STOCK_FIRMWARE) <= exclusions)
@@ -164,9 +170,9 @@ class ConfigureTests(unittest.TestCase):
         types = {path.stem: ET.parse(path).getroot().find("preferences/type")
                  for path in (out / "platforms").glob("*.xml")}
         self.assertEqual(types["workstation"].get("kernelcmdline"),
-                         "rhgb quiet loglevel=3 rd.udev.log_level=3 systemd.show_status=auto user4k=on")
+                         "rhgb quiet loglevel=3 rd.udev.log_level=3 systemd.show_status=auto")
         self.assertEqual(types["minimal"].get("kernelcmdline"),
-                         "quiet loglevel=3 rd.udev.log_level=3 systemd.show_status=auto user4k=on")
+                         "quiet loglevel=3 rd.udev.log_level=3 systemd.show_status=auto")
         self.assertEqual(types["minimal"].get("rootfs_label"), "AURORA_ROOT")
 
     def test_every_profile_ships_the_page_size_launcher(self):
@@ -180,7 +186,8 @@ class ConfigureTests(unittest.TestCase):
                 arguments = {argument for p in (out / "platforms").glob("*.xml")
                              for node in ET.parse(p).getroot().iter("type")
                              for argument in node.get("kernelcmdline", "").split()}
-                self.assertIn("user4k=on", arguments)
+                # The kernel turns 4K userspace on by itself; no argument.
+                self.assertFalse({a for a in arguments if a.startswith("user4k=")})
         script = (self.root / "userpages-fedora-minimal/config.sh").read_text()
         check = script[script.index("# Every profile runs programs with 4K pages"):script.rindex("\nexit 0\n")]
         bindir = self.root / "userpages-bin"
@@ -435,6 +442,12 @@ class ConfigureTests(unittest.TestCase):
         self.assertTrue(accepted())
         (units / "kmsconvt@.service").touch()
         self.assertFalse(accepted())
+        kmscon_template_dropin = units / "kmsconvt@.service.d/aurora-firstboot.conf"
+        kmscon_template_dropin.parent.mkdir()
+        kmscon_template_dropin.touch()
+        self.assertTrue(accepted())
+        kmscon_template_dropin.unlink()
+        self.assertFalse(accepted())
         kmscon_dropin = units / "kmsconvt@tty1.service.d/aurora-firstboot.conf"
         kmscon_dropin.parent.mkdir()
         kmscon_dropin.touch()
@@ -459,6 +472,80 @@ class ConfigureTests(unittest.TestCase):
         self.assertLessEqual({"gamemode", "aurora-gamemode"}, desktop_packages)
         base = ET.parse(output / "components/base.xml").getroot()
         self.assertFalse({"gamemode", "aurora-gamemode"} & {n.get("name") for n in base.iter("package")})
+
+    def test_tg3_firmware_is_common_without_split_firmware(self):
+        for release in ("44", "45"):
+            with self.subTest(release=release):
+                output = self.root / f"tg3-{release}"
+                self.prepare(output, profile="fedora-minimal", lock={**self.lock, "fedora_release": release})
+                base = ET.parse(output / "components/base.xml")
+                common = base.findall(".//packages[@profiles='Common']")
+                self.assertTrue(any(g.find("package[@name='linux-firmware']") is not None for g in common))
+                excluded = {n.get("name") for g in common for n in g.iter("ignore")}
+                self.assertNotIn("linux-firmware", excluded)
+                self.assertLessEqual({"brcmfmac-firmware", "iwlwifi-mvm-firmware", "cirrus-audio-firmware",
+                                      "amd-ucode-firmware"}, excluded)
+
+    def test_mpv_defaults_are_fedora_45_desktop_only(self):
+        component = "components/desktop-environments.xml"
+        for release in ("44", "45"):
+            with self.subTest(release=release):
+                output = self.root / f"mpv-{release}"
+                receipt = self.prepare(output, lock={**self.lock, "fedora_release": release})
+                groups = ET.parse(output / component).iter("packages")
+                profiles = [group.get("profiles") for group in groups
+                            if group.find("package[@name='aurora-mpv-defaults']") is not None]
+                self.assertEqual(profiles, ["DesktopCommon"] if release == "45" else [])
+                self.assertEqual("aurora-mpv-defaults" in receipt["packages"][component], release == "45")
+                base = ET.parse(output / "components/base.xml")
+                self.assertIsNone(base.find(".//package[@name='aurora-mpv-defaults']"))
+
+    def test_gnome_images_ship_extensions_app(self):
+        component = "components/desktop-environments.xml"
+        for release in ("44", "45"):
+            with self.subTest(release=release):
+                output = self.root / f"gnome-ext-{release}"
+                receipt = self.prepare(output, profile="fedora-gnome",
+                                       lock={**self.lock, "fedora_release": release})
+                groups = ET.parse(output / component).iter("packages")
+                profiles = [group.get("profiles") for group in groups
+                            if group.find("package[@name='gnome-extensions-app']") is not None]
+                self.assertEqual(profiles, ["GNOME-Desktop"])
+                self.assertIn("gnome-extensions-app", receipt["packages"][component])
+                base = ET.parse(output / "components/base.xml")
+                self.assertIsNone(base.find(".//package[@name='gnome-extensions-app']"))
+
+        output = self.root / "gnome-ext-check"
+        self.prepare(output, profile="fedora-gnome")
+        image = self.root / "gnome-ext-root"
+        units = image / "usr/lib/systemd/system"
+        units.mkdir(parents=True)
+        (units / "gdm.service").touch()
+        sessions = image / "usr/share/gnome-session/sessions"
+        sessions.mkdir(parents=True)
+        (sessions / "gnome-initial-setup.session").touch()
+        kernel = image / "usr/lib/modules/fixture/config"
+        kernel.parent.mkdir(parents=True)
+        kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
+        config = output / "config.sh"
+        config.write_text(config.read_text().replace("/usr/lib/systemd/system", str(units))
+                          .replace("/usr/share/gnome-session/sessions", str(sessions))
+                          .replace("/usr/lib/modules/", str(image / "usr/lib/modules") + "/")
+                          .replace("/etc/xdg/autostart", str(image / "etc/xdg/autostart")))
+        commands = self.root / "gnome-ext-commands"
+        self.mock_image_commands(commands, "printf 'enabled\\n'\n")
+        (commands / "rpm").write_text(
+            '#!/bin/sh\nif [ "$1" = "-q" ] && [ "$2" = "gnome-extensions-app" ]; then exit "${MOCK_EXT_RC:-0}"; fi\nexit 0\n'
+        )
+        (commands / "rpm").chmod(0o755)
+        env = {**os.environ, "PATH": f"{commands}:{os.environ['PATH']}"}
+        res_fail = subprocess.run(["bash", str(config)], env={**env, "MOCK_EXT_RC": "1"},
+                                  capture_output=True, text=True)
+        self.assertNotEqual(res_fail.returncode, 0)
+        self.assertIn("gnome-extensions-app", res_fail.stderr)
+        res_ok = subprocess.run(["bash", str(config)], env={**env, "MOCK_EXT_RC": "0"},
+                                capture_output=True, text=True)
+        self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
 
     def test_image_rejects_a_stale_kernel_before_export(self):
         output = self.root / "kernel-gate"
@@ -560,8 +647,13 @@ class ConfigureTests(unittest.TestCase):
             path = source / "components/desktop-environments.xml"
             path.write_text(path.read_text().replace('name="DesktopCommon"', 'name="Desktop"'))
 
+        def rename_gnome_profile(source):
+            path = source / "components/desktop-environments.xml"
+            path.write_text(path.read_text().replace('name="GNOME-Desktop"', 'name="GNOME"'))
+
         for name, edit, message in (("no-units", drop_units, "first-boot units"),
-                                    ("no-desktop", rename_profile, "DesktopCommon")):
+                                    ("no-desktop", rename_profile, "DesktopCommon"),
+                                    ("no-gnome", rename_gnome_profile, "GNOME-Desktop")):
             with self.subTest(name=name):
                 source, lock = self.variant(f"upstream-{name}", edit)
                 with self.assertRaisesRegex(ValueError, message):

@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 63%{?dist}
+Release: 83%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -23,6 +23,10 @@ Requires: kernel-aurora aura uboot-aurora aurora-release aurora-logos aurora-fir
 # upgraded (images also list both). Weak: `dnf remove aurora-gamemode gamemode`
 # keeps them off.
 Recommends: (aurora-gamemode if (plasma-workspace or gnome-shell))
+Recommends: (aurora-avd-codecs if libva-v4l2-request-avd)
+%if 0%{?fedora} >= 45
+Recommends: (aurora-mpv-defaults = %{version}-%{release} if (plasma-workspace or gnome-shell))
+%endif
 
 Source100: README
 Source101: aurora-platform-core.conf
@@ -50,7 +54,6 @@ Source122: aurora-kdump.service.conf
 Source123: aurora-kdump-setup
 Source124: aurora-kdump-clock-module-setup.sh
 Source125: aurora-kdump-clock.sh
-Source126: 60-aurora-t6041-trackpad.quirks
 Source127: aurora-power-defaults.service
 Source128: aurora-irq-steerable
 Source129: 60_aurora-apple-keys.gschema.override
@@ -61,6 +64,31 @@ Source137: 50-aurora-oomd.conf
 Source138: 50-aurora-user-slice-protect.conf
 Source139: 50-aurora-session-protect-user-service.conf
 Source140: 50-aurora-session-protect.conf
+Source141: mpv.conf
+Source142: aurora-wifi-regdom
+Source143: aurora-wifi-regdom.service
+Source144: aurora-wifi-regdom.timer
+Source145: 65-aurora-wifi-regdom.rules
+Source146: aurora-topbar-extension.js
+Source147: aurora-topbar-geometry.js
+Source148: aurora-topbar-stylesheet.css
+Source149: aurora-topbar-metadata.json
+Source150: 60_aurora-topbar.gschema.override
+Source151: aurora-topbar-prefs.js
+Source152: org.gnome.shell.extensions.aurora-topbar.gschema.xml
+Source153: aurora-gnome-topbar-enable
+Source154: aurora-gnome-topbar-enable.service
+Source155: 60-aurora-topbar-gdm.dconf
+Source156: 60-aurora-topbar-gdm.locks
+Source157: aurora-gdm-monitors-sync
+Source158: 60-aurora-gdm-monitors-sync-gdm.conf
+Source159: 60-aurora-gdm-monitors-sync-user.conf
+Source160: 99-aurora-mthp-2m.conf
+Source161: 90-aurora-mount-ratelimit.conf
+Source162: 66-aurora-ddc-i2c.rules
+Source163: 90-aurora-shutdown-timeouts.conf
+Source164: 90-aurora-user-shutdown-timeouts.conf
+Source165: 63-aurora-wake-usb-hid.rules
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -119,10 +147,15 @@ Requires: aurora-repos
 Requires: bolt
 Requires: tuned
 Requires: aurora-power-budget
+Requires: aurora-cec
 # Wake for network access (magic packet) follows the power adapter.
 Requires: ethtool iw
 Requires: python3
 Requires: (aurora-platform-selinux = %{version}-%{release} if selinux-policy-%{selinuxtype})
+# Split GNOME's top-bar date and time around the display notch or cutout on
+# Apple silicon laptops; no-op on notchless displays, cropped mode, or external
+# primary monitors. Weak: `dnf remove aurora-gnome-topbar` keeps it off.
+Recommends: (aurora-gnome-topbar = %{version}-%{release} if gnome-shell)
 
 %description core
 The Apple Silicon hardware services that every Aurora system needs: the
@@ -173,6 +206,32 @@ Requires: mt7xxx-firmware realtek-firmware
 Firmware for optional wireless network and Bluetooth adapters. Built-in Mac
 Wi-Fi and Bluetooth use firmware provisioned for the target Mac by Aurora.
 
+%if 0%{?fedora} >= 45
+%package -n aurora-mpv-defaults
+Summary: mpv hardware decoding defaults for Aurora desktops
+Requires: mpv
+
+%description -n aurora-mpv-defaults
+Install mpv with automatic selection of a safe hardware decoder.
+System and user configuration can override the default.
+%endif
+
+%package -n aurora-gnome-topbar
+Summary: Split GNOME top bar around Apple silicon display cutouts
+License: GPL-2.0-or-later
+Requires: gnome-shell >= 50
+Requires: glib2 python3
+
+%description -n aurora-gnome-topbar
+GNOME Shell extension (aurora-topbar@aurorasilicon.org) that splits the
+top-bar date and time around the display notch or camera cutout using the
+panel's real aperture geometry, keeping both sides clear of the capture
+privacy indicator, and optionally sizes the top bar to enclose the cutout
+band for the active resolution and display scale across user sessions, the
+GDM login screen, and the lock screen. On notchless displays, cropped
+(notch-hidden) mode, or external primary monitors it leaves GNOME's centred
+clock and top-bar height unchanged.
+
 %prep
 %setup -q -c -T
 cp -p %{SOURCE109} .
@@ -185,6 +244,9 @@ bzip2 -9 %{modulename}.pp
 install -Dpm0644 %{modulename}.pp.bz2 \
     %{buildroot}%{_datadir}/selinux/packages/%{selinuxtype}/%{modulename}.pp.bz2
 install -Dm644 %{SOURCE100} %{buildroot}%{_docdir}/aurora-platform/README
+%if 0%{?fedora} >= 45
+install -Dm644 %{SOURCE141} %{buildroot}%{_sysconfdir}/mpv/mpv.conf
+%endif
 install -Dm644 %{SOURCE101} %{buildroot}%{_sysconfdir}/dnf/protected.d/aurora-platform-core.conf
 install -Dm644 %{SOURCE102} %{buildroot}%{_unitdir}/var-swap-swapfile2.swap.d/50-after-swapfile.conf
 install -Dm644 %{SOURCE110} %{buildroot}%{_unitdir}/irqbalance.service.d/50-aurora-irqbalance.conf
@@ -204,13 +266,37 @@ install -Dm644 %{SOURCE112} %{buildroot}%{_prefix}/lib/tuned/profiles/aurora-per
 install -Dm755 %{SOURCE113} %{buildroot}%{_libexecdir}/aurora/aurora-ppd-config
 install -Dm755 %{SOURCE115} %{buildroot}%{_libexecdir}/aurora/aurora-wake-for-network
 install -Dm644 %{SOURCE116} %{buildroot}%{_udevrulesdir}/63-aurora-wake-for-network.rules
+install -Dm644 %{SOURCE165} %{buildroot}%{_udevrulesdir}/63-aurora-wake-usb-hid.rules
+install -Dm755 %{SOURCE142} %{buildroot}%{_libexecdir}/aurora/aurora-wifi-regdom
+install -Dm644 %{SOURCE143} %{buildroot}%{_unitdir}/aurora-wifi-regdom.service
+install -Dm644 %{SOURCE144} %{buildroot}%{_unitdir}/aurora-wifi-regdom.timer
+install -Dm644 %{SOURCE145} %{buildroot}%{_udevrulesdir}/65-aurora-wifi-regdom.rules
+install -Dm644 %{SOURCE162} %{buildroot}%{_udevrulesdir}/66-aurora-ddc-i2c.rules
+install -d %{buildroot}%{_unitdir}/multi-user.target.wants
+ln -s ../aurora-wifi-regdom.service %{buildroot}%{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.service
+ln -s ../aurora-wifi-regdom.timer %{buildroot}%{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.timer
 install -Dm644 %{SOURCE120} %{buildroot}%{_udevrulesdir}/64-aurora-trackpad-clicks.rules
 # /dev/accel (the Neural Engine) for the accel group and the local session
 # user, instead of systemd's mode 0666; rpm creates the group from sysusers.d.
 install -Dm644 %{SOURCE130} %{buildroot}%{_udevrulesdir}/70-aurora-accel.rules
 install -Dm644 %{SOURCE131} %{buildroot}%{_sysusersdir}/aurora-accel.conf
-install -Dm644 %{SOURCE126} %{buildroot}%{_datadir}/libinput/60-aurora-t6041-trackpad.quirks
 install -Dm644 %{SOURCE129} %{buildroot}%{_datadir}/glib-2.0/schemas/60_aurora-apple-keys.gschema.override
+install -Dm644 %{SOURCE146} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/extension.js
+install -Dm644 %{SOURCE147} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/geometry.js
+install -Dm644 %{SOURCE148} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/stylesheet.css
+install -Dm644 %{SOURCE149} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/metadata.json
+install -Dm644 %{SOURCE151} %{buildroot}%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/prefs.js
+install -Dm644 %{SOURCE150} %{buildroot}%{_datadir}/glib-2.0/schemas/60_aurora-topbar.gschema.override
+install -Dm644 %{SOURCE152} %{buildroot}%{_datadir}/glib-2.0/schemas/org.gnome.shell.extensions.aurora-topbar.gschema.xml
+install -Dm755 %{SOURCE153} %{buildroot}%{_libexecdir}/aurora-gnome-topbar-enable
+install -Dm644 %{SOURCE154} %{buildroot}%{_userunitdir}/aurora-gnome-topbar-enable.service
+mkdir -p %{buildroot}%{_userunitdir}/graphical-session-pre.target.wants
+ln -s ../aurora-gnome-topbar-enable.service %{buildroot}%{_userunitdir}/graphical-session-pre.target.wants/aurora-gnome-topbar-enable.service
+install -Dm644 %{SOURCE155} %{buildroot}%{_sysconfdir}/dconf/db/gdm.d/60-aurora-topbar
+install -Dm644 %{SOURCE156} %{buildroot}%{_sysconfdir}/dconf/db/gdm.d/locks/60-aurora-topbar
+install -Dm755 %{SOURCE157} %{buildroot}%{_libexecdir}/aurora-gdm-monitors-sync
+install -Dm644 %{SOURCE158} %{buildroot}%{_unitdir}/gdm.service.d/60-aurora-gdm-monitors-sync.conf
+install -Dm644 %{SOURCE159} %{buildroot}%{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 install -Dm644 %{SOURCE127} %{buildroot}%{_unitdir}/aurora-power-defaults.service
 # Wanted by sysinit.target itself: a preset would not reach Macs that
 # already have aurora-platform-core. ConditionFirmware skips machines that
@@ -218,11 +304,15 @@ install -Dm644 %{SOURCE127} %{buildroot}%{_unitdir}/aurora-power-defaults.servic
 install -d %{buildroot}%{_unitdir}/sysinit.target.wants
 ln -s ../aurora-power-defaults.service %{buildroot}%{_unitdir}/sysinit.target.wants/aurora-power-defaults.service
 install -Dm644 %{SOURCE118} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
+install -Dm644 %{SOURCE161} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
+install -Dm644 %{SOURCE163} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf
+install -Dm644 %{SOURCE162} %{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf
 install -Dm644 %{SOURCE137} %{buildroot}%{_prefix}/lib/systemd/user/app.slice.d/50-aurora-oomd.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE139} %{buildroot}%{_unitdir}/user@.service.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE140} %{buildroot}%{_prefix}/lib/systemd/user/session.slice.d/50-aurora-session-protect.conf
+install -Dm644 %{SOURCE160} %{buildroot}%{_tmpfilesdir}/99-aurora-mthp-2m.conf
 install -Dm644 %{SOURCE121} %{buildroot}%{_prefix}/lib/kdump/dracut.conf.d/99-zz-aurora.conf
 install -Dm644 %{SOURCE122} %{buildroot}%{_unitdir}/kdump.service.d/50-aurora-kdump.conf
 install -Dm755 %{SOURCE123} %{buildroot}%{_libexecdir}/aurora/aurora-kdump-setup
@@ -238,6 +328,7 @@ install -Dm755 %{SOURCE125} %{buildroot}%{_prefix}/lib/dracut/modules.d/99aurora
 if [ -S /run/udev/control ] && ! systemd-detect-virt -q --chroot; then
   udevadm control --reload >/dev/null 2>&1 || :
   udevadm trigger --action=add --subsystem-match=accel >/dev/null 2>&1 || :
+  udevadm trigger --action=add --subsystem-match=i2c-dev >/dev/null 2>&1 || :
 fi
 # Fedora's flicker-free GRUB output, once per system; see the script.
 %{_libexecdir}/aurora/aurora-grub-console || :
@@ -290,6 +381,16 @@ fi
 %posttrans selinux
 %selinux_relabel_post -s %{selinuxtype}
 
+%post -n aurora-gnome-topbar
+if [ -x %{_bindir}/dconf ]; then
+  %{_bindir}/dconf update >/dev/null 2>&1 || :
+fi
+
+%postun -n aurora-gnome-topbar
+if [ -x %{_bindir}/dconf ]; then
+  %{_bindir}/dconf update >/dev/null 2>&1 || :
+fi
+
 %files
 %{_docdir}/aurora-platform/
 
@@ -301,22 +402,32 @@ fi
 %{_libexecdir}/aurora/aurora-irq-steerable
 %{_unitdir}/aurora-power-defaults.service
 %{_unitdir}/sysinit.target.wants/aurora-power-defaults.service
+%{_unitdir}/aurora-wifi-regdom.service
+%{_unitdir}/aurora-wifi-regdom.timer
+%{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.service
+%{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.timer
 %{_udevrulesdir}/61-aurora-dmi-id.rules
 %{_udevrulesdir}/62-aurora-gpu-render-only.rules
 %{_udevrulesdir}/63-aurora-wake-for-network.rules
+%{_udevrulesdir}/63-aurora-wake-usb-hid.rules
 %{_udevrulesdir}/64-aurora-trackpad-clicks.rules
+%{_udevrulesdir}/65-aurora-wifi-regdom.rules
+%{_udevrulesdir}/66-aurora-ddc-i2c.rules
 %{_udevrulesdir}/70-aurora-accel.rules
 %{_sysusersdir}/aurora-accel.conf
-%{_datadir}/libinput/60-aurora-t6041-trackpad.quirks
 %{_datadir}/glib-2.0/schemas/60_aurora-apple-keys.gschema.override
 %{_udevhwdbdir}/60-aurora-dmi-vendor.hwdb
 %{_udevhwdbdir}/60-aurora-gpu-switcheroo.hwdb
 %{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
+%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
+%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf
+%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf
 %{_prefix}/lib/systemd/user/app.slice.d/50-aurora-oomd.conf
 %{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 %{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
 %{_unitdir}/user@.service.d/50-aurora-session-protect.conf
 %{_prefix}/lib/systemd/user/session.slice.d/50-aurora-session-protect.conf
+%{_tmpfilesdir}/99-aurora-mthp-2m.conf
 %{_prefix}/lib/dracut/modules.d/91aurora-usb4/
 %{_prefix}/lib/dracut/modules.d/91aurora-early-kms/
 %{_prefix}/lib/dracut/dracut.conf.d/90-aurora-ane.conf
@@ -324,6 +435,7 @@ fi
 %{_libexecdir}/aurora/aurora-grub-uuid
 %{_libexecdir}/aurora/aurora-ppd-config
 %{_libexecdir}/aurora/aurora-wake-for-network
+%{_libexecdir}/aurora/aurora-wifi-regdom
 %dir %{_prefix}/lib/tuned/profiles/aurora-performance
 %{_prefix}/lib/tuned/profiles/aurora-performance/tuned.conf
 
@@ -340,7 +452,150 @@ fi
 
 %files -n aurora-extra-hardware-firmware
 
+%if 0%{?fedora} >= 45
+%files -n aurora-mpv-defaults
+%dir %{_sysconfdir}/mpv
+%config(noreplace) %{_sysconfdir}/mpv/mpv.conf
+%endif
+
+%files -n aurora-gnome-topbar
+%dir %{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org
+%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/extension.js
+%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/geometry.js
+%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/stylesheet.css
+%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/metadata.json
+%{_datadir}/gnome-shell/extensions/aurora-topbar@aurorasilicon.org/prefs.js
+%{_datadir}/glib-2.0/schemas/60_aurora-topbar.gschema.override
+%{_datadir}/glib-2.0/schemas/org.gnome.shell.extensions.aurora-topbar.gschema.xml
+%{_libexecdir}/aurora-gnome-topbar-enable
+%{_userunitdir}/aurora-gnome-topbar-enable.service
+%dir %{_userunitdir}/graphical-session-pre.target.wants
+%{_userunitdir}/graphical-session-pre.target.wants/aurora-gnome-topbar-enable.service
+%dir %{_sysconfdir}/dconf/db/gdm.d
+%dir %{_sysconfdir}/dconf/db/gdm.d/locks
+%{_sysconfdir}/dconf/db/gdm.d/60-aurora-topbar
+%{_sysconfdir}/dconf/db/gdm.d/locks/60-aurora-topbar
+%{_libexecdir}/aurora-gdm-monitors-sync
+%dir %{_unitdir}/gdm.service.d
+%{_unitdir}/gdm.service.d/60-aurora-gdm-monitors-sync.conf
+%{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
+
 %changelog
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-83
+- Match drm/aurora (drm_aurora) and per-generation drm/asahi platform drivers
+  (aurora-g15, aurora-g16, aurora-g18) in 62-aurora-gpu-render-only.rules.
+
+* Tue Dec 15 2026 Diljit Singh <hey@djdev.me> - 44-82
+- Extend aurora-wake-for-network to enable sysfs power/wakeup (including parent
+  USB devices for USB-C Ethernet) and fall back to wake-on-anything WoWLAN on
+  Apple Centauri N1 Wi-Fi; add 63-aurora-wake-usb-hid.rules to enable remote
+  wakeup on USB HID devices (mice, trackpads, non-boot keyboards).
+
+* Tue Dec 15 2026 Dj <dj@aurorasilicon.org> - 44-80
+- Ship 66-aurora-ddc-i2c.rules to grant active-session uaccess on apple-drm DDC
+  I2C buses while keeping internal i2c-apple SMBus buses root-only.
+
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-79
+- Ship /usr/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf raising
+  SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST to 50 so early boot mounts do not trip
+  systemd's 5/s mount-monitor-dispatch throttle twice (~1.15 s boot speedup).
+
+* Mon Dec 14 2026 Erik Bourget <erik@ebourget.net> - 44-78
+- Retire the board-specific libinput palm override.
+
+* Mon Dec 14 2026 AxxzyWasTaken <axxzytte@gmail.com> - 44-77
+- Ship /usr/lib/tmpfiles.d/99-aurora-mthp-2m.conf in aurora-platform-core to
+  demote 32 MiB PMD THP to madvise, enable 2 MiB contpte mTHP unconditionally,
+  and cap khugepaged/max_ptes_none at 256 on 16 KiB Apple Silicon kernels
+  without disturbing global THP or 64 KiB mTHP for user4k.
+
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-76
+- aurora-gnome-topbar: read /sys/class/drm/cardN-eDP-M/panel_geometry
+  safe_area_top_insets (with corner_radius + scanout_offset_y derivation
+  fallback) and pad the left and right top-bar boxes inward clear of rounded
+  display corners across all built-in panel classes (including cutout-less
+  rounded panels), falling back to zero padding when the ABI is absent, in
+  notch-hidden mode, rotated, or on external/cloned primary displays.
+
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-75
+- aurora-gnome-topbar: compute native-to-logical scale for live kernel
+  capture_indicator on cutout-less panels from logical_width / native_panel_width
+  so fractional scaling and display-controller scaled HiDPI modes keep the
+  dot keepout centred accurately.
+
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-74
+- aurora-gnome-topbar: tighten dot-to-pill clearance and split-button horizontal
+  padding (6 px) so a live kernel capture dot sits centred in its slot with ~1
+  dot-width of breathing space before the clock text and zero hover overlap.
+- aurora-gnome-topbar: add gsettings key layout ('split' default, 'right' legacy
+  clock beside system icons) with a selector in extension preferences.
+
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-73
+- aurora-gnome-topbar: dynamically read /sys/class/drm/cardN-eDP-M/capture_indicator
+  and listen for DRM uevents to reserve space around the active kernel capture
+  privacy indicator (dot/outline/bar) without polling, falling back cleanly when
+  the attribute is absent.
+
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-72
+- aurora-gnome-topbar: sync user ~/.config/monitors.xml to the GDM greeter
+  via aurora-gdm-monitors-sync (gdm.service and user@.service systemd drop-ins)
+  so user display scaling and monitor layout choices carry over to the login
+  screen.
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-71
+- aurora-gnome-topbar: add a one-shot per-user systemd unit
+  (aurora-gnome-topbar-enable.service) before org.gnome.Shell@user.service
+  and org.gnome.Shell@gdm.service so existing user accounts with an explicit
+  enabled-extensions dconf key (such as @as [] saved before installation)
+  enable aurora-topbar once while respecting disabled-extensions and
+  subsequent user toggles.
+- aurora-gnome-topbar: ship a locked GDM dconf database entry
+  (/etc/dconf/db/gdm.d/60-aurora-topbar and locks/60-aurora-topbar, compiled
+  with dconf update) setting disable-user-extensions=false and
+  enabled-extensions=['aurora-topbar@aurorasilicon.org'] for the GDM login
+  screen so greeter sessions split the clock around display cutouts even if a
+  prior shell failure wrote disable-user-extensions=true to GDM's user dconf
+  store (leaving regular user sessions unlocked).
+* Sat Dec 12 2026 DjDeveloperr <hey@djdev.me> - 44-70
+- Match SoC-prefixed DCP/display-subsystem modaliases and coldplug SPMI/USB4 display chains in early-kms
+
+* Sat Dec 12 2026 Cameron VanNatta <33290963+Noremacam@users.noreply.github.com> - 44-69
+- aurora-gnome-topbar: enable aurora-topbar@aurorasilicon.org in gdm and
+  unlock-dialog session modes and decouple top-bar height sizing from
+  centered dateMenu visibility so the GDM login screen splits the clock and
+  sizes the top bar around the display cutout, and the lock screen keeps the
+  cutout panel height.
+
+* Sat Dec 12 2026 Cameron VanNatta <33290963+Noremacam@users.noreply.github.com> - 44-68
+- aurora-gnome-topbar: size GNOME's top bar to the projected display cutout
+  band (accounting for display resolution and scaling) when taller than the
+  theme height, with a GSettings preference (match-cutout-height) and prefs UI
+  to disable height management completely so GNOME defaults or other
+  height-modifying extensions remain untouched.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-67
+- Require aurora-cec from aurora-platform-core for built-in HDMI-CEC support.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-66
+- Add aurora-gnome-topbar (aurora-topbar@aurorasilicon.org), recommended when
+  gnome-shell is installed and enabled by default via
+  60_aurora-topbar.gschema.override: splits the top-bar date (left) and time
+  (right) around the real display notch or PROLED cutout geometry while keeping
+  clear of the capture privacy indicator, and leaves notchless displays,
+  notch-hidden mode, and external primary monitors on GNOME's centred clock.
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-65
+- Set the cfg80211 Wi-Fi regulatory country from /etc/localtime when global
+  regdom is still world 00 (aurora-wifi-regdom service, minute timer for
+  timezone changes, and ieee80211 udev rule), so Ethernet-only Macs in
+  VLP-permitting countries discover 6 GHz VLP networks (#652).
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-64
+- Recommend the AVD codec overlay (aurora-avd-codecs) wherever the AVD VA-API
+  driver is installed.
+- Fedora 45: add aurora-mpv-defaults (/etc/mpv/mpv.conf, hwdec=auto-safe),
+  recommended on GNOME and Plasma desktops.
+
 * Sat Dec 05 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-63
 - 91aurora-early-kms: the pre-pivot hook waits for appledrm's card with one
   "udevadm wait" on /dev/dri/by-path/platform-<display subsystem>-card

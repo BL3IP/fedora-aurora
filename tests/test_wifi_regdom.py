@@ -1,0 +1,250 @@
+"""Wi-Fi regulatory domain setup from system timezone when cfg80211 is world 00."""
+import importlib.machinery
+import importlib.util
+import os
+from pathlib import Path
+import stat
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+PLATFORM = ROOT / 'packages' / 'aurora-platform'
+SCRIPT = PLATFORM / 'aurora-wifi-regdom'
+
+
+def load_helper():
+    loader = importlib.machinery.SourceFileLoader('aurora_wifi_regdom', str(SCRIPT))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def make_fake_iw(directory: Path, global_cc: str, log_path: Path, *, phy_cc: str = 'US') -> str:
+    iw = directory / 'iw'
+    iw.write_text(
+        '#!/bin/sh\n'
+        f'printf "%s\\n" "$*" >> "{log_path}"\n'
+        'if [ "$1" = reg ] && [ "$2" = get ]; then\n'
+        '  cat <<EOF\n'
+        'global\n'
+        f'country {global_cc}: DFS-UNSET\n'
+        '\t(2402 - 2472 @ 40), (N/A, 20), (N/A)\n'
+        '\n'
+        'phy#0 (self-managed)\n'
+        f'country {phy_cc}: DFS-FCC\n'
+        '\t(5925 - 7125 @ 320), (N/A, 30), (N/A)\n'
+        'EOF\n'
+        '  exit 0\n'
+        'fi\n'
+        'if [ "$1" = reg ] && [ "$2" = set ]; then\n'
+        '  exit 0\n'
+        'fi\n'
+        'exit 1\n',
+        encoding='utf-8',
+    )
+    iw.chmod(iw.stat().st_mode | stat.S_IXUSR)
+    return str(iw)
+
+
+def make_zoneinfo(directory: Path) -> Path:
+    zi = directory / 'usr' / 'share' / 'zoneinfo'
+    (zi / 'Australia').mkdir(parents=True)
+    (zi / 'Europe').mkdir(parents=True)
+    (zi / 'America').mkdir(parents=True)
+    (zi / 'Asia').mkdir(parents=True)
+    (zi / 'Etc').mkdir(parents=True)
+    (zi / 'US').mkdir(parents=True)
+    (zi / 'Australia' / 'Sydney').write_bytes(b'TZif2')
+    (zi / 'Europe' / 'Berlin').write_bytes(b'TZif2')
+    os.symlink('Berlin', zi / 'Europe' / 'Stockholm')
+    (zi / 'America' / 'New_York').write_bytes(b'TZif2')
+    os.symlink('../America/New_York', zi / 'US' / 'Eastern')
+    (zi / 'Asia' / 'Tokyo').write_bytes(b'TZif2')
+    (zi / 'Etc' / 'UTC').write_bytes(b'TZif2')
+    os.symlink('../Europe/Berlin', zi / 'CET')
+
+    (zi / 'zone.tab').write_text(
+        '# comment\n'
+        'AU\t-3352+15113\tAustralia/Sydney\tNew South Wales\n'
+        'DE\t+5230+01322\tEurope/Berlin\tmost of Germany\n'
+        'SE\t+5920+01803\tEurope/Stockholm\n'
+        'US\t+404251-0740023\tAmerica/New_York\tEastern\n'
+        'JP\t+353916+1394441\tAsia/Tokyo\n',
+        encoding='utf-8',
+    )
+    (zi / 'zone1970.tab').write_text(
+        '# comment\n'
+        'AU\t-3352+15113\tAustralia/Sydney\tNew South Wales\n'
+        'DE,DK,NO,SE,SJ\t+5230+01322\tEurope/Berlin\tmost of Germany\n'
+        'US\t+404251-0740023\tAmerica/New_York\tEastern\n'
+        'JP,AU\t+353916+1394441\tAsia/Tokyo\n',
+        encoding='utf-8',
+    )
+    return zi
+
+
+class WifiRegdomTests(unittest.TestCase):
+    def setUp(self):
+        self.mod = load_helper()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.zi = make_zoneinfo(self.root)
+        self.etc = self.root / 'etc'
+        self.etc.mkdir()
+        self.sys_wifi = self.root / 'sys_ieee80211'
+        (self.sys_wifi / 'phy0').mkdir(parents=True)
+        self.override = self.etc / 'aurora' / 'wifi-regdom'
+        self.log = self.root / 'iw.log'
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def set_localtime(self, rel_target: str):
+        lt = self.etc / 'localtime'
+        if lt.is_symlink() or lt.exists():
+            lt.unlink()
+        os.symlink(rel_target, lt)
+        return lt
+
+    def test_sets_country_from_relative_localtime_when_global_is_00(self):
+        lt = self.set_localtime('../usr/share/zoneinfo/Australia/Sydney')
+        iw = make_fake_iw(self.root, '00', self.log, phy_cc='US')
+        rc = self.mod.run(
+            sys_ieee80211=self.sys_wifi,
+            localtime=lt,
+            zoneinfo=self.zi,
+            override=self.override,
+            iw_bin=iw,
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.log.read_text().splitlines(), ['reg get', 'reg set AU'])
+
+    def test_preserves_link_timezone_country_before_realpath(self):
+        # Europe/Stockholm symlinks to Europe/Berlin; zone.tab maps it to SE, not DE.
+        lt = self.set_localtime('../usr/share/zoneinfo/Europe/Stockholm')
+        self.assertEqual(self.mod.timezone_to_country(lt, self.zi), 'SE')
+        # Asia/Tokyo is JP in zone.tab even though zone1970.tab lists JP,AU.
+        lt = self.set_localtime('../usr/share/zoneinfo/Asia/Tokyo')
+        self.assertEqual(self.mod.timezone_to_country(lt, self.zi), 'JP')
+        # Backward link US/Eastern resolves to single-country America/New_York -> US.
+        lt = self.set_localtime('../usr/share/zoneinfo/US/Eastern')
+        self.assertEqual(self.mod.timezone_to_country(lt, self.zi), 'US')
+        # CET symlinks to multi-country Europe/Berlin and is not in zone.tab -> unset.
+        lt = self.set_localtime('../usr/share/zoneinfo/CET')
+        self.assertIsNone(self.mod.timezone_to_country(lt, self.zi))
+        # UTC leaves regulatory domain unset.
+        lt = self.set_localtime('../usr/share/zoneinfo/Etc/UTC')
+        self.assertIsNone(self.mod.timezone_to_country(lt, self.zi))
+
+    def test_does_not_overwrite_externally_set_global_regdom(self):
+        lt = self.set_localtime('../usr/share/zoneinfo/Australia/Sydney')
+        iw = make_fake_iw(self.root, 'DE', self.log)
+        rc = self.mod.run(
+            sys_ieee80211=self.sys_wifi,
+            localtime=lt,
+            zoneinfo=self.zi,
+            override=self.override,
+            iw_bin=iw,
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.log.read_text().splitlines(), ['reg get'])
+
+    def test_preserves_manual_country_matching_previous_helper_value(self):
+        lt = self.set_localtime('../usr/share/zoneinfo/Australia/Sydney')
+        iw = make_fake_iw(self.root, '00', self.log)
+        self.assertEqual(self.mod.run(
+            sys_ieee80211=self.sys_wifi,
+            localtime=lt,
+            zoneinfo=self.zi,
+            override=self.override,
+            iw_bin=iw,
+        ), 0)
+        self.assertEqual(self.log.read_text().splitlines(), ['reg get', 'reg set AU'])
+
+        # A manual selection of AU is indistinguishable from the helper's AU.
+        lt = self.set_localtime('../usr/share/zoneinfo/Europe/Berlin')
+        iw = make_fake_iw(self.root, 'AU', self.log)
+        self.assertEqual(self.mod.run(
+            sys_ieee80211=self.sys_wifi,
+            localtime=lt,
+            zoneinfo=self.zi,
+            override=self.override,
+            iw_bin=iw,
+        ), 0)
+        self.assertEqual(self.log.read_text().splitlines(), ['reg get', 'reg set AU', 'reg get'])
+
+    def test_override_file_explicit_country_and_disable(self):
+        lt = self.set_localtime('../usr/share/zoneinfo/Etc/UTC')
+        self.override.parent.mkdir(parents=True)
+        self.override.write_text('# explicit override\ngb\n', encoding='utf-8')
+        iw = make_fake_iw(self.root, 'AU', self.log)
+        rc = self.mod.run(
+            sys_ieee80211=self.sys_wifi,
+            localtime=lt,
+            zoneinfo=self.zi,
+            override=self.override,
+            iw_bin=iw,
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.log.read_text().splitlines(), ['reg get', 'reg set GB'])
+
+        # Disabling via "none" skips iw entirely.
+        self.log.unlink()
+        self.override.write_text('none\n', encoding='utf-8')
+        lt = self.set_localtime('../usr/share/zoneinfo/Australia/Sydney')
+        rc = self.mod.run(
+            sys_ieee80211=self.sys_wifi,
+            localtime=lt,
+            zoneinfo=self.zi,
+            override=self.override,
+            iw_bin=iw,
+        )
+        self.assertEqual(rc, 0)
+        self.assertFalse(self.log.exists())
+
+    def test_no_wifi_phy_is_noop(self):
+        empty_sys = self.root / 'no_wifi'
+        empty_sys.mkdir()
+        lt = self.set_localtime('../usr/share/zoneinfo/Australia/Sydney')
+        iw = make_fake_iw(self.root, '00', self.log)
+        rc = self.mod.run(
+            sys_ieee80211=empty_sys,
+            localtime=lt,
+            zoneinfo=self.zi,
+            override=self.override,
+            iw_bin=iw,
+        )
+        self.assertEqual(rc, 0)
+        self.assertFalse(self.log.exists())
+
+    def test_packaging_wires_helper_units_and_udev_rule(self):
+        spec = (PLATFORM / 'aurora-platform.spec').read_text()
+        for name in (
+            'aurora-wifi-regdom',
+            'aurora-wifi-regdom.service',
+            'aurora-wifi-regdom.timer',
+            '65-aurora-wifi-regdom.rules',
+        ):
+            self.assertRegex(spec, rf'(?m)^Source\d+: {name.replace(".", r"\.")}$')
+            self.assertTrue((PLATFORM / name).is_file(), name)
+        self.assertIn('%{_libexecdir}/aurora/aurora-wifi-regdom', spec)
+        self.assertIn('%{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.service', spec)
+        self.assertIn('%{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.timer', spec)
+        self.assertIn('%{_udevrulesdir}/65-aurora-wifi-regdom.rules', spec)
+        timer = (PLATFORM / 'aurora-wifi-regdom.timer').read_text().splitlines()
+        self.assertIn('OnActiveSec=1min', timer)
+        self.assertIn('OnUnitInactiveSec=1min', timer)
+        self.assertNotIn('aurora-wifi-regdom.path', spec)
+        self.assertIn(
+            'ConditionFirmware=device-tree-compatible(apple,arm-platform)',
+            (PLATFORM / 'aurora-wifi-regdom.service').read_text(),
+        )
+        self.assertIn(
+            'SUBSYSTEM=="ieee80211"',
+            (PLATFORM / '65-aurora-wifi-regdom.rules').read_text(),
+        )
+
+
+if __name__ == '__main__':
+    unittest.main()

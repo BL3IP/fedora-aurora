@@ -1,10 +1,10 @@
 %global toolchain clang
-%global commit 1f38292010fe480004517c2a6f51e0f80e2869a9
+%global commit 736d15505c88232af8bbc165017e72ad9df75f41
 %global debug_package %{nil}
 %global __provides_exclude_from ^%{_prefix}/lib/mil-hwx-compiler/.*$
 %global __requires_exclude ^(libobjc|libgnustep-base)\.so.*$
 Name: mil-hwx-compiler
-Version: 0.3.5
+Version: 0.3.6
 Release: 1%{?dist}
 Summary: Open MIL to ANE HWX and ANEC compiler
 License: MIT AND LGPL-2.1-or-later
@@ -28,7 +28,7 @@ Provides: bundled(libobjc2)
 Provides: bundled(gnustep-base)
 
 %description
-MIT-licensed mil-hwxc from upstream v0.3.5, with a private ARC-capable
+MIT-licensed mil-hwxc from upstream v0.3.6, with a private ARC-capable
 GNUstep runtime (MIT / LGPL-2.1-or-later). Compiles open MIL input without
 Apple frameworks, firmware, models or a device. Does not install a driver.
 
@@ -57,6 +57,9 @@ bash %{SOURCE5} %{buildroot}%{_prefix} ..
 %license %{_datadir}/licenses/mil-hwx-compiler/
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.3.6-1
+- Update mil-hwx-compiler to upstream release v0.3.6 (736d15505c).
+
 * Tue Dec 01 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.3.5-1
 - Update to upstream v0.3.5 (1f382920).
 

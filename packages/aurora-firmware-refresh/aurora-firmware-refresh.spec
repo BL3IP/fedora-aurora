@@ -1,8 +1,8 @@
-%global commit 28e555818bb232d0c707d60e7f5909331e88498f
+%global commit d0b3b71d2f1f387edb196a13b6dda0f2f8fa524e
 %global refreshdir %{_prefix}/lib/aurora-firmware-refresh
 
 Name: aurora-firmware-refresh
-Version: 20261205
+Version: 20261215
 Release: 1%{?dist}
 Summary: Refresh the firmware supplied by the Aurora installer
 License: MIT
@@ -54,6 +54,20 @@ PYTHONPATH=%{buildroot}%{refreshdir} %{python3} -B %{SOURCE2}
 %{refreshdir}/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261215-1
+- Refresh aurora-firmware-refresh pin to aurora-silicon/aurora-installer d0b3b71d2f (faster AEA/IPSW firmware extraction).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261213-2
+- Track aurora-silicon/aurora-installer main at fe437af44aa2 (#404).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261213-1
+- Refresh aurora-firmware-refresh pin to aurora-silicon/aurora-installer adfb62f3f7.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261205-2
+- Read aurora/all_firmware.tar.gz on the ESP ahead of legacy
+  asahi/all_firmware.tar.gz and name the actual archive path in secure-boot
+  refusal messages.
+
 * Sat Dec 05 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261205-1
 - Track aurora-installer main at 28e55581: ProRes initialization rows for
   the M4 (T8132) from the Mac's own kernelcache (aurora-installer#320), so a

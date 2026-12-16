@@ -40,17 +40,24 @@ defaults:
   run:
     shell: bash
 concurrency:
-  group: repository-publication
+  group: >-
+    ${{ (github.event_name != 'workflow_run' ||
+         github.event.workflow_run.conclusion == 'success' ||
+         (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'failure')) &&
+        'repository-publication' || format('repository-publication-skipped-{0}', github.run_id) }}
   cancel-in-progress: false
 env:
   FEDORA_RELEASE: ${{ inputs.fedora-release || '44' }}
   FEDORA_IMAGE: ${{ inputs.fedora-release == '45' && 'registry.fedoraproject.org/fedora:45' || 'registry.fedoraproject.org/fedora:44@sha256:b96f024cecbe9515eb049107d2856e7ad923f7aac09a3c90e7a0d52a46fa3454' }}
 jobs:
   plan:
+    # A failed main push may leave current recipes without a successful
+    # build. Resolve them now, but never retry a failed recovery dispatch.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (vars.AUTO_PUBLISH_TESTING == 'true' &&
-       (github.event_name == 'schedule' || github.event.workflow_run.conclusion == 'success'))
+       (github.event_name == 'schedule' || github.event.workflow_run.conclusion == 'success' ||
+        (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'failure')))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -143,7 +150,11 @@ jobs:
 
   collect:
     needs: plan
-    if: needs.plan.outputs.action == 'publish'
+    # A failed push can request builds only. Publication still requires a
+    # successful triggering build, the schedule or an explicit dispatch.
+    if: >-
+      needs.plan.outputs.action == 'publish' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -288,10 +299,12 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       actions: write
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           sparse-checkout: scripts
+          persist-credentials: false
       - name: Retry transient GitHub API failures of every gh call
         run: |
           set -euo pipefail
@@ -312,8 +325,9 @@ jobs:
             echo "A main RPM build is already running; publication waits for it." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          gh workflow run rpms.yml --repo "$GITHUB_REPOSITORY" --ref main -f packages="$REBUILD"
-          echo "Requested native builds on main: ${REBUILD:-all packages}" >> "$GITHUB_STEP_SUMMARY"
+          gh workflow run rpms.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f packages="$REBUILD" -f releases="$FEDORA_RELEASE"
+          echo "Requested Fedora $FEDORA_RELEASE builds on main: ${REBUILD:-all packages}" >> "$GITHUB_STEP_SUMMARY"
 
   sign:
     # The RPM key lives in the testing-signing environment (main only). The

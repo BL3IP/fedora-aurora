@@ -10,16 +10,20 @@
 # place of the default one of the same name, so the selected profile and its
 # features stay as they are.
 #
-# In system-auth and password-auth, a password that pam_unix accepts also
-# re-arms a Touch ID lockout (pam_aurora_touchid, from aurora-touchid-rearm):
+# In system-auth and password-auth, when with-fingerprint is enabled, a
+# password that pam_unix accepts also re-arms a Touch ID lockout
+# (pam_aurora_touchid, from aurora-touchid-rearm):
 #
-#   auth [success=ok new_authtok_reqd=ok default=2] pam_unix.so ...
-#   -auth optional pam_aurora_touchid.so    (with with-fingerprint)
-#   auth sufficient pam_permit.so
+#   auth {if "with-fingerprint":[success=ok new_authtok_reqd=ok default=2]|sufficient} pam_unix.so ...
+#   -auth optional pam_aurora_touchid.so {include if "with-fingerprint"}
+#   auth sufficient pam_permit.so {include if "with-fingerprint"}
 #
-# replaces "auth sufficient pam_unix.so ...", and behaves as it did: a success
-# ends the stack, a failure goes on to the next line. The module never changes
-# the result, and the leading "-" skips it when it is not installed.
+# replaces "auth sufficient pam_unix.so ...", and behaves as it did: when
+# with-fingerprint is on, a success runs pam_aurora_touchid and ends the stack
+# via pam_permit while default=2 skips both lines onto the next rule; when
+# with-fingerprint is off, pam_unix remains plain "sufficient" and neither
+# extra line is emitted so the jump count cannot skip pam_deny.so. The module
+# never changes the result, and the leading "-" skips it when not installed.
 #
 # In system-auth, a password change that pam_unix made also changes the
 # user's disk password on Secure Enclave LUKS2 volumes (pam_aurora_sep_fde,
@@ -97,10 +101,10 @@ done
 rearm() {
     awk '
         /^auth[ \t]+sufficient[ \t]+pam_unix\.so([ \t]|$)/ {
-            sub(/sufficient[ \t]+/, "[success=ok new_authtok_reqd=ok default=2]   ")
+            sub(/sufficient[ \t]+/, "{if \"with-fingerprint\":[success=ok new_authtok_reqd=ok default=2]|sufficient} ")
             print
             print "-auth       optional                                     pam_aurora_touchid.so {include if \"with-fingerprint\"}"
-            print "auth        sufficient                                   pam_permit.so"
+            print "auth        sufficient                                   pam_permit.so {include if \"with-fingerprint\"}"
             n++
             next
         }

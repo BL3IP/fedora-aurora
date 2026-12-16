@@ -1,6 +1,6 @@
 Name: aurora-repos
 Version: 44
-Release: 7%{?dist}
+Release: 10%{?dist}
 Summary: Aurora Silicon package repository, signing key and dnf vendor policies
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -16,7 +16,7 @@ Requires: libdnf5 >= 5.4.7
 Source100: aurora.repo
 Source101: RPM-GPG-KEY-aurora
 Source102: aurora-vendors.conf
-Source103: aurora-vendors-asahi.conf
+Source103: aurora-vendors-fedora-remix.conf
 Source104: aurora-vendors-unvendored.conf
 Source105: aurora-override.repo
 
@@ -38,7 +38,7 @@ repository is verified, even where the repository file was changed locally.
 install -Dm644 %{SOURCE100} %{buildroot}%{_sysconfdir}/yum.repos.d/aurora.repo
 install -Dm644 %{SOURCE101} %{buildroot}%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-aurora
 install -Dm644 %{SOURCE102} %{buildroot}/usr/share/dnf5/vendors.d/aurora.conf
-install -Dm644 %{SOURCE103} %{buildroot}/usr/share/dnf5/vendors.d/aurora-asahi.conf
+install -Dm644 %{SOURCE103} %{buildroot}/usr/share/dnf5/vendors.d/aurora-fedora-remix.conf
 install -Dm644 %{SOURCE104} %{buildroot}/usr/share/dnf5/vendors.d/aurora-unvendored.conf
 install -Dm644 %{SOURCE105} %{buildroot}/usr/share/dnf5/repos.override.d/50-aurora.repo
 
@@ -49,6 +49,16 @@ install -Dm644 %{SOURCE105} %{buildroot}/usr/share/dnf5/repos.override.d/50-auro
 /usr/share/dnf5/repos.override.d/50-aurora.repo
 
 %changelog
+* Tue Dec 15 2026 Dj <dj@aurorasilicon.org> - 44-10
+- Allow vendor replacement for ddcutil from Fedora to Aurora Silicon.
+
+* Mon Dec 14 2026 Dj <dj@aurorasilicon.org> - 44-9
+- Allow vendor replacement for ksystemstats from Fedora to Aurora Silicon.
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-8
+- Rename the Fedora remix dnf5 vendor policy file from aurora-asahi.conf to
+  aurora-fedora-remix.conf (matching vendor strings unchanged).
+
 * Wed Nov 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-7
 - Keep power-profiles-daemon on Aurora's vendor policy so systems using it
   instead of tuned-ppd upgrade cleanly to Aurora's class-interface build.

@@ -19,7 +19,7 @@
 
 Name:          mutter
 Version:       50.6
-Release:       8%{?dist}.aurora
+Release:       12%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -50,6 +50,19 @@ Patch:         0006-drm-lease-ignore-outputs-without-a-monitor.patch
 
 # Aurora: backport upstream mutter 51 CRTC CTM Night Light fallback for outputs without GAMMA_LUT
 Patch:         0007-color-device-Fall-back-to-CTM-for-Night-Light.patch
+
+# Aurora: keep the GL viewport inside the view so wide multi-monitor stages
+# do not squash scaled panels (GL_MAX_VIEWPORT_DIMS clamp), linux#4736
+Patch:         0008-clutter-stage-Keep-the-GL-viewport-within-the-view-s-framebuffer.patch
+
+# Aurora: an eGPU behind the SoC's platform PCIe bridge is not integrated, linux#4736
+Patch:         0009-backends-udev-Don-t-treat-PCI-GPUs-behind-a-platform-bridge-as-integrated.patch
+
+# Aurora: remove unplugged secondary GPUs and release their fds so eGPU unplug/replug works cleanly
+Patch:         0010-backends-native-remove-unplugged-secondary-GPUs-and-release-their-fds.patch
+
+# Aurora: VRR follows the user's setting only; external desktops are held at the highest rate
+Patch:         0011-onscreen-native-Keep-VRR-on-and-hold-external-desktops-at-the-highest-rate.patch
 
 
 BuildRequires: cvt
@@ -235,6 +248,24 @@ Viewer for nested mutter instances.
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Fri Dec 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-12.aurora
+- Keep variable refresh rate on while the user's display mode has it, instead
+  of only for fullscreen windows, and hold external desktops at the highest
+  refresh rate of the mode.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-11.aurora
+- Remove unplugged secondary GPUs from MetaBackend/MetaKms and release their
+  KMS/GBM fds so repeated eGPU hot-unplug/replug cycles work cleanly.
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-10.aurora
+- Do not treat a PCI GPU behind the SoC's platform PCIe controller (an eGPU)
+  as the integrated GPU when choosing the primary GPU.
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-9.aurora
+- Keep the GL viewport within the stage view's framebuffer: with a scaled
+  built-in panel and several monitors the stage-wide viewport exceeded
+  GL_MAX_VIEWPORT_DIMS and the panel was squashed with a black strip.
+
 * Wed Dec 02 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-8.aurora
 - Backport upstream mutter 51 CRTC CTM Night Light fallback so outputs without
   GAMMA_LUT report NightLightSupported=true and apply Night Light / ambient

@@ -413,7 +413,7 @@ class EdgeBaseProvenanceTests(unittest.TestCase):
         self.repo = self.root / 'repo'
         self.repo.mkdir()
         self.git('init', '-q')
-        for name in fedoralib.SHARED:
+        for name in (*fedoralib.SHARED, '.github/ci/build-rpm-on-gcp.sh'):
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f'shared:{name}\n')
@@ -941,6 +941,14 @@ class EdgeBaseProvenanceTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'lack verified'):
                         f.check()
 
+    def test_native_workflow_without_retired_helper(self):
+        (self.repo / '.github/ci/build-rpm-on-gcp.sh').unlink()
+        (self.repo / '.github/workflows/rpms.yml').write_bytes((ROOT / '.github/workflows/rpms.yml').read_bytes())
+        self.commit('native runner workflow')
+        current = self.git('rev-parse', 'HEAD')
+        self.assertTrue(base_verifier.git_shared_equal(self.repo, current, current))
+        self.assertFalse(base_verifier.git_shared_equal(self.repo, current, self.base_commit))
+
     def test_historical_hosted_shared_input_absence_is_narrow(self):
         path = self.repo / '.github/ci/build-rpm-on-gcp.sh'
         path.unlink()
@@ -1272,6 +1280,20 @@ class ImageProofTests(unittest.TestCase):
         self.assertEqual(result['packaged_sources'], self.sources)
         self.assertEqual(result['files']['kernelImageSHA256'], 'sha256:' + hashlib.sha256(b'kernel image').hexdigest())
         self.assertEqual(result['files']['mesaDsoSHA256'], 'sha256:' + hashlib.sha256(b'mesa dso').hexdigest())
+
+    def test_proof_records_the_renamed_vulkan_driver_first(self):
+        # Mesa renamed libvulkan_asahi.so to libvulkan_aurora.so.
+        (self.root / 'usr/lib64/libvulkan_aurora.so').write_bytes(b'renamed mesa dso')
+        result = proof.proof(self.root, 'fedora-gnome', 'edge-20261121.1', self.sources)
+        self.assertEqual(result['files']['mesaDsoSHA256'], 'sha256:' + hashlib.sha256(b'renamed mesa dso').hexdigest())
+        (self.root / 'usr/lib64/libvulkan_asahi.so').unlink()
+        result = proof.proof(self.root, 'fedora-gnome', 'edge-20261121.1', self.sources)
+        self.assertEqual(result['files']['mesaDsoSHA256'], 'sha256:' + hashlib.sha256(b'renamed mesa dso').hexdigest())
+
+    def test_image_without_a_vulkan_driver_has_no_proof(self):
+        (self.root / 'usr/lib64/libvulkan_asahi.so').unlink()
+        with self.assertRaises(FileNotFoundError):
+            proof.proof(self.root, 'fedora-gnome', 'edge-20261121.1', self.sources)
 
     def test_an_image_that_follows_another_feed_has_no_proof(self):
         for text in ('[aurora]\nbaseurl=https://aurorasilicon.org/fedora-aurora/$releasever/testing/aarch64\nenabled=1\n',

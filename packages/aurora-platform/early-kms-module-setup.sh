@@ -29,7 +29,8 @@ depends() {
 # on T6041, for example), and an image is built away from the Mac it boots.
 installkernel() {
     hostonly='' instmods appledrm mux-apple-display-crossbar \
-        i2c-pasemi-platform phy-ti-cd2e22 tps6598x
+        i2c-pasemi-platform spmi-apple-controller phy-ti-cd2e22 tps6598x \
+        sn201202x thunderbolt_apple
     hostonly='' instmods '=drivers/phy/apple'
 }
 

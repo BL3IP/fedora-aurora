@@ -8,9 +8,11 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+GUEST_MESA = ROOT / 'packages/mesa-aurora-fex-guest'
 
 class FexOverlayTests(unittest.TestCase):
-    def run_lifecycle(self, active=True, stop_fails=False, start_fails=False, stale_mount=False):
+    def run_lifecycle(self, active=True, stop_fails=False, start_fails=False, stale_mount=False,
+                      spec=GUEST_MESA / 'mesa-aurora-fex-guest.spec'):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'system').mkdir()
@@ -24,7 +26,7 @@ class FexOverlayTests(unittest.TestCase):
 printf '%s\\n' "$*" >> "$TEST_ROOT/log"
 case "$*" in
   *is-active*) test -e "$TEST_ROOT/active" ;;
-  stop*) test "$STOP_FAILS" = no || exit 1; rm -f "$TEST_ROOT/active" "$TEST_ROOT/mounted" ;;
+  stop*|"--no-warn stop"*) test "$STOP_FAILS" = no || exit 1; rm -f "$TEST_ROOT/active" "$TEST_ROOT/mounted" ;;
   start*) test "$START_FAILS" = no || exit 1; touch "$TEST_ROOT/active" ;;
   *) exit 0 ;;
 esac
@@ -33,7 +35,7 @@ esac
             mountpoint = root / 'mountpoint'
             mountpoint.write_text('#!/bin/bash\ntest -e "$TEST_ROOT/mounted"\n')
             mountpoint.chmod(0o755)
-            script = self.script().replace('/run/systemd/system', str(root / 'system')).replace('/run/aurora-fex-mesa.upgrade', str(root / 'marker'))
+            script = self.script(spec).replace('/run/systemd/system', str(root / 'system')).replace('/run/aurora-fex-mesa.upgrade', str(root / 'marker'))
             env = dict(os.environ, PATH=tmp + ':' + os.environ['PATH'], TEST_ROOT=tmp,
                        STOP_FAILS='yes' if stop_fails else 'no', START_FAILS='yes' if start_fails else 'no')
             pre = subprocess.run(['bash', '-c', script + '\n' + self.pre()], env=env)
@@ -50,8 +52,18 @@ esac
             self.assertEqual((root / 'marker').exists(), active and start_fails)
             self.assertEqual(post.returncode == 0, not (active and start_fails))
 
+            if active:
+                self.assertEqual((root / 'log').read_text().splitlines(), [
+                    '-q is-active aurora-fex-mesa.service',
+                    '--no-warn stop aurora-fex-mesa.service',
+                    'daemon-reload',
+                    'start aurora-fex-mesa.service',
+                ])
+
     def test_running_service_is_stopped_and_restored(self):
-        self.run_lifecycle()
+        for directory in (GUEST_MESA, GUEST_MESA / 'f45'):
+            with self.subTest(spec=directory):
+                self.run_lifecycle(spec=directory / 'mesa-aurora-fex-guest.spec')
 
     def test_inactive_service_stays_inactive(self):
         self.run_lifecycle(active=False)
@@ -65,8 +77,8 @@ esac
     def test_failed_remount_retains_recovery_marker(self):
         self.run_lifecycle(start_fails=True)
 
-    def script(self):
-        text = (ROOT / 'packages/mesa-aurora-fex-guest/mesa-aurora-fex-guest.spec').read_text()
+    def script(self, spec):
+        text = spec.read_text()
         pre = text.split('\n%pre\n', 1)[1].split('\n%post\n', 1)[0]
         post = text.split('\n%posttrans\n', 1)[1].split('\n%files', 1)[0]
         return 'pre() {\n' + pre + '\n}\npost() {\n' + post + '\n}'
@@ -155,6 +167,11 @@ FEDORA_TREE = {'.aurora-mesa-commit': b'', 'usr/lib64/ld-linux-x86-64.so.2': ELF
                'usr/lib64/libvulkan_asahi.so': ELF64, 'usr/lib/libvulkan_asahi.so': ELF32}
 
 
+def renamed(tree):
+    """The same layer from a Mesa that names its Vulkan driver libvulkan_aurora.so."""
+    return {k.replace('libvulkan_asahi.so', 'libvulkan_aurora.so'): v for k, v in tree.items()}
+
+
 class FexRootfsTests(unittest.TestCase):
     """aurora-fex-rootfs points FEX's global RootFS at the provider only while
     it is a usable tree, through a bind that FEX's programs can keep busy."""
@@ -224,6 +241,27 @@ class FexRootfsTests(unittest.TestCase):
         _, _, cfg, _, _, _ = self.run_select(mounts=[('provider', 'ovl1', 0)], files={
             '.aurora-mesa-commit': b'', 'usr/lib/ld-linux-x86-64.so.2': ELF64,
             'usr/lib/libvulkan_asahi.so': ELF32, 'usr/lib64/libvulkan_asahi.so': ELF64}, config=True)
+        self.assertIsNone(cfg)
+
+    def test_renamed_vulkan_driver_layer_is_usable(self):
+        for files in (renamed(FEDORA_TREE), renamed({
+                '.aurora-mesa-commit': b'', 'usr/lib/ld-linux-x86-64.so.2': ELF64,
+                'usr/lib/libvulkan_asahi.so': ELF64, 'usr/lib32/libvulkan_asahi.so': ELF32})):
+            with self.subTest(files=sorted(files)):
+                _, _, cfg, _, rootfs, _ = self.run_select(mounts=[('provider', 'ovl1', 0)], files=files)
+                self.assert_selected(cfg, rootfs)
+
+    def test_renamed_vulkan_driver_is_the_one_checked(self):
+        # The new name wins: a stale x86-64 asahi file beside an i686
+        # libvulkan_aurora.so does not make the layer usable.
+        tree = dict(renamed(FEDORA_TREE), **{'usr/lib64/libvulkan_aurora.so': ELF32,
+                                             'usr/lib64/libvulkan_asahi.so': ELF64})
+        _, _, cfg, _, _, _ = self.run_select(mounts=[('provider', 'ovl1', 0)], files=tree, config=True)
+        self.assertIsNone(cfg)
+
+    def test_renamed_layer_without_its_x86_64_driver_is_not_used(self):
+        tree = {k: v for k, v in renamed(FEDORA_TREE).items() if k != 'usr/lib64/libvulkan_aurora.so'}
+        _, _, cfg, _, _, _ = self.run_select(mounts=[('provider', 'ovl1', 0)], files=tree)
         self.assertIsNone(cfg)
 
     def test_layer_without_its_x86_64_driver_is_not_used(self):

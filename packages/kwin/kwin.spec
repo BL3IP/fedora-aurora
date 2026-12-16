@@ -1,6 +1,10 @@
 Name:    kwin
 Version: 6.8.2
+%if 0%{?fedora} >= 45
+Release: 4%{?dist}.aurora1
+%else
 Release: 3%{?dist}.aurora3
+%endif
 Summary: KDE Window manager
 
 License: BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only) AND MIT
@@ -38,7 +42,11 @@ BuildRequires:  cmake(QAccessibilityClient6)
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtbase-static
 # KWinQpaPlugin (and others?)
+%if 0%{?fedora} >= 45
+BuildRequires:  qt6-qtbase-private-devel >= 6.12
+%else
 BuildRequires:  qt6-qtbase-private-devel
+%endif
 BuildRequires:  qt6-qttools-devel
 BuildRequires:  qt6-qttools-static
 BuildRequires:  qt6-qtwayland-devel
@@ -301,6 +309,9 @@ sed -i \
 
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.2-4.aurora1
+- Rebuild for the Qt 6.12 private ABI on Fedora 45 (#774)
+
 * Mon Nov 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.2-3.aurora3
 - Turn the ambient white point on by default (AmbientWhitePoint in kwinrc).
   KWin claims the light sensor for it only when an IIO device has the

@@ -1,7 +1,7 @@
-%global commit a7e71f78d45f919e3e75f720f13320fa1989ff62
+%global commit 37328c6c581c2dbab096ef785ec05c5f38361d08
 Name: aurora-audio
 Version: 4.1
-Release: 22%{?dist}
+Release: 30%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -82,19 +82,29 @@ python3 -I %{SOURCE7} %{SOURCE4} legacy-full legacy-speakers
 %check
 make install DESTDIR="$PWD/check-root" PREFIX=/usr
 wp=check-root/usr/share/wireplumber/wireplumber.conf.d/99-asahi.conf
-# No speaker graph, speaker FIR or speaker rule of the Asahi stack.
+# No speaker graph, speaker FIR or speaker rule of the Asahi stack (ignore comments).
 test -z "$(find check-root/usr/share/asahi-audio \( -name 'graph*.json' -o -name '*.wav' \) -print)"
-if grep -Eq 'graph[^"/]*\.json|RawSpeakers|asahi-lock-volume' "$wp"; then
+if grep -Ev '^[[:space:]]*#' "$wp" | grep -Eq 'graph[^"/]*\.json|RawSpeakers|asahi-lock-volume'; then
     echo '99-asahi.conf still creates or locks a speaker path' >&2; exit 1
 fi
 test ! -e check-root/usr/share/wireplumber/scripts/device/asahi-lock-volume.lua
 test ! -e check-root/usr/share/wireplumber/scripts/device/asahi-keep-profile.lua
 test -s check-root/usr/share/wireplumber/scripts/device/asahi-jack-switch.lua
+grep -q 'session.dont-restore-off-profile = true' "$wp"
+grep -q 'event:get_properties () \["node.name"\]' check-root/usr/share/wireplumber/scripts/device/asahi-jack-switch.lua
 # Every filter the rules create is installed: the microphone graphs.
 for f in $(grep -o '/usr/share/asahi-audio/[^"]*' "$wp"); do
     test -s "check-root$f"
 done
-for board in j293 j313 j314 j316 j413 j415 j604 j614 j616 j700 j714; do
+grep -qF 'node.description = "External Headphones"' "$wp"
+grep -qF 'Apple[JK][0-9][0-9][0-9][a-z]?Mic,0' "$wp"
+test -s check-root/usr/share/wireplumber/scripts/device/asahi-headphone-law.lua
+test -s check-root/usr/share/wireplumber/scripts/lib/asahi-headphone-utils.lua
+test -s check-root/usr/share/wireplumber/scripts/default-nodes/aurora-network-sinks.lua
+test -s check-root/usr/share/wireplumber/scripts/node/aurora-speaker-default.lua
+grep -qF 'device.routes.default-sink-volume = 0.125' "$wp"
+test -s check-root/usr/share/asahi-audio/j714/headphones.json
+for board in j293 j313 j314 j316 j413 j415 j604 j614 j616 j700 j704 j714; do
     test -s "check-root/usr/share/asahi-audio/$board/mic.json"
 done
 python3 -I %{SOURCE4} --help >/dev/null
@@ -139,6 +149,49 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-30
+- Refresh aurora-audio pin to aurora-silicon/asahi-audio 37328c6c58 (asahi-audio#69 K-series and iMac WirePlumber rules) and rebase 0001-install-no-speaker-graphs.patch (0 fuzz).
+
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-29
+- Move to asahi-audio cc604465: start built-in speakers and sinks audible at
+  50 % (default-sink-volume = 0.125) via aurora-speaker-default.lua while
+  preserving deliberate mute at positive volume (asahi-audio#68).
+
+* Mon Dec 14 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-28
+- Move to asahi-audio 832d5a3f: plugging headphones into a Mac's built-in
+  jack always gives sound. A mute or a zero volume stored for the jack is
+  not applied when something is plugged in, and the jack starts at 50 %
+  instead of 40 % (asahi-audio#65, #66). The Mac's own sound cards are named
+  after the Mac (asahi-audio#59).
+
+* Fri Dec 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-26
+- Move to asahi-audio d5b3dcdb: S/PDIF outputs stay below the built-in
+  speakers, so a dock no longer takes the default output before one is
+  chosen (asahi-audio#64).
+
+* Thu Dec 10 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-25
+- Move to asahi-audio ceff5a28: keep ALSA S/PDIF capture nodes at priority
+  1500, below the built-in microphone filters (2005) and headset microphones,
+  so a dock's unconnected S/PDIF input no longer becomes the default input
+  (asahi-audio#63, speakerguardd#381).
+
+* Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-24
+- Move to asahi-audio 868401f4: macOS-style External Headphones jack naming
+  (#54), J704/J715 microphone graphs (#55, #35), upstream jack re-plug and
+  off-profile fixes (#57, dropping backport Patch1), letter-suffixed J-code
+  matching (#61), J714 headphone volume curve without board codenames (#49),
+  network sink default handling (#46), and built-in microphone standard card
+  and low-power microphone disable rules (#62).
+- Refresh 0001-install-no-speaker-graphs.patch and
+  0002-legacy-speakers-restore-plan-a-boards.patch against 868401f4 (0 fuzz).
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-23
+- Backport asahi-audio#57 (d99f45c): asahi-jack-switch.lua's node-removed hook
+  no longer fails on every unplug, so the headphone jack becomes the default
+  output (and a headset the default input) on every plug, not only the first
+  one after login; WirePlumber no longer restores a stored "off" profile on
+  the Mac cards, which kept the jack dead on plug.
+
 * Thu Dec 03 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-22
 - Add the opt-in aurora-audio-legacy-speakers subpackage: the Asahi speaker
   graphs, FIRs and raw speaker volume lock (cut from the same asahi-audio

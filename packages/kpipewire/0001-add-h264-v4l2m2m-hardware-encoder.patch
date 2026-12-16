@@ -1,0 +1,443 @@
+diff --git a/autotests/CMakeLists.txt b/autotests/CMakeLists.txt
+index 9667fb4..19eeeea 100644
+--- a/autotests/CMakeLists.txt
++++ b/autotests/CMakeLists.txt
+@@ -4,6 +4,7 @@ ecm_add_test(TEST_NAME TestEncoder
+     ${CMAKE_SOURCE_DIR}/src/audioencoder.cpp
+     ${CMAKE_SOURCE_DIR}/src/encoder.cpp
+     ${CMAKE_SOURCE_DIR}/src/gifencoder.cpp
++    ${CMAKE_SOURCE_DIR}/src/h264v4l2m2mencoder.cpp
+     ${CMAKE_SOURCE_DIR}/src/h264vaapiencoder.cpp
+     ${CMAKE_SOURCE_DIR}/src/libx264encoder.cpp
+     ${CMAKE_SOURCE_DIR}/src/libopenh264encoder.cpp
+@@ -50,6 +51,7 @@ ecm_add_test(TEST_NAME TestAudioEncoder
+ 
+     ${CMAKE_SOURCE_DIR}/src/encoder.cpp
+     ${CMAKE_SOURCE_DIR}/src/gifencoder.cpp
++    ${CMAKE_SOURCE_DIR}/src/h264v4l2m2mencoder.cpp
+     ${CMAKE_SOURCE_DIR}/src/h264vaapiencoder.cpp
+     ${CMAKE_SOURCE_DIR}/src/libx264encoder.cpp
+     ${CMAKE_SOURCE_DIR}/src/libopenh264encoder.cpp
+diff --git a/autotests/TestEncoder.cpp b/autotests/TestEncoder.cpp
+index 5c906ac..672a82c 100644
+--- a/autotests/TestEncoder.cpp
++++ b/autotests/TestEncoder.cpp
+@@ -13,6 +13,7 @@ extern "C" {
+ 
+ #include "encoder_p.h"
+ #include "gifencoder_p.h"
++#include "h264v4l2m2mencoder_p.h"
+ #include "h264vaapiencoder_p.h"
+ #include "libopenh264encoder_p.h"
+ #include "libvpxencoder_p.h"
+@@ -73,6 +74,12 @@ private Q_SLOTS:
+         QTest::addRow("h264_vaapi_baseline") << std::shared_ptr<Encoder>(new H264VAAPIEncoder(Encoder::H264Profile::Baseline, m_produce.get()))
+                                              << "h264_vaapi"_ba;
+         QTest::addRow("h264_vaapi_high") << std::shared_ptr<Encoder>(new H264VAAPIEncoder(Encoder::H264Profile::High, m_produce.get())) << "h264_vaapi"_ba;
++        QTest::addRow("h264_v4l2m2m_main") << std::shared_ptr<Encoder>(new H264V4L2M2MEncoder(Encoder::H264Profile::Main, m_produce.get()))
++                                           << "h264_v4l2m2m"_ba;
++        QTest::addRow("h264_v4l2m2m_baseline") << std::shared_ptr<Encoder>(new H264V4L2M2MEncoder(Encoder::H264Profile::Baseline, m_produce.get()))
++                                               << "h264_v4l2m2m"_ba;
++        QTest::addRow("h264_v4l2m2m_high") << std::shared_ptr<Encoder>(new H264V4L2M2MEncoder(Encoder::H264Profile::High, m_produce.get()))
++                                           << "h264_v4l2m2m"_ba;
+         //
+         QTest::addRow("x264_main") << std::shared_ptr<Encoder>(new LibX264Encoder(Encoder::H264Profile::Main, m_produce.get())) << "libx264"_ba;
+         QTest::addRow("x264_baseline") << std::shared_ptr<Encoder>(new LibX264Encoder(Encoder::H264Profile::Baseline, m_produce.get())) << "libx264"_ba;
+@@ -103,6 +110,10 @@ private Q_SLOTS:
+             QSKIP("Skipping because hardware encoding is not supported on this device");
+         }
+ 
++        if (avcodecEncoder == "h264_v4l2m2m" && !H264V4L2M2MEncoder::isSupported()) {
++            QSKIP("Skipping because V4L2 M2M hardware encoding is not supported on this device");
++        }
++
+         QVERIFY(encoder->initialize(QSize(512, 512)));
+     }
+ 
+@@ -142,6 +153,11 @@ private Q_SLOTS:
+              [this] {
+                  return std::shared_ptr<Encoder>(new H264VAAPIEncoder(Encoder::H264Profile::Main, m_produce.get()));
+              }},
++            {"h264_v4l2m2m",
++             "h264_v4l2m2m"_ba,
++             [this] {
++                 return std::shared_ptr<Encoder>(new H264V4L2M2MEncoder(Encoder::H264Profile::Main, m_produce.get()));
++             }},
+         };
+ 
+         bool ranAny = false;
+@@ -152,6 +168,9 @@ private Q_SLOTS:
+             if (testCase.avcodecEncoder.contains("vaapi") && VaapiUtils::instance()->devicePath().isEmpty()) {
+                 continue;
+             }
++            if (testCase.avcodecEncoder == "h264_v4l2m2m" && !H264V4L2M2MEncoder::isSupported()) {
++                continue;
++            }
+             // Build at one size, then build a fresh encoder at a different size,
+             // exactly as the mid-stream rebuild does.
+             QVERIFY2(testCase.make()->initialize(QSize(512, 512)), testCase.name);
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index b0a5f18..ec89cde 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -139,6 +139,7 @@ add_library(KPipeWireRecord ${kpipewirerecord_SRCS}
+                             aacencoder.cpp
+                             libopusencoder.cpp
+                             gifencoder.cpp
++                            h264v4l2m2mencoder.cpp
+                             h264vaapiencoder.cpp
+                             libx264encoder.cpp
+                             libopenh264encoder.cpp
+diff --git a/src/h264v4l2m2mencoder.cpp b/src/h264v4l2m2mencoder.cpp
+new file mode 100644
+index 0000000..f7dadc0
+--- /dev/null
++++ b/src/h264v4l2m2mencoder.cpp
+@@ -0,0 +1,263 @@
++/*
++    SPDX-FileCopyrightText: 2026 Aurora Silicon
++
++    SPDX-License-Identifier: LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL
++*/
++
++#include "h264v4l2m2mencoder_p.h"
++
++#include <algorithm>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <numeric>
++
++#include <QSize>
++
++#ifdef __linux__
++#include <fcntl.h>
++#include <linux/videodev2.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++#endif
++
++extern "C" {
++#include <libavcodec/avcodec.h>
++#include <libavutil/dict.h>
++#include <libavutil/pixfmt.h>
++}
++
++#include "logging_record.h"
++
++#ifndef AV_PROFILE_H264_CONSTRAINED_BASELINE // ffmpeg before 8.0
++#define AV_PROFILE_H264_CONSTRAINED_BASELINE FF_PROFILE_H264_CONSTRAINED_BASELINE
++#define AV_PROFILE_H264_MAIN FF_PROFILE_H264_MAIN
++#define AV_PROFILE_H264_HIGH FF_PROFILE_H264_HIGH
++#endif
++
++using namespace Qt::StringLiterals;
++
++namespace
++{
++struct V4l2H264Limits {
++    bool found = false;
++    int minWidth = 16;
++    int maxWidth = 8192;
++    int stepWidth = 16;
++    int minHeight = 16;
++    int maxHeight = 8192;
++    int stepHeight = 2;
++};
++
++#ifdef __linux__
++bool v4l2EnumHasPixfmt(int fd, enum v4l2_buf_type type, uint32_t fourcc)
++{
++    struct v4l2_fmtdesc desc;
++
++    std::memset(&desc, 0, sizeof(desc));
++    desc.type = type;
++    for (desc.index = 0; ioctl(fd, VIDIOC_ENUM_FMT, &desc) == 0; desc.index++) {
++        if (desc.pixelformat == fourcc) {
++            return true;
++        }
++    }
++    return false;
++}
++
++V4l2H264Limits probeV4l2H264M2mDevice()
++{
++    V4l2H264Limits limits;
++
++    for (int i = 0; i < 64; ++i) {
++        char path[32];
++        std::snprintf(path, sizeof(path), "/dev/video%d", i);
++        const int fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
++        if (fd < 0) {
++            continue;
++        }
++
++        struct v4l2_capability cap;
++        std::memset(&cap, 0, sizeof(cap));
++        if (ioctl(fd, VIDIOC_QUERYCAP, &cap) < 0) {
++            close(fd);
++            continue;
++        }
++
++        const uint32_t caps = (cap.capabilities & V4L2_CAP_DEVICE_CAPS) ? cap.device_caps : cap.capabilities;
++        enum v4l2_buf_type capType;
++        enum v4l2_buf_type outType;
++        if (caps & V4L2_CAP_VIDEO_M2M_MPLANE) {
++            capType = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
++            outType = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
++        } else if (caps & V4L2_CAP_VIDEO_M2M) {
++            capType = V4L2_BUF_TYPE_VIDEO_CAPTURE;
++            outType = V4L2_BUF_TYPE_VIDEO_OUTPUT;
++        } else {
++            close(fd);
++            continue;
++        }
++
++        const bool hasH264 = v4l2EnumHasPixfmt(fd, capType, V4L2_PIX_FMT_H264);
++        const bool hasNv12 = v4l2EnumHasPixfmt(fd, outType, V4L2_PIX_FMT_NV12)
++            || v4l2EnumHasPixfmt(fd, outType, V4L2_PIX_FMT_NV12M);
++        if (hasH264 && hasNv12) {
++            limits.found = true;
++
++            struct v4l2_frmsizeenum fsize;
++            std::memset(&fsize, 0, sizeof(fsize));
++            fsize.pixel_format = V4L2_PIX_FMT_H264;
++            fsize.index = 0;
++            if (ioctl(fd, VIDIOC_ENUM_FRAMESIZES, &fsize) == 0
++                && (fsize.type == V4L2_FRMSIZE_TYPE_STEPWISE || fsize.type == V4L2_FRMSIZE_TYPE_CONTINUOUS)) {
++                if (fsize.stepwise.min_width > 0) {
++                    limits.minWidth = int(fsize.stepwise.min_width);
++                }
++                if (fsize.stepwise.max_width > 0) {
++                    limits.maxWidth = int(fsize.stepwise.max_width);
++                }
++                if (fsize.stepwise.step_width > 0) {
++                    limits.stepWidth = int(fsize.stepwise.step_width);
++                }
++                if (fsize.stepwise.min_height > 0) {
++                    limits.minHeight = int(fsize.stepwise.min_height);
++                }
++                if (fsize.stepwise.max_height > 0) {
++                    limits.maxHeight = int(fsize.stepwise.max_height);
++                }
++                if (fsize.stepwise.step_height > 0) {
++                    limits.stepHeight = int(fsize.stepwise.step_height);
++                }
++            }
++            close(fd);
++            return limits;
++        }
++        close(fd);
++    }
++    return limits;
++}
++#endif
++} // namespace
++
++H264V4L2M2MEncoder::H264V4L2M2MEncoder(H264Profile profile, PipeWireProduce *produce)
++    : SoftwareEncoder(produce)
++    , m_profile(profile)
++{
++}
++
++bool H264V4L2M2MEncoder::isSupported()
++{
++#ifdef __linux__
++    if (!avcodec_find_encoder_by_name("h264_v4l2m2m")) {
++        return false;
++    }
++    return probeV4l2H264M2mDevice().found;
++#else
++    return false;
++#endif
++}
++
++bool H264V4L2M2MEncoder::initialize(const QSize &size)
++{
++#ifdef __linux__
++    auto codec = avcodec_find_encoder_by_name("h264_v4l2m2m");
++    if (!codec) {
++        qCWarning(PIPEWIRERECORD_LOGGING) << "h264_v4l2m2m codec not found";
++        return false;
++    }
++
++    const V4l2H264Limits limits = probeV4l2H264M2mDevice();
++    if (!limits.found) {
++        return false;
++    }
++
++    // Align width to whole 16-pixel H.264 macroblocks (and driver step) and
++    // height to an even multiple of driver step so NV12 and strict M2M drivers
++    // accept arbitrary screen/region sizes cleanly.
++    const int alignW = std::lcm(16, std::max(limits.stepWidth, 1));
++    const int alignH = std::lcm(2, std::max(limits.stepHeight, 1));
++    const int w = ((size.width() + alignW - 1) / alignW) * alignW;
++    const int h = ((size.height() + alignH - 1) / alignH) * alignH;
++
++    if (size.width() < limits.minWidth || size.height() < limits.minHeight
++        || w > limits.maxWidth || h > limits.maxHeight) {
++        qCWarning(PIPEWIRERECORD_LOGGING) << "Frame size" << size << "outside V4L2 M2M hardware bounds"
++                                          << QSize(limits.minWidth, limits.minHeight) << ".."
++                                          << QSize(limits.maxWidth, limits.maxHeight);
++        return false;
++    }
++
++    const auto colorRange = m_colorRange == PipeWireBaseEncodedStream::ColorRange::Full ? u"full"_s : u"limited"_s;
++    m_filterGraphToParse = u"pad=%1:%2,scale=out_color_matrix=bt709:out_range=%3,format=nv12"_s.arg(w).arg(h).arg(colorRange);
++
++    if (!createFilterGraph(size)) {
++        return false;
++    }
++
++    m_avCodecContext = avcodec_alloc_context3(codec);
++    if (!m_avCodecContext) {
++        qCWarning(PIPEWIRERECORD_LOGGING) << "Could not allocate video codec context";
++        return false;
++    }
++
++    m_avCodecContext->width = w;
++    m_avCodecContext->height = h;
++    m_avCodecContext->max_b_frames = 0;
++    m_avCodecContext->gop_size = 100;
++    m_avCodecContext->pix_fmt = AV_PIX_FMT_NV12;
++    m_avCodecContext->color_range = m_colorRange == PipeWireBaseEncodedStream::ColorRange::Full ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
++    m_avCodecContext->color_primaries = AVCOL_PRI_BT709;
++    m_avCodecContext->color_trc = AVCOL_TRC_BT709;
++    m_avCodecContext->colorspace = AVCOL_SPC_BT709;
++    m_avCodecContext->time_base = AVRational{1, 1000};
++
++    const Fraction framerate = m_produce->maxFramerate();
++    if (framerate.numerator > 0 && framerate.denominator > 0) {
++        m_avCodecContext->framerate = AVRational{int(framerate.numerator), int(framerate.denominator)};
++    }
++
++    switch (m_profile) {
++    case H264Profile::Baseline:
++        m_avCodecContext->profile = AV_PROFILE_H264_CONSTRAINED_BASELINE;
++        break;
++    case H264Profile::Main:
++        m_avCodecContext->profile = AV_PROFILE_H264_MAIN;
++        break;
++    case H264Profile::High:
++        m_avCodecContext->profile = AV_PROFILE_H264_HIGH;
++        break;
++    }
++
++    setQuality(m_quality);
++
++    AVDictionary *options = buildEncodingOptions();
++    maybeLogOptions(options);
++
++    const int result = avcodec_open2(m_avCodecContext, codec, &options);
++    av_dict_free(&options);
++    if (result < 0) {
++        qCWarning(PIPEWIRERECORD_LOGGING) << "Could not open h264_v4l2m2m codec:" << av_err2str(result);
++        return false;
++    }
++
++    return true;
++#else
++    Q_UNUSED(size)
++    return false;
++#endif
++}
++
++void H264V4L2M2MEncoder::setQuality(std::optional<quint8> quality)
++{
++    SoftwareEncoder::setQuality(quality);
++    if (!m_avCodecContext) {
++        return;
++    }
++
++    const double q = std::clamp(quality ? double(quality.value()) : 75.0, 0.0, 100.0);
++    const double areaScale = (double(m_avCodecContext->width) * double(m_avCodecContext->height)) / (1920.0 * 1080.0);
++    const double baseBps = (2'000'000.0 + (q / 100.0) * 12'000'000.0) * std::max(areaScale, 0.25);
++    const int64_t bitrate = std::clamp<int64_t>(static_cast<int64_t>(baseBps), 500'000, 50'000'000);
++
++    m_avCodecContext->bit_rate = bitrate;
++    m_avCodecContext->rc_max_rate = bitrate * 2;
++}
+diff --git a/src/h264v4l2m2mencoder_p.h b/src/h264v4l2m2mencoder_p.h
+new file mode 100644
+index 0000000..1da7f67
+--- /dev/null
++++ b/src/h264v4l2m2mencoder_p.h
+@@ -0,0 +1,28 @@
++/*
++    SPDX-FileCopyrightText: 2026 Aurora Silicon
++
++    SPDX-License-Identifier: LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL
++*/
++
++#pragma once
++
++#include "encoder_p.h"
++
++/**
++ * A hardware-backed H.264 encoder that uses FFmpeg's h264_v4l2m2m codec with
++ * Linux V4L2 stateful memory-to-memory devices.
++ */
++class H264V4L2M2MEncoder : public SoftwareEncoder
++{
++public:
++    H264V4L2M2MEncoder(H264Profile profile, PipeWireProduce *produce);
++
++    bool initialize(const QSize &size) override;
++
++    void setQuality(std::optional<quint8> quality) override;
++
++    static bool isSupported();
++
++private:
++    H264Profile m_profile = H264Profile::Main;
++};
+diff --git a/src/pipewirebaseencodedstream.cpp b/src/pipewirebaseencodedstream.cpp
+index 71b8b1e..05a70d5 100644
+--- a/src/pipewirebaseencodedstream.cpp
++++ b/src/pipewirebaseencodedstream.cpp
+@@ -19,6 +19,7 @@ extern "C" {
+ 
+ #include <QThread>
+ 
++#include "h264v4l2m2mencoder_p.h"
+ #include "pipewireproduce_p.h"
+ #include "vaapiutils_p.h"
+ 
+@@ -350,8 +351,9 @@ QList<PipeWireBaseEncodedStream::Encoder> PipeWireBaseEncodedStream::suggestedEn
+             return !avcodec_find_encoder_by_name("libvpx-vp9");
+         case PipeWireBaseEncodedStream::H264Main:
+         case PipeWireBaseEncodedStream::H264Baseline:
+-            if (vaapi->supportsProfile(encoder == PipeWireBaseEncodedStream::H264Main ? VAProfileH264Main : VAProfileH264ConstrainedBaseline)
+-                && avcodec_find_encoder_by_name("h264_vaapi")) {
++            if ((vaapi->supportsProfile(encoder == PipeWireBaseEncodedStream::H264Main ? VAProfileH264Main : VAProfileH264ConstrainedBaseline)
++                 && avcodec_find_encoder_by_name("h264_vaapi"))
++                || H264V4L2M2MEncoder::isSupported()) {
+                 return false;
+             } else {
+                 return !(avcodec_find_encoder_by_name("libx264") || avcodec_find_encoder_by_name("libopenh264"));
+diff --git a/src/pipewireproduce.cpp b/src/pipewireproduce.cpp
+index 1b10528..e4a7669 100644
+--- a/src/pipewireproduce.cpp
++++ b/src/pipewireproduce.cpp
+@@ -22,6 +22,7 @@
+ #include "audioconstants_p.h"
+ #include "audioencoder_p.h"
+ #include "gifencoder_p.h"
++#include "h264v4l2m2mencoder_p.h"
+ #include "h264vaapiencoder_p.h"
+ #include "libopenh264encoder_p.h"
+ #include "libvpxencoder_p.h"
+@@ -827,6 +828,13 @@ std::unique_ptr<Encoder> PipeWireProduce::makeEncoder()
+             }
+         }
+ 
++        if (forcedEncoder.isNull() || forcedEncoder == u"h264_v4l2m2m") {
++            auto encoder = std::make_unique<H264V4L2M2MEncoder>(profile, this);
++            if (setupEncoder(encoder.get(), size)) {
++                return encoder;
++            }
++        }
++
+         if (forcedEncoder.isNull() || forcedEncoder == u"libx264") {
+             auto encoder = std::make_unique<LibX264Encoder>(profile, this);
+             if (setupEncoder(encoder.get(), size)) {

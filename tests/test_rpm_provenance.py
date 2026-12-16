@@ -23,6 +23,17 @@ RPM = Path('aura-1.0.0~b18-1.fc44.aarch64.rpm')
 
 class TestRpmProvenance(unittest.TestCase):
     def test_only_exact_successful_main_package_job_is_eligible(self):
+        def verify(**kwargs):
+            return provenance.gcp_build_invocations(META, REPO, 'aura', 44, **kwargs)
+
+        managed = JOB | {
+            'runner_group_name': 'Default', 'runner_group_id': 1, 'runner_name': 'nsc-runner-example',
+            'labels': ['namespace-profile-linux-arm64-8x16'],
+        }
+        self.assertTrue(verify(jobs=[managed]))
+        for delta in ({'labels': ['self-hosted']}, {'runner_group_id': 2}, {'runner_group_name': 'other'},
+                      {'runner_name': 'unrecognized'}, {'conclusion': 'failure'}, {'run_id': 0}):
+            self.assertFalse(verify(jobs=[managed | delta]))
         self.assertEqual(provenance.gcp_build_invocations(META, REPO, 'aura', 44, jobs=[JOB]), {URI: 73})
         self.assertFalse(provenance.gcp_build_invocations(META, REPO, 'aura', 45, jobs=[JOB]))
         self.assertFalse(provenance.gcp_build_invocations(META, REPO, 'firefox', 44, jobs=[JOB]))

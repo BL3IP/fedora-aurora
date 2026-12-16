@@ -39,14 +39,21 @@ x86_64() {
 
 # The provider, mounted, with Aurora's Mesa layer over the stock guest root
 # filesystem: the x86-64 dynamic loader (where Fedora or Arch keep it) and, in
-# the same directory, the layer's x86-64 Vulkan driver. Without a lower layer
+# the same directory, the layer's x86-64 Vulkan driver (libvulkan_aurora.so, or
+# libvulkan_asahi.so before Mesa's rename). Without a lower layer
 # the overlay holds only Mesa, and a layer laid out for another distribution's
 # directories puts its i686 driver there.
 usable() {
 	mountpoint -q "$provider" && [ -e "$provider/.aurora-mesa-commit" ] || return 1
 	for lib in usr/lib64 usr/lib; do
 		[ -e "$provider/$lib/ld-linux-x86-64.so.2" ] || continue
-		x86_64 "$provider/$lib/libvulkan_asahi.so"
+		# Mesa renamed libvulkan_asahi.so to libvulkan_aurora.so; a layer
+		# from either side of the rename has one of them.
+		if [ -e "$provider/$lib/libvulkan_aurora.so" ]; then
+			x86_64 "$provider/$lib/libvulkan_aurora.so"
+		else
+			x86_64 "$provider/$lib/libvulkan_asahi.so"
+		fi
 		return
 	done
 	return 1

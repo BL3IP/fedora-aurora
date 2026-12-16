@@ -13,11 +13,25 @@ jobs:
   dispatch:
     if: >-
       vars.AUTO_PUBLISH_TESTING == 'true' &&
-      github.event.workflow_run.event != 'workflow_dispatch'
+      github.event.workflow_run.event != 'workflow_dispatch' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-24.04
     permissions:
       actions: write
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main -f fedora-release=45
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          # Even a skipped publisher completes. Following it after a failed
+          # targeted rebuild would keep requesting the same broken recipe.
+          plan=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "plan") | .conclusion')
+          if [[ $plan != success ]]; then
+            echo "Skipping Fedora 45 because the Fedora 44 plan did not succeed."
+            exit 0
+          fi
+          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main -f fedora-release=45

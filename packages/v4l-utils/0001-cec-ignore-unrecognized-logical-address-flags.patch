@@ -1,0 +1,34 @@
+From: Ryan Murray <ryan@aurorasilicon.org>
+Subject: [PATCH] libcecutil: avoid aborting on unrecognized logical-address flags
+
+laflags2s() initializes the output buffer to "(" before checking known
+CEC_LOG_ADDRS_FL_* bits and unconditionally erases the last two
+characters whenever s.length() is nonzero. When the kernel reports a
+newer flag such as CEC_LOG_ADDRS_FL_CONFIG_FAILED that v4l-utils 1.32.0
+does not recognize, s.length() is 1 and s.length() - 2 underflows
+size_t, throwing std::out_of_range and aborting cec-ctl.
+
+Return an empty string when no known flag bit was appended, preserving
+existing output for recognized flags.
+
+Signed-off-by: Ryan Murray <ryan@aurorasilicon.org>
+---
+ utils/libcecutil/cec-info.cpp | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/utils/libcecutil/cec-info.cpp b/utils/libcecutil/cec-info.cpp
+index b2d65e3..a91f4d2 100644
+--- a/utils/libcecutil/cec-info.cpp
++++ b/utils/libcecutil/cec-info.cpp
+@@ -83,8 +83,9 @@ static std::string laflags2s(unsigned flags)
+ 		s += "Allow RC Passthrough, ";
+ 	if (flags & CEC_LOG_ADDRS_FL_CDC_ONLY)
+ 		s += "CDC-Only, ";
+-	if (s.length())
+-		s.erase(s.length() - 2, 2);
++	if (s.length() == 1)
++		return "";
++	s.erase(s.length() - 2, 2);
+ 	return s + ")";
+ }
+ 

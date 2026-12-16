@@ -120,6 +120,40 @@ class PeripheralAdmissionTests(unittest.TestCase):
             self.assertEqual(calls, ['dockchannel-hid', 'aop'])
             self.assertIn(b'required firmware is missing: ' + MT7932_FIRMWARE[0].encode(), stderr)
 
+    def test_neo_admits_27_2_and_stable_bt_firmware_names(self):
+        base = [
+            f for f in MT7932_FIRMWARE
+            if not f.startswith(('mediatek/MT7932B0_', 'mediatek/MT7932B1_', 'mediatek/MT7932_PTB_'))
+        ]
+        # 27.2 (26B123) versioned B1 name alongside B0 and PTX.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.neo(root)
+            self.firmware(
+                root, 'apple/tpmtfw-j700.bin', 'apple/j700-aop-als-cal.bin', *base,
+                'mediatek/MT7932B0_OS_TypeB_0.1.44.0_241001003711.bin',
+                'mediatek/MT7932B1_OS_TypeB_2.0.177.0_260706180356.bin',
+                'mediatek/MT7932_PTB_IzubaA_0.1.0.0_20251021141303.ptx',
+            )
+            calls, stderr = self.admit(root, NEO, bluetooth=True)
+            self.assertEqual(calls, ['dockchannel-hid', 'aop', 'mt7932-fullmac', 'mt7932_bt_pcie'], stderr)
+
+            (root / 'firmware/mediatek/MT7932B1_OS_TypeB_2.0.177.0_260706180356.bin').unlink()
+            calls, stderr = self.admit(root, NEO, bluetooth=True)
+            self.assertEqual(calls, ['dockchannel-hid', 'aop'])
+            self.assertIn(b'required firmware is missing: mediatek/mt7932/bt-b1.bin', stderr)
+
+        # Stable unversioned Bluetooth aliases accepted by mt7932_bt_pcie.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.neo(root)
+            self.firmware(
+                root, 'apple/tpmtfw-j700.bin', 'apple/j700-aop-als-cal.bin', *base,
+                'mediatek/mt7932/bt-b0.bin', 'mediatek/mt7932/bt-b1.bin', 'mediatek/mt7932/bt-ptb.ptx',
+            )
+            calls, stderr = self.admit(root, NEO, bluetooth=True)
+            self.assertEqual(calls, ['dockchannel-hid', 'aop', 'mt7932-fullmac', 'mt7932_bt_pcie'], stderr)
+
     def test_selection_follows_the_device_tree_not_the_board(self):
         # The same board name with a Broadcom radio and an ALS that names no
         # calibration file: aop loads and the MT7932 drivers stay out.
@@ -181,8 +215,8 @@ class PeripheralAdmissionTests(unittest.TestCase):
         self.assertIn("blacklist dockchannel-hid", blacklist)
         setup = (PACKAGE / "module-setup.sh").read_text()
         self.assertRegex(setup, r"(?m)^installkernel\(\) \{ instmods .*\bdockchannel-hid\b")
-        # Asahi unpacks the target Mac's firmware in its pre-udev 10 hook.
-        self.assertIn("depends() { echo asahi-firmware; }", setup)
+        # aurora-firmware unpacks the target Mac's firmware in its pre-udev 10 hook.
+        self.assertIn("depends() { echo aurora-firmware; }", setup)
         self.assertIn('inst_hook pre-udev 20 "$moddir/admit-peripherals.sh"', setup)
 
 
@@ -332,14 +366,51 @@ class VendorFirmwareHandoffTests(unittest.TestCase):
     def test_hook_sources_the_functions_the_initramfs_carries(self):
         # J473 row at 72172a47: the hook sourced /usr/share/asahi-scripts,
         # a rootfs-only link the initramfs lacks, so every signed boot
-        # failed to mount the ESP. The asahi-firmware module copies only
-        # the aurora-vendor-firmware directory.
+        # failed to mount the ESP. The aurora-firmware module copies
+        # /usr/share/aurora-vendor-firmware directly.
         hook = (PACKAGE / "verify-vendor-firmware.sh").read_text()
         self.assertNotIn("/usr/share/asahi-scripts/", hook)
         self.assertIn('. "$root/usr/share/aurora-vendor-firmware/functions.sh"', hook)
         vendor = (PACKAGE.parent / "aurora-vendor-firmware/aurora-vendor-firmware.spec").read_text()
-        self.assertIn("s|/usr/share/asahi-scripts|/usr/share/aurora-vendor-firmware|g", vendor)
         self.assertIn("%{buildroot}%{_datadir}/aurora-vendor-firmware/functions.sh", vendor)
+        setup = (PACKAGE.parent / "aurora-vendor-firmware/99aurora-firmware-module-setup.sh").read_text()
+        self.assertIn('aurorafwdir="/usr/share/aurora-vendor-firmware"', setup)
+        loader = (PACKAGE.parent / "aurora-vendor-firmware/load-aurora-firmware.sh").read_text()
+        self.assertIn(". /usr/share/aurora-vendor-firmware/functions.sh", loader)
+        self.assertNotIn(":: Asahi", loader)
+        installer = (PACKAGE.parent / "aurora-vendor-firmware/install-aurora-firmware.sh").read_text()
+        self.assertNotIn(":: Asahi", installer)
+
+    def test_vendor_functions_esp_uuid_prefers_aurora_and_skips_degenerate(self):
+        functions = PACKAGE.parent / "aurora-vendor-firmware/functions.sh"
+        good = "5a1e0001-0000-4000-8000-00000000e5b0"
+        other = "6b2f0002-0000-4000-8000-00000000e5b1"
+        cases = (
+            ("aurora only", good.encode() + b"\0", None, good),
+            ("asahi only", None, good.encode() + b"\0", good),
+            ("both valid aurora wins", good.encode() + b"\0", other.encode() + b"\0", good),
+            ("empty aurora falls back", b"", good.encode() + b"\0", good),
+            ("nul aurora falls back", b"\0", good.encode() + b"\0", good),
+            ("leading nul aurora falls back", b"\0" + other.encode(), good.encode() + b"\0", good),
+            ("whitespace aurora falls back", b"  \t\n\0", good.encode() + b"\0", good),
+            ("malformed aurora falls back", b"not-a-uuid\0", good.encode() + b"\0", good),
+        )
+        for name, aurora_val, asahi_val, expected in cases:
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                chosen = root / "proc/device-tree/chosen"
+                chosen.mkdir(parents=True)
+                if aurora_val is not None:
+                    (chosen / "aurora,efi-system-partition").write_bytes(aurora_val)
+                if asahi_val is not None:
+                    (chosen / "asahi,efi-system-partition").write_bytes(asahi_val)
+                res = subprocess.run(
+                    ["sh", "-c", f'. "{functions}" && aurora_chosen_esp_uuid'],
+                    env=dict(os.environ, AURORA_INITRD_ROOT=str(root)),
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(res.stdout.strip(), expected)
 
 
 if __name__ == "__main__":

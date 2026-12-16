@@ -23,7 +23,7 @@
 
 Name:           gnome-shell
 Version:        51.1
-Release:        1%{?dist}.aurora3
+Release:        1%{?dist}.aurora13
 Summary:        Window management and application launching for GNOME
 
 License:        GPL-2.0-or-later
@@ -41,6 +41,11 @@ Patch: 0001-brightnessManager-Keep-built-in-panel-at-system-brightness.patch
 Patch: 0002-screenShield-Keep-greeter-login-dialog-visible-on-deactivate.patch
 # Aurora: do not show AuthPrompt over the user list when clearing a message
 Patch: 0003-authPrompt-Do-not-emit-prompted-when-clearing-message.patch
+# Aurora: add V4L2 H.264 hardware encoder pipelines for screen recording
+Patch: 0004-screencastService-Add-V4L2-H.264-hardware-encoder-pi.patch
+# Aurora: hide the top bar capture icons where the kernel shows its own
+# indicator on the built-in panel (capture_privacy_indicator = kernel)
+Patch: 0005-status-Leave-capture-icons-to-the-kernel-s-indicator.patch
 
 BuildRequires:  pkgconfig(bash-completion)
 BuildRequires:  gcc
@@ -267,6 +272,46 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.gnome.Shell.Porta
 %{_datadir}/glib-2.0/schemas/*.xml
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora13
+- Ignore Stream/Input/Video consumer streams (such as camera-denoise input
+  and app capture streams) when computing kernel camera ownership and fall
+  back to PipeWire v4l2_device lookup when source-path is absent.
+- Remove the 500 ms ownership delay and evaluate camera/microphone ownership
+  synchronously before first paint to eliminate top-bar mic icon flicker.
+- Keep GNOME's top-bar capture icons visible whenever the primary display is
+  external, mirrored, or the built-in panel is off or lid-closed.
+
+* Thu Dec 10 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora12
+- Hide the top bar camera or microphone icon while every running capture of
+  that kind is covered by the kernel indicator and the top bar is on the lit
+  built-in panel alone; keep the stock icons everywhere else.
+
+* Thu Dec 10 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora11
+- Remove the downstream capture privacy outline and the aurora-capture-state helper;
+  the kernel draws the capture indicator (linux#5295) and the stock icons remain.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora10
+- Yield the capture privacy overlay when the kernel owns all capture classes
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora9
+- Blend capture colours along nine percent of the outline at each split.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora8
+- Align capture outline colours with the selected kernel palette.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora7
+- Size the PROLED capture outline using the camera and sensor keep-out drawing.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora6
+- Preview the PROLED capture outline on the saved kernel using provisional aperture
+  dimensions. Anchor the tapered bar to the edge of the reserved rows when only
+  the notch height is available.
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora4
+- Add V4L2 H.264 hardware encoder pipelines (DMABuf and memfd) to the GNOME
+  Shell screencast service ahead of the software fallbacks, with B-frames
+  disabled (video_b_frames=0) for zero reorder latency and monotonic MP4 timestamps.
+
 * Sat Dec 05 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora3
 - Do not emit AuthPrompt 'prompted' when clearing an empty/NONE message,
   preventing an uninitialized AuthPrompt from overlaying the GDM user list.

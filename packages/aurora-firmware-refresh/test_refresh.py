@@ -10,7 +10,7 @@ import unittest
 
 from asahi_firmware.core import FWFile, FWPackage
 from aurora_wifi_firmware import Refused, tree_hashes
-from refresh import manifest, refresh
+from refresh import esp_firmware_source, manifest, refresh
 
 KVER = "6.18.4-400.aurora.fc44.aarch64"
 FAKE_SECBOOT = """#!/bin/sh
@@ -61,8 +61,9 @@ class Case(unittest.TestCase):
 
     def refresh(self, **options):
         options.setdefault("backup_root", self.backup)
+        options.setdefault("extract", self.extract)
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            result = refresh(self.esp, extract=self.extract, cli=self.cli, **options)
+            result = refresh(self.esp, cli=self.cli, **options)
         self.output = out.getvalue()
         return result
 
@@ -99,6 +100,37 @@ class RefreshTest(Case):
             refresh(self.esp, backup_root=self.backup, extract=bad_extract, cli=self.cli)
         self.assertEqual(tree_hashes(self.vendor), hashes)
         self.assertFalse(self.backup.exists())
+
+    def test_prefers_aurora_archive_and_falls_back_to_asahi(self):
+        seen = []
+
+        def record_extract(source, destination):
+            seen.append(source)
+            self.extract(source, destination)
+
+        # Legacy asahi/all_firmware.tar.gz works even when an aurora/ dir (without archive) exists.
+        (self.esp / "aurora").mkdir()
+        self.assertEqual(esp_firmware_source(self.esp), self.esp / "asahi")
+        self.assertEqual(self.refresh(check=True, extract=record_extract), 1)
+        self.assertEqual(seen, [self.esp / "asahi"])
+
+        # When aurora/all_firmware.tar.gz exists, it takes precedence over asahi/.
+        (self.esp / "aurora" / "all_firmware.tar.gz").touch()
+        self.assertEqual(esp_firmware_source(self.esp), self.esp / "aurora")
+        seen.clear()
+        self.assertEqual(self.refresh(check=True, extract=record_extract), 1)
+        self.assertEqual(seen, [self.esp / "aurora"])
+
+        # When only aurora/all_firmware.tar.gz exists (no asahi/ archive), refresh succeeds.
+        (self.esp / "asahi" / "all_firmware.tar.gz").unlink()
+        seen.clear()
+        self.assertEqual(self.refresh(check=True, extract=record_extract), 1)
+        self.assertEqual(seen, [self.esp / "aurora"])
+
+        # When neither exists, refresh returns 0 cleanly.
+        (self.esp / "aurora" / "all_firmware.tar.gz").unlink()
+        self.assertIsNone(esp_firmware_source(self.esp))
+        self.assertEqual(self.refresh(check=True, extract=record_extract), 0)
 
 
 class SecureBootTest(Case):
@@ -188,6 +220,12 @@ class SecureBootTest(Case):
     def test_secure_boot_on_another_esp_is_left_alone(self):
         self.status(esp=self.root)
         self.left_alone()
+
+    def test_pin_refusal_names_aurora_archive_path_when_present(self):
+        (self.esp / "aurora").mkdir()
+        (self.esp / "aurora" / "all_firmware.tar.gz").touch()
+        with self.assertRaisesRegex(Refused, r"ESP \(aurora/all_firmware\.tar\.gz and the current vendorfw/\)"):
+            self.refresh()
 
 
 if __name__ == "__main__":

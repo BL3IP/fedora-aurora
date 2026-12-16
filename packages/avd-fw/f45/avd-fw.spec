@@ -1,10 +1,10 @@
-%global commit c5c9d7a7f8857556f006814e48a883783b21d5b0
+%global commit 23240ad07345073ae6e12a0323a23418e0664fe2
 %global debug_package %{nil}
 # These are bare-metal ARM firmware and retained linked symbols, not host code.
 %global __strip /usr/bin/true
 Name: avd-fw
 Version: 0.1
-Release: 6%{?dist}.aurora
+Release: 7%{?dist}.aurora
 Summary: Open Apple Video Decoder firmware from Aurora
 License: MIT
 URL: https://github.com/aurora-silicon/avd-fw
@@ -45,6 +45,9 @@ install -m644 build/avd-fw-*.elf %{buildroot}%{_prefix}/lib/debug/firmware/apple
 %{_prefix}/lib/debug/firmware/apple/avd-fw-*.elf
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-7
+- Refresh avd-fw pin to aurora-silicon/avd-fw 23240ad073.
+
 * Tue Dec 01 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-6
 - Track avd-fw main at c5c9d7a7.
 

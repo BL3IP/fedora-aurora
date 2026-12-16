@@ -71,13 +71,23 @@ def rebuild_ukis(tool, status, run=subprocess.run):
                           f"{image['kernel']}' succeeds")
 
 
+def esp_firmware_source(esp):
+    """Return the ESP directory holding all_firmware.tar.gz: prefer aurora/, fall back to asahi/."""
+    for name in ("aurora", "asahi"):
+        candidate = esp / name
+        if (candidate / "all_firmware.tar.gz").is_file():
+            return candidate
+    return None
+
+
 def refresh(esp, *, check=False, backup_root=Path("/var/lib/aurora-rollback"),
             extract=update_firmware, cli=SECBOOT, run=subprocess.run):
-    source = esp / "asahi"
+    source = esp_firmware_source(esp)
     live = esp / "vendorfw"
-    if not (source / "all_firmware.tar.gz").is_file():
+    if source is None:
         print("No installer firmware archive; keeping the current firmware.")
         return 0
+    archive_rel = f"{source.name}/all_firmware.tar.gz"
     # A signed boot unpacks only the vendor firmware aurora-secboot's pin
     # names, and the pin follows only verified files. What a refresh adds
     # comes from the installer's archive on the ESP and the ESP's own
@@ -86,7 +96,7 @@ def refresh(esp, *, check=False, backup_root=Path("/var/lib/aurora-rollback"),
     secboot = secure_boot(esp, cli, run)
     pin = pin_path(secboot[1]) if secboot else None
     refusal = (f"aurora-secboot's vendor firmware pin {pin} is in place, and a refresh adds files from the "
-               f"ESP (asahi/all_firmware.tar.gz and the current vendorfw/) that nothing can check, so it "
+               f"ESP ({archive_rel} and the current vendorfw/) that nothing can check, so it "
                f"does not re-pin them and changes nothing. To accept what the ESP holds now, remove {pin} "
                f"and run aurora-firmware-refresh again: it then rebuilds the UKIs, which pin the new "
                f"archive.") if pin else None

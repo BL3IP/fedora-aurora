@@ -35,7 +35,11 @@
 
 Name:           gstreamer1-plugins-good
 Version:        1.28.9
-Release:        1%{?dist}.aurora1
+%if 0%{?fedora} >= 45
+Release:        2%{?dist}.aurora3
+%else
+Release:        1%{?dist}.aurora5
+%endif
 Summary:        GStreamer plugins with good code and licensing
 
 License:        CC0-1.0 AND GPL-2.0-only AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND xlock AND MIT AND BSD-3-Clause AND CC-BY-3.0 
@@ -60,12 +64,24 @@ Source1:        gstreamer-good.appdata.xml
 Patch900:       0001-v4l2-add-ProRes-decoder-and-encoder.patch
 # Aurora: v4l2videodec switches to a capture format the driver supports
 Patch901:       0002-v4l2videodec-switch-to-a-supported-capture-format-be.patch
+# Aurora: v4l2videoenc offsets DTS and sets min_pts when B-frames are active
+Patch902:       0003-v4l2videoenc-offset-DTS-and-set-min-pts-when-B-frames.patch
+# Aurora: register V4L2 JPEG decoders at secondary rank so decodebin prefers
+# software jpegdec for progressive/4:1:1/non-standard-MCU JPEGs (#651)
+Patch903:       0004-v4l2videodec-register-JPEG-decoders-at-secondary-rank.patch
+Patch904:       gst-plugins-good-p216-p416.patch
+# Preserve ProRes profile tags through Matroska remux.
+Patch905:       0005-matroska-preserve-ProRes-profile-tags.patch
+# Aurora: decode ProRes 4444/XQ alpha planes (RDD 36) in v4l2proresdec so
+# hardware decoding preserves coded alpha (including mid-stream late alpha)
+Patch906:       0006-v4l2-decode-ProRes-alpha-planes.patch
 
 BuildRequires:  meson >= 0.48.0
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
 BuildRequires:  gstreamer1-devel >= %{version}
 BuildRequires:  gstreamer1-plugins-base-devel >= %{version}
+BuildRequires:  gstreamer1-video-formats-p216-p416-devel
 
 BuildRequires:  cairo-devel >= 1.10.0
 BuildRequires:  cairo-gobject-devel >= 1.10.0
@@ -117,6 +133,7 @@ BuildRequires:  libraw1394-devel
 
 # The soup elements dynamically load either version of libsoup at runtime,
 # defaulting to libsoup3 if libsoup2 is not already loaded in the process
+Requires:       gstreamer1-video-formats-p216-p416%{?_isa}
 Recommends:     libsoup3%{?_isa}
 
 # Obsoletes/Provides moved from plugins-bad-free
@@ -187,7 +204,11 @@ BuildRequires: pkgconfig(Qt6Qml)
 BuildRequires: pkgconfig(Qt6Quick)
 BuildRequires: pkgconfig(Qt6WaylandClient)
 BuildRequires: pkgconfig(Qt6Linguist)
+%if 0%{?fedora} >= 45
+BuildRequires: qt6-qtbase-private-devel >= 6.12
+%else
 BuildRequires: qt6-qtbase-private-devel
+%endif
 BuildRequires: qt6-linguist
 
 Supplements: (gstreamer1-plugins-good and qt6-qtdeclarative)
@@ -381,6 +402,17 @@ find $RPM_BUILD_ROOT -name '*.la' -exec rm -fv {} ';'
 
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.28.9-2.aurora1
+- Rebuild for the Qt 6.12 private ABI on Fedora 45 (#774)
+
+* Mon Dec 07 2026 DjDeveloperr <hey@djdev.me> - 1.28.9-1.aurora3
+- v4l2videodec: register V4L2 JPEG decoders at GST_RANK_SECONDARY so decodebin
+  falls back to jpegdec for progressive, 4:1:1, and 2x2/1x2 4:2:2 JPEGs (#651)
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.28.9-1.aurora2
+- v4l2videoenc: shift min_pts and track monotonic DTS <= PTS when V4L2 B-frames
+  are enabled so MP4/MKV muxers receive valid reordered timestamps
+
 * Fri Nov 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.28.9-1.aurora1
 - Rebuild of Fedora's gstreamer1-plugins-good-1.28.9-1
 - v4l2: add the V4L2 mem2mem ProRes decoder (v4l2proresdec) and encoder

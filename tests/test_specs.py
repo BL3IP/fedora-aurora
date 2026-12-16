@@ -152,12 +152,14 @@ class SpecTests(unittest.TestCase):
         files = text.split('%files -n aurora-system-fixes', 1)[1].split('%changelog', 1)[0]
         for source, target in (('drkonqi-ordering.conf', '%{buildroot}%{_userunitdir}/$unit.d/50-aurora-ordering.conf'),
                                ('nm-dispatcher-persist.conf', '%{buildroot}%{_unitdir}/NetworkManager-dispatcher.service.d/50-aurora-persist.conf'),
+                               ('rsyslog-ordering.conf', '%{buildroot}%{_unitdir}/rsyslog.service.d/50-aurora-ordering.conf'),
                                ('plasma-setup-xdg-autostart.conf', '%{buildroot}%{_tmpfilesdir}/plasma-setup-xdg-autostart.conf')):
             self.assertRegex(text, rf'(?m)^Source\d+: {re.escape(source)}$')
             self.assertIn(target, text)
         self.assertIn('for unit in drkonqi-coredump-cleanup.timer drkonqi-sentry-postman.path; do', text)
         for path in ('%{_userunitdir}/drkonqi-*.d/50-aurora-ordering.conf',
                      '%{_unitdir}/NetworkManager-dispatcher.service.d/50-aurora-persist.conf',
+                     '%{_unitdir}/rsyslog.service.d/50-aurora-ordering.conf',
                      '%{_tmpfilesdir}/plasma-setup-xdg-autostart.conf'):
             self.assertIn(path, files)
 
@@ -176,6 +178,11 @@ class SpecTests(unittest.TestCase):
         # Fedora installs the dispatcher in libexec.
         self.assertEqual(lines, ['[Unit]', 'Before=NetworkManager.service', '[Service]', 'ExecStart=',
                                  'ExecStart=/usr/libexec/nm-dispatcher --persist'])
+
+    def test_rsyslog_waits_for_the_network_outside_the_boot_path(self):
+        lines = [line for line in (ROOT / 'packages/aurora-release/rsyslog-ordering.conf').read_text().splitlines()
+                 if line and not line.startswith('#')]
+        self.assertEqual(lines, ['[Unit]', 'After=multi-user.target'])
 
     def test_plasma_setup_autostart_entry_is_not_executable(self):
         # Mode adjustments run in file name order: the fix must follow
@@ -227,7 +234,8 @@ class SpecTests(unittest.TestCase):
         self.assertIn('make install-secboot install-selinux-secboot', text)
         self.assertIn('selinux/aurora_secboot.pp', text.split('%build', 1)[1].split('%install', 1)[0])
         files = text.split('%files -n aurora-secboot', 1)[1].split('%changelog', 1)[0]
-        for path in ('%{_bindir}/aurora-secboot', '%{_prefix}/lib/kernel/install.d/92-aurora-secboot.install',
+        for path in ('%{_bindir}/aurora-secboot', '%{_bindir}/aurora-dma-audit',
+                     '%{_prefix}/lib/kernel/install.d/92-aurora-secboot.install',
                      '%{_unitdir}/aurora-secboot-adopt.service', '%config(noreplace) %{_sysconfdir}/aurora/secboot.conf',
                      '%dir %attr(0700,root,root) %{_sharedstatedir}/aurora/secboot',
                      '%{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp'):
@@ -260,6 +268,45 @@ class SpecTests(unittest.TestCase):
         self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf', install)
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
         self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf\n', core_files)
+
+    def test_mount_ratelimit_burst_avoids_early_boot_stall(self):
+        # systemd's default mount-monitor-dispatch burst of 5/s stalls early
+        # boot mounts (local-fs.target + proc-sys-fs-binfmt_misc.mount) by >1 s.
+        d = ROOT / 'packages' / 'aurora-platform'
+        conf = (d / '90-aurora-mount-ratelimit.conf').read_text()
+        self.assertIn('[Manager]', conf.splitlines())
+        self.assertIn('ManagerEnvironment=SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST=50', conf.splitlines())
+        text = (d / 'aurora-platform.spec').read_text()
+        self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-mount-ratelimit\.conf$')
+        install = text.split('%install', 1)[1].split('%posttrans core', 1)[0]
+        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf', install)
+        core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
+        self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf\n', core_files)
+
+    def test_shutdown_timeouts_bounded(self):
+        d = ROOT / 'packages' / 'aurora-platform'
+        sys_conf = (d / '90-aurora-shutdown-timeouts.conf').read_text()
+        user_conf = (d / '90-aurora-user-shutdown-timeouts.conf').read_text()
+        self.assertIn('[Manager]', sys_conf.splitlines())
+        self.assertIn('[Manager]', user_conf.splitlines())
+        self.assertEqual(dict(re.findall(r'(?m)^(Default\w+Sec)=(\S+)$', sys_conf)), {
+            'DefaultTimeoutStopSec': '15s',
+            'DefaultTimeoutAbortSec': '10s',
+            'DefaultDeviceTimeoutSec': '30s',
+        })
+        self.assertEqual(dict(re.findall(r'(?m)^(Default\w+Sec)=(\S+)$', user_conf)), {
+            'DefaultTimeoutStopSec': '10s',
+            'DefaultTimeoutAbortSec': '5s',
+        })
+        text = (d / 'aurora-platform.spec').read_text()
+        self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-shutdown-timeouts\.conf$')
+        self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-user-shutdown-timeouts\.conf$')
+        install = text.split('%install', 1)[1].split('%posttrans core', 1)[0]
+        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf', install)
+        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf', install)
+        core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
+        self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf\n', core_files)
+        self.assertIn('%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf\n', core_files)
     def test_core_requires_bolt_for_usb4_pcie_tunnels(self):
         # The domain's security level is user: bolt authorizes a device's PCIe
         # tunnel. Minimal installs have no desktop group that brings it.
@@ -304,6 +351,27 @@ class SpecTests(unittest.TestCase):
         ):
             self.assertIn('%{buildroot}' + path, install)
             self.assertIn(path + '\n', core_files)
+
+    def test_mthp_2m_tmpfiles_dropin(self):
+        # 16 KiB Apple Silicon kernels: demote 32 MiB PMD THP to madvise,
+        # enable 2 MiB contpte mTHP unconditionally, and cap khugepaged
+        # empty-PTE collapse at 256 without touching global THP or 64 KiB mTHP.
+        d = ROOT / 'packages' / 'aurora-platform'
+        lines = [
+            line for line in (d / '99-aurora-mthp-2m.conf').read_text().splitlines()
+            if line and not line.startswith('#')
+        ]
+        self.assertEqual(lines, [
+            'w- /sys/kernel/mm/transparent_hugepage/hugepages-32768kB/enabled - - - - madvise',
+            'w- /sys/kernel/mm/transparent_hugepage/hugepages-2048kB/enabled - - - - always',
+            'w- /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none - - - - 256',
+        ])
+        text = (d / 'aurora-platform.spec').read_text()
+        self.assertRegex(text, r'(?m)^Source\d+: 99-aurora-mthp-2m\.conf$')
+        install = text.split('%install', 1)[1].split('%posttrans core', 1)[0]
+        self.assertIn('%{buildroot}%{_tmpfilesdir}/99-aurora-mthp-2m.conf', install)
+        core_files = text.split('%files core', 1)[1].split('%files kdump', 1)[0]
+        self.assertIn('%{_tmpfilesdir}/99-aurora-mthp-2m.conf\n', core_files)
     def test_initramfs_carries_the_usb4_router_with_the_type_c_controllers(self):
         # dracut-asahi brings tps6598x and sn201202x; their router must come too.
         d = ROOT / 'packages' / 'aurora-platform'
@@ -337,8 +405,8 @@ class SpecTests(unittest.TestCase):
         self.assertIn('udevadm wait --timeout=2 "/dev/dri/by-path/platform-${dev##*/}-card"', wait)
         self.assertRegex(setup, r'(?m)^\s+inst_hook pre-trigger \d+ "\$moddir/aurora-early-kms\.sh"$')
         hook = (d / 'aurora-early-kms.sh').read_text()
-        self.assertIn("*Capple,display-subsystem*|*Capple,dcp*)", hook)
-        self.assertIn('*Capple,*atcphy*|*Capple,*-i2cC*|*Capple,i2c)', hook)
+        self.assertIn("*Capple,*display-subsystem|*Capple,*display-subsystemC*|*Capple,*dcp|*Capple,*dcpC*|*Capple,*dcpext|*Capple,*dcpextC*)", hook)
+        self.assertIn('*Capple,*atcphy*|*Capple,*-dp-phy|*Capple,*-dp-phyC*|*Capple,*-combo-phy|*Capple,*-combo-phyC*|*Capple,*-dptx-phy|*Capple,*-dptx-phyC*|*Capple,*-display-crossbar|*Capple,*-display-crossbarC*|*Capple,*-i2cC*|*Capple,i2c|*Capple,*spmi|*Capple,*spmiC*|*Capple,*-usb4-acio|*Capple,*-usb4-acioC*|*Capple,*-usb4-nhi|*Capple,*-usb4-nhiC*)', hook)
         self.assertIn('supplier:*', hook)
         self.assertIn('udevadm trigger --action=add --subsystem-match=drm', hook)
         # It queues the display ahead of the coldplug but never waits for it:
@@ -538,18 +606,41 @@ class SpecTests(unittest.TestCase):
             conf.write_text('GRUB_TERMINAL_OUTPUT="gfxterm"\n')
             run()
             self.assertEqual(conf.read_text(), 'GRUB_TERMINAL_OUTPUT="gfxterm"\n')
-    def test_aura_ships_both_stage1_forms_from_the_stage1_build(self):
+    def test_aura_refresh_keeps_stage1_builds_and_tools_on_their_own_source(self):
+        pin = json.loads((ROOT / 'sources.json').read_text())['aura']
+        stage1 = pin['extra_sources']['aura-stage1']
+        commit = stage1['commit']
+        self.assertEqual(stage1['archive_root'], 'aura-' + commit)
+        self.assertEqual(stage1['source_url'], pin['repository'].replace(
+            'https://github.com/', 'https://codeload.github.com/') + '/tar.gz/' + commit)
+        self.assertRegex(stage1['sha256'], r'^[0-9a-f]{64}$')
+        spec = (ROOT / 'packages/aura/aura.spec').read_text()
+        self.assertIn(f'%global stage1_commit {commit}\n', spec)
+        self.assertIn('Source1: aura-stage1-%{stage1_commit}.tar.gz\n', spec)
+        self.assertIn('tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src\n', spec)
+        build, install = spec.split('%build\n', 1)[1].split('%install\n', 1)
+        before, after = build.split('cd ../aura-%{commit}\n')
+        setup, builds = before.split('cd ../stage1-src\n')
+        self.assertNotIn('make ', setup)
+        self.assertEqual(builds.count('make %{?_smp_mflags}'), 1)
+        self.assertNotIn('ESP_STAGE2', builds)
+        self.assertNotIn('release_tag', builds)
+        self.assertIn('ESP_STAGE2=1', after)
+        self.assertIn('../stage1-src/tools/$t ', install)
+        self.assertIn('../stage1-src/tools/recovery/enroll-stage1.sh ', install)
+
+    def test_aura_ships_both_stage1_forms_from_the_canonical_release(self):
         spec = (ROOT / 'packages' / 'aura' / 'aura.spec').read_text()
-        # Both come from the Stage 1 build, before `make clean` rebuilds for Stage 2.
         stage1 = spec.split('%build', 1)[1].split('make clean', 1)[0]
-        self.assertIn('cp build/aura.bin ../aurora-stage1/aura-raw.bin\n', stage1)
-        self.assertIn('cp build/aura-boot.macho ../aurora-stage1/aura-boot.macho\n', stage1)
-        for name in ('aura-raw.bin', 'aura-boot.macho'):
+        self.assertIn('cp ../stage1-release/aura.bin ../aurora-stage1/aura-raw.bin\n', stage1)
+        self.assertIn('cp ../stage1-release/aura.macho ../aurora-stage1/aura.macho\n', stage1)
+        self.assertIn('cp ../stage1-release/aura-boot.macho ../aurora-stage1/aura-boot.macho\n', stage1)
+        for name in ('aura-raw.bin', 'aura.macho', 'aura-boot.macho'):
             self.assertIn(f'install -Dm644 ../aurora-stage1/{name} %{{buildroot}}%{{_datadir}}/aura/stage1/{name}\n', spec)
     def test_aura_ships_a_secure_stage1_with_a_throwaway_key(self):
         spec = (ROOT / 'packages' / 'aura' / 'aura.spec').read_text()
         build = spec.split('%build', 1)[1].split('%install', 1)[0]
-        # The second `make clean` starts the secure-flavour Stage 1, the third the Stage 2 build.
+        # The first `make clean` starts the secure-flavour Stage 1, the second clears before Stage 2.
         secure = build.split('make clean', 2)[1]
         self.assertIn('secboot_sign.pubkey(os.urandom(32))', secure)
         self.assertIn('SECBOOT=audit SECBOOT_FLAVOUR=secure SECBOOT_PUBKEY=../aurora-stage1/nobody.pub', secure)
@@ -562,6 +653,24 @@ class SpecTests(unittest.TestCase):
         self.assertIn('install -Dm644 ../aurora-stage1/aura-secure-raw.bin '
                       '%{buildroot}%{_datadir}/aura/stage1/aura-secure-raw.bin\n', install)
         self.assertNotIn('nobody.pub', install)
+
+    def test_aura_and_uboot_install_stage2_payloads_under_aurora_boot(self):
+        aura = (ROOT / 'packages' / 'aura' / 'aura.spec').read_text()
+        self.assertIn('Requires: update-aura >= 20261107\n', aura)
+        self.assertNotIn('Requires: update-m1n1', aura)
+        self.assertIn('install -Dm644 build/aura.bin %{buildroot}/usr/lib/aurora-boot/aura.bin\n', aura)
+        self.assertIn('ln -s ../../lib/aurora-boot/aura.bin %{buildroot}%{_libdir}/m1n1/m1n1.bin\n', aura)
+        self.assertIn('ln -s ../aurora-boot/aura.bin %{buildroot}/usr/lib/asahi-boot/m1n1.bin\n', aura)
+        self.assertIn('/usr/lib/aurora-boot/aura.bin\n', aura)
+        for rel in ('packages/uboot-aurora/uboot-aurora.spec', 'packages/uboot-aurora/f45/uboot-aurora.spec'):
+            uboot = (ROOT / rel).read_text()
+            self.assertNotIn('Requires: update-m1n1', uboot, rel)
+            self.assertIn('install -Dm644 build-aurora/u-boot-nodtb.bin '
+                          '%{buildroot}/usr/lib/aurora-boot/u-boot-nodtb.bin\n', uboot, rel)
+            self.assertIn('ln -s ../aurora-boot/u-boot-nodtb.bin '
+                          '%{buildroot}/usr/lib/asahi-boot/u-boot-nodtb.bin\n', uboot, rel)
+            self.assertIn('/usr/lib/aurora-boot/u-boot-nodtb.bin\n', uboot, rel)
+
     def test_fex_guest_mesa_moves_in_lockstep_with_the_host_mesa(self):
         def fields(name):
             text = (ROOT / 'packages' / name / (name + '.spec')).read_text()
@@ -613,6 +722,17 @@ class SpecTests(unittest.TestCase):
         self.assertIn('%global commit ' + pin['commit'], spec)
         self.assertIn('Source0: https://codeload.github.com/aurora-silicon/libva-v4l2_request/', spec)
         self.assertNotIn('codeload.github.com/omacom/', spec)
+    def test_avd_vaapi_driver_enables_gstreamer_va_plugin(self):
+        pkg = ROOT / 'packages/libva-v4l2-request-avd'
+        spec = (pkg / 'libva-v4l2-request-avd.spec').read_text()
+        conf = (pkg / '60-aurora-vaapi.conf').read_text()
+        prof = (pkg / 'aurora-vaapi.sh').read_text()
+        self.assertIn('GST_VA_ALL_DRIVERS=${GST_VA_ALL_DRIVERS:-1}', conf)
+        self.assertIn('export GST_VA_ALL_DRIVERS=1', prof)
+        self.assertIn('%{_prefix}/lib/environment.d/60-aurora-vaapi.conf', spec)
+        self.assertIn('%config(noreplace) %{_sysconfdir}/profile.d/aurora-vaapi.sh', spec)
+        self.assertIn('%{_libdir}/dri/aurora_drv_video.so', spec)
+        self.assertIn('%{_libdir}/dri/aurora-agx_drv_video.so', spec)
     def test_flatpak_gl_moves_in_lockstep_with_the_host_mesa(self):
         def fields(name):
             text = (ROOT / 'packages' / name / (name + '.spec')).read_text()
@@ -647,6 +767,49 @@ class SpecTests(unittest.TestCase):
         self.assertIn('Requires: mesa-dri-drivers = %{epoch}:%{version}-%{release}', guest)
         self.assertIn('Requires: mesa-vulkan-drivers = %{epoch}:%{version}-%{release}', guest)
 
+    def test_mesa_disables_amd_llvm_with_empty_option_list(self):
+        # Mesa 27 forwards the old boolean to an array, where "false" is invalid.
+        for name, array in (('mesa-aurora', 'options'), ('mesa-aurora-fex-guest', 'common')):
+            for overlay in ('', 'f45'):
+                with self.subTest(package=name, release=overlay or 'f44'):
+                    spec = (ROOT / 'packages' / name / overlay / (name + '.spec')).read_text()
+                    args = shlex.split(spec.split(array + '=(', 1)[1].split(')', 1)[0])
+                    self.assertEqual([arg for arg in args if arg.startswith('-Damd-options=')],
+                                     ['-Damd-options='])
+                    self.assertNotIn('-Damd-use-llvm=', spec)
+
+    def test_mesa_aurora_ships_vulkan_device_select_layer(self):
+        import sys
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import fedoralib
+        for release in (44, 45):
+            spec = fedoralib.recipe_files(ROOT, 'mesa-aurora', release)['mesa-aurora.spec'].read_text()
+            self.assertIn('-Dvulkan-layers=device-select', spec, release)
+            self.assertIn('tools_options=("${tools_options[@]/#-Dvulkan-layers=*/-Dvulkan-layers=}")', spec, release)
+            self.assertIn('libVkLayer_MESA_device_select\\.so', spec, release)
+            self.assertIn('vulkan/implicit_layer\\.d/VkLayer_MESA_device_select\\.json', spec, release)
+            # Ensure the layer is routed to vulkan.files and excluded from dri.files.
+            vulkan_line = re.search(r'(?m)^grep -E .+ > vulkan\.files$', spec).group(0)
+            dri_line = re.search(r'(?m)^grep -vE .+ > dri\.files$', spec).group(0)
+            for token in ('libVkLayer_MESA_device_select\\.so',
+                          'vulkan/implicit_layer\\.d/VkLayer_MESA_device_select\\.json'):
+                self.assertIn(token, vulkan_line, (release, token))
+                self.assertIn(token, dri_line, (release, token))
+
+    def test_flatpak_gl_supplies_wayland_protocols_before_mesa(self):
+        manifest = (ROOT / 'packages/aurora-flatpak-gl/org.freedesktop.Platform.GL.aurora.yml.in').read_text()
+        before, mesa = manifest.split('  - name: mesa\n')
+        self.assertIn('-Dplatforms=x11,wayland', mesa)
+        self.assertIn('/GL/aurora/share/pkgconfig', before)
+        modules = before.split('  - name: ')[1:]
+        matches = [m for m in modules if m.startswith('wayland-protocols\n')]
+        self.assertEqual(len(matches), 1)
+        protocols = matches[0]
+        self.assertIn('-Dtests=false', protocols)
+        self.assertIn('wayland-protocols-1.50.tar.xz', protocols)
+        self.assertRegex(protocols, r'sha256: [0-9a-f]{64}\n')
+        self.assertIn("cleanup: ['*']", protocols)
+
     def test_flatpak_gl_settings_name_the_files_the_extension_ships(self):
         d = ROOT / 'packages' / 'aurora-flatpak-gl'
         helper = (d / 'aurora-flatpak-gl').read_text()
@@ -654,10 +817,15 @@ class SpecTests(unittest.TestCase):
         build = (d / 'build-extension.sh').read_text()
         # The override points at the merged GL directories; the extension must
         # ship files under the same names, at the merge-dirs locations.
-        for name in ['vulkan/icd.d/asahi_icd.aarch64.json', 'vulkan/icd.d/lvp_icd.aarch64.json',
+        for name in ['vulkan/icd.d/$1_icd.aarch64.json', 'vulkan/icd.d/lvp_icd.aarch64.json',
                      'glvnd/egl_vendor.d/50_mesa.json', 'lib/dri']:
             self.assertIn('$gl/' + name, helper)
-        self.assertIn('-Dvulkan-drivers=asahi,swrast', manifest)
+        # Either Vulkan driver name, by the file the installed extension ships.
+        self.assertIn('env_vk_aurora="VK_DRIVER_FILES=$gl/vulkan/icd.d/aurora_icd.aarch64.json:$gl/vulkan/icd.d/asahi_icd.aarch64.json:', helper)
+        self.assertIn('env_vk_aurora_unmasked=$(vk_value aurora)', helper)
+        self.assertIn('env_vk_asahi=$(vk_value asahi)', helper)
+        self.assertIn('aurora=$icd_dir/aurora_icd.aarch64.json', helper)
+        self.assertIn('-Dvulkan-drivers=aurora,swrast', manifest)
         self.assertIn('mv ${FLATPAK_DEST}/share/vulkan/icd.d ${FLATPAK_DEST}/vulkan/icd.d', manifest)
         self.assertIn('mv ${FLATPAK_DEST}/share/glvnd/egl_vendor.d ${FLATPAK_DEST}/glvnd/egl_vendor.d', manifest)
         self.assertIn("prefix: /usr/lib/aarch64-linux-gnu/GL/aurora", manifest)
@@ -744,7 +912,8 @@ class SpecTests(unittest.TestCase):
         d = ROOT / 'packages' / 'aurora-platform'
         rules = [l for l in (d / '62-aurora-gpu-render-only.rules').read_text().splitlines()
                  if l and not l.startswith('#')]
-        self.assertEqual(rules, ['SUBSYSTEM=="drm", KERNEL=="card[0-9]*", DRIVERS=="aurora", '
+        self.assertEqual(rules, ['SUBSYSTEM=="drm", KERNEL=="card[0-9]*", '
+                                 'DRIVERS=="aurora|aurora-g15|aurora-g16|aurora-g18|drm_aurora", '
                                  'TAG+="mutter-device-ignore"'])
         text = (d / 'aurora-platform.spec').read_text()
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
@@ -762,24 +931,21 @@ class SpecTests(unittest.TestCase):
         self.assertRegex(text, r'(?m)^Source\d+: 64-aurora-trackpad-clicks\.rules$')
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
         self.assertIn('%{_udevrulesdir}/64-aurora-trackpad-clicks.rules', core_files)
-    def test_t6041_trackpads_take_palms_from_the_kernel(self):
-        # hid-magicmouse reports T6041 palms as MT_TOOL_PALM; libinput's
-        # Apple MTP size threshold is off on those two MacBook Pros only.
-        d = ROOT / 'packages' / 'aurora-platform'
-        quirks = configparser.ConfigParser(interpolation=None)
-        quirks.optionxform = str
-        quirks.read_string((d / '60-aurora-t6041-trackpad.quirks').read_text())
-        self.assertEqual(sorted(quirks[s]['MatchDeviceTree'] for s in quirks.sections()),
-                         ['*j614c*', '*j616c*'])
-        for section in quirks.sections():
-            with self.subTest(section=section):
-                self.assertEqual(dict(quirks[section]), {
-                    'MatchUdevType': 'touchpad', 'MatchName': 'Apple*MTP*', 'MatchVendor': '0x05AC',
-                    'MatchDeviceTree': quirks[section]['MatchDeviceTree'], 'AttrPalmSizeThreshold': '0'})
-        text = (d / 'aurora-platform.spec').read_text()
-        self.assertRegex(text, r'(?m)^Source\d+: 60-aurora-t6041-trackpad\.quirks$')
-        core_files = text.split('%files core', 1)[1].split('%files kdump', 1)[0]
-        self.assertIn('%{_datadir}/libinput/60-aurora-t6041-trackpad.quirks', core_files)
+        self.assertIn('%{_udevrulesdir}/66-aurora-ddc-i2c.rules', core_files)
+        ddc_rule = (ROOT / 'packages/aurora-platform/66-aurora-ddc-i2c.rules').read_text()
+        self.assertIn('DRIVERS=="apple-drm"', ddc_rule)
+        self.assertIn('TAG+="uaccess"', ddc_rule)
+        self.assertNotIn('i2c-apple', ddc_rule.splitlines()[-1])
+    def test_shared_trackpad_policy(self):
+        packages = ROOT / 'packages'
+        for name in ('aurora-platform', 'aurora-neo-platform-config'):
+            spec = (packages / name / (name + '.spec')).read_text()
+            self.assertNotIn('.quirks', spec.split('%files', 1)[1].split('%changelog')[0])
+            self.assertFalse(list((packages / name).glob('*.quirks')))
+        series = (packages / 'libinput/libinput.spec').read_text()
+        self.assertIn('patch -p1 --fuzz=0', series)
+        self.assertIn('./test-apple-landing', series)
+
     def test_power_defaults_apply_on_every_apple_silicon_mac(self):
         # Same unit as ALARM's aurora-system-fixes: neither setting depends on
         # the SoC, so one unit, skipped by ConditionFirmware off Apple silicon.
@@ -900,12 +1066,33 @@ class SpecTests(unittest.TestCase):
         spec = (ROOT / 'packages/speakerguardd-v2/speakerguardd-v2.spec').read_text()
         self.assertRegex(spec, r'(?m)^Release: 0\.(6[3-9]|[7-9][0-9])\.')
         self.assertIn('install -Dm644 packaging/session/parity.json', spec)
+        # Standalone ungated microphone unit (speakerguardd#362): installed,
+        # preset-enabled, and enabled once on upgrades from older builds.
+        # rpm allows only one %triggerpostun per triggering package, so the
+        # sleep and mic presets share one triggerpostun block.
+        self.assertIn('speakerguardd-mic.service', spec)
+        self.assertIn('%{_unitdir}/speakerguardd-v2-mic.service', spec)
+        self.assertEqual(
+            len(re.findall(r'(?m)^%triggerpostun\s+--\s+speakerguardd-v2\b', spec)),
+            1,
+        )
+        self.assertIn(
+            '%triggerpostun -- speakerguardd-v2 < 1.0.0~alpha.2-0.72\n'
+            'if [ -x /usr/bin/systemctl ]; then\n'
+            '    systemctl --no-reload --preset-mode=enable-only preset '
+            'speakerguardd-v2-sleep.service speakerguardd-v2-mic.service >/dev/null 2>&1 || :\n'
+            'fi',
+            spec,
+        )
+        sgv2_preset = (ROOT / 'packages/speakerguardd-v2/50-speakerguardd-v2.preset').read_text()
+        self.assertRegex(sgv2_preset, r'(?m)^enable speakerguardd-v2-mic\.service$')
         # The speaker graph needs Aurora's PipeWire; Fedora's never provides it.
-        self.assertRegex(spec, r'(?m)^Requires: pipewire-speaker-graph >= 2$')
+        # Graph 3 (filter-graph soft-mute = false) carries speakerguardd#375's mute fade.
+        self.assertRegex(spec, r'(?m)^Requires: pipewire-speaker-graph >= 3$')
         pw = (ROOT / 'packages/pipewire/pipewire.spec').read_text()
         libs = pw.split('%package libs', 1)[1].split('%description libs', 1)[0]
-        self.assertRegex(libs, r'(?m)^Provides:\s+pipewire-speaker-graph = 2$')
-        for n in ('1006', '1007', '1008', '1010'):
+        self.assertRegex(libs, r'(?m)^Provides:\s+pipewire-speaker-graph = 3$')
+        for n in ('1006', '1007', '1008', '1010', '1015'):
             self.assertRegex(pw, rf'(?m)^Patch{n}:')
         # No gate drop-in for daemons that no longer exist.
         self.assertNotIn('legacy-gate.conf %{buildroot}', spec)
@@ -977,6 +1164,7 @@ class SpecTests(unittest.TestCase):
         self.assertNotRegex(kernel, r'(?m)^(Requires|Recommends):.*\b(speakersafetyd|speakerguardd|speakerguardd-v2|aurora-speaker-upgrade)\b')
         self.assertIn('Requires: aurora-audio >= 4.1-12', kernel)
         self.assertIn('Requires: (aurora-platform-core >= 44-23 if aurora-platform-core)', kernel)
+        self.assertIn('Requires: update-m1n1 >= 20261107-6\n', kernel)
         images = (ROOT / 'images/configure.py').read_text()
         self.assertNotRegex(images, r'"(speakersafetyd[^"]*|speakerguardd)"')
         self.assertIn('"speakerguardd-v2"', images)
@@ -1085,6 +1273,12 @@ class SpecTests(unittest.TestCase):
             for name, value in (dt or {}).items():
                 (tmp / 'dt' / name).parent.mkdir(parents=True, exist_ok=True)
                 (tmp / 'dt' / name).write_bytes(value)
+            # Kernel 1 has its initramfs in /boot, kernel 2 has no boot files yet.
+            for kver in ('7.3.0-1', '7.3.0-2'):
+                (tmp / 'modules' / kver).mkdir(parents=True)
+                (tmp / 'modules' / kver / 'modules.dep').touch()
+            (tmp / 'boot').mkdir()
+            (tmp / 'boot/initramfs-7.3.0-1.img').touch()
             if removed:
                 (tmp / 'var/lib/aurora').mkdir(parents=True)
                 (tmp / 'var/lib/aurora/plymouth-serial-arg-removed').touch()
@@ -1098,7 +1292,8 @@ class SpecTests(unittest.TestCase):
                 return (script.replace('%{_bindir}', str(tmp / 'bin')).replace('%{_sbindir}', str(tmp / 'bin'))
                         .replace('%{_sysconfdir}', str(tmp / 'etc'))
                         .replace('%{_localstatedir}', str(tmp / 'var')).replace('/run/systemd/system', str(tmp))
-                        .replace('/sys/firmware/devicetree/base', str(tmp / 'dt')))
+                        .replace('/sys/firmware/devicetree/base', str(tmp / 'dt'))
+                        .replace('/usr/lib/modules/', str(tmp / 'modules') + '/').replace('/boot/', str(tmp / 'boot') + '/'))
             env = dict(os.environ, PATH=f"{tmp / 'bin'}:{os.environ['PATH']}")
             subprocess.run(['bash', '-euc', render(post)], check=True, env=env)
             self.posttrans = subprocess.run(['bash', '-euc', render(posttrans)], env=env,
@@ -1107,7 +1302,7 @@ class SpecTests(unittest.TestCase):
                 self.assertEqual(self.posttrans.returncode, 0, self.posttrans.stderr)
             self.grubby = (tmp / 'grubby.log').read_text() if (tmp / 'grubby.log').exists() else ''
             self.serial_arg_settled = (tmp / 'var/lib/aurora/plymouth-serial-arg-removed').exists()
-            return state.read_text(), log.read_text() if log.exists() else ''
+            return state.read_text(), log.read_text().replace(str(tmp / 'boot'), 'BOOT') if log.exists() else ''
 
     # Device trees as the kernel shows them under /sys/firmware/devicetree/base.
     # U-Boot's stdout-path leaves out the node's unit address (an M2's and an
@@ -1199,17 +1394,20 @@ class SpecTests(unittest.TestCase):
         self.assertEqual(self.grubby.strip(), '--update-kernel=ALL --remove-args=plymouth.ignore-serial-consoles')
         self.assertFalse(self.serial_arg_settled)
 
+    REBUILD = '-f BOOT/initramfs-7.3.0-1.img 7.3.0-1'
+
     def test_theme_replaces_only_a_stock_default_and_rebuilds_the_initramfs(self):
         for stock in ('', 'bgrt', 'spinner', 'charge'):
             theme, dracut = self.run_theme_post(stock)
             self.assertEqual(theme, 'aurora', stock)
-            self.assertEqual(dracut.strip(), '-f --regenerate-all', stock)
+            self.assertEqual(dracut.strip(), self.REBUILD, stock)
 
     def test_theme_reports_a_failed_initramfs_rebuild(self):
+        # Reported, but a theme never fails the package transaction.
         theme, dracut = self.run_theme_post('aurora', dracut_status=1)
-        self.assertEqual(dracut.strip(), '-f --regenerate-all')
-        self.assertNotEqual(self.posttrans.returncode, 0)
-        self.assertIn('rebuilding the initramfs failed', self.posttrans.stderr)
+        self.assertEqual(dracut.strip(), self.REBUILD)
+        self.assertEqual(self.posttrans.returncode, 0)
+        self.assertIn('could not rebuild the initramfs of kernel(s) 7.3.0-1', self.posttrans.stderr)
 
     def test_theme_keeps_the_owners_choice(self):
         for chosen in ('solar', 'details'):
@@ -1220,9 +1418,10 @@ class SpecTests(unittest.TestCase):
     def test_theme_update_rebuilds_the_initramfs(self):
         # The initramfs carries its own copy of the theme and plymouthd.conf, so an
         # update of the selected theme must reach it, not only a switch to it.
+        # Only existing images: kernel 7.3.0-2 has no boot files yet.
         theme, dracut = self.run_theme_post('aurora')
         self.assertEqual(theme, 'aurora')
-        self.assertEqual(dracut.strip(), '-f --regenerate-all')
+        self.assertEqual(dracut.strip(), self.REBUILD)
 
     def test_kernel_ships_the_page_size_launcher_from_its_own_source(self):
         spec = (ROOT / 'packages' / 'kernel-aurora' / 'kernel-aurora.spec').read_text()
@@ -1237,29 +1436,85 @@ class SpecTests(unittest.TestCase):
         self.assertIn('%{_bindir}/userpages\n', files)
         self.assertIn('%{_docdir}/aurora-userpages/\n', files)
 
-    def test_page_size_launcher_turns_user4k_on_and_keeps_an_owner_choice(self):
+    def test_page_size_launcher_removes_the_old_user4k_argument_once(self):
         spec = (ROOT / 'packages' / 'kernel-aurora' / 'kernel-aurora.spec').read_text()
         scriptlet = spec.split('%posttrans -n aurora-userpages\n', 1)[1].split('\n%', 1)[0]
+        self.assertNotIn('--args=user4k', scriptlet)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             bindir = root / 'bin'
             bindir.mkdir()
-            (bindir / 'grubby').write_text('#!/bin/sh\necho "$*" >> "$GRUBBY_LOG"\n')
+            (bindir / 'grubby').write_text(
+                '#!/bin/sh\n'
+                'if [ "$1" = --info=ALL ]; then\n'
+                '  [ -z "$GRUBBY_INFO_FAIL" ] || exit 1\n'
+                '  cat "$ENTRIES" 2>/dev/null\n'
+                '  exit 0\n'
+                'fi\n'
+                'echo "$*" >> "$GRUBBY_LOG"\n'
+                '[ -z "$GRUBBY_FAIL" ] || exit 1\n'
+                'if [ -z "$GRUBBY_NOOP" ]; then\n'
+                '  for f in "$CMDLINE" "$ENTRIES"; do\n'
+                '    [ -f "$f" ] && sed -i -E \'s/(^|[[:space:]"])user4k=on([[:space:]"]|$)/\\1\\2/g\' "$f"\n'
+                '  done\n'
+                'fi\n'
+            )
             (bindir / 'grubby').chmod(0o755)
-            cmdline, log = root / 'cmdline', root / 'grubby.log'
-            script = scriptlet.replace('/etc/kernel/cmdline', str(cmdline))
-            env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", GRUBBY_LOG=str(log))
-            for content, called in ((None, False), ('root=UUID=r ro quiet\n', True),
-                                    ('root=UUID=r ro user4k=off quiet\n', False),
-                                    ('root=UUID=r ro quiet user4k=on\n', False)):
-                with self.subTest(cmdline=content):
+            cmdline, log, entries, state = root / 'cmdline', root / 'grubby.log', root / 'entries', root / 'state/done'
+            script = scriptlet.replace('/etc/kernel/cmdline', str(cmdline)).replace('/var/lib/aurora/user4k-arg-removed', str(state))
+            env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", GRUBBY_LOG=str(log), ENTRIES=str(entries), CMDLINE=str(cmdline))
+            fix = '--update-kernel=ALL --remove-args=user4k=on\n'
+            for content, listed, called in ((None, None, False), ('root=UUID=r ro quiet\n', None, False),
+                                            ('root=UUID=r ro user4k=off quiet\n', 'args="ro user4k=off"\n', False),
+                                            ('root=UUID=r ro quiet user4k=on\n', None, True),
+                                            ('root=UUID=r ro quiet\n', 'args="ro quiet user4k=on"\n', True)):
+                with self.subTest(cmdline=content, entries=listed):
                     log.write_text('')
+                    state.unlink(missing_ok=True)
+                    entries.unlink(missing_ok=True)
+                    if listed is not None:
+                        entries.write_text(listed)
                     if content is None:
                         cmdline.unlink(missing_ok=True)
                     else:
                         cmdline.write_text(content)
                     subprocess.run(['sh', '-ec', script], env=env, check=True)
-                    self.assertEqual(log.read_text(), '--update-kernel=ALL --args=user4k=on\n' if called else '')
+                    self.assertEqual(log.read_text(), fix if called else '')
+                    self.assertTrue(state.exists())
+                    if called:
+                        # A removal that fails leaves no state file: the next update retries.
+                        state.unlink()
+                        log.write_text('')
+                        if listed is not None:
+                            entries.write_text(listed)
+                        if content is not None:
+                            cmdline.write_text(content)
+                        subprocess.run(['sh', '-ec', script], env=dict(env, GRUBBY_FAIL='1'), check=True)
+                        self.assertEqual(log.read_text(), fix)
+                        self.assertFalse(state.exists())
+                        # A silent no-op removal (exit 0 with user4k=on still present) also leaves no state file.
+                        log.write_text('')
+                        subprocess.run(['sh', '-ec', script], env=dict(env, GRUBBY_NOOP='1'), check=True)
+                        self.assertEqual(log.read_text(), fix)
+                        self.assertFalse(state.exists())
+                        # A real removal clears user4k=on and writes the state file.
+                        log.write_text('')
+                        subprocess.run(['sh', '-ec', script], env=env, check=True)
+                        self.assertEqual(log.read_text(), fix)
+                        self.assertTrue(state.exists())
+                    # Only once: an owner who adds it back keeps it.
+                    log.write_text('')
+                    subprocess.run(['sh', '-ec', script], env=env, check=True)
+                    self.assertEqual(log.read_text(), '')
+            # A failed grubby --info=ALL never writes the state file even when /etc/kernel/cmdline is clean.
+            state.unlink(missing_ok=True)
+            log.write_text('')
+            cmdline.write_text('root=UUID=r ro quiet\n')
+            entries.write_text('args="ro quiet user4k=on"\n')
+            subprocess.run(['sh', '-ec', script], env=dict(env, GRUBBY_INFO_FAIL='1'), check=True)
+            self.assertEqual(log.read_text(), '')
+            self.assertFalse(state.exists())
+
     def test_fex_replaces_fedoras_under_its_names(self):
         # dnf resolves `fex-emu` by name; the Aurora repository's priority then
         # picks these over Fedora's. `fex` stays Fedora's unrelated tool.
@@ -1441,6 +1696,9 @@ class SpecTests(unittest.TestCase):
         for path in ('%{_unitdir}/usr-share-guestos-fex*.mount', '%{_unitdir}/aurora-fex-mesa.service.d/50-aurora-fex-rootfs.conf'):
             self.assertIn(path + '\n', files)
         self.assertIn('%triggerin -- fex-emu-rootfs-fedora\n%{_libexecdir}/fex-emu/aurora-fex-provider-up\n', spec)
+        # RPM must never set metadata on the read-only mount (an upgrade while mounted fails).
+        self.assertIn('%ghost %dir %{_datadir}/guestos/fex-mesa\n', files)
+        self.assertNotIn('\n%dir %{_datadir}/guestos/fex-mesa\n', files)
         subprocess.run(['sh', '-n', str(d / 'aurora-fex-provider-up')], check=True)
 
     def test_fex_defaults_to_the_fedora_rootfs_image(self):
@@ -1730,6 +1988,19 @@ class SpecTests(unittest.TestCase):
         self.assertIn('%{_libdir}/aurora-camera-denoise/cdn-backend-ave.so', files)
         self.assertIn('%{_libdir}/aurora-camera-denoise/cdn-backend-ane.so', files)
         self.assertIn('%{_datadir}/aurora-camera-denoise/', files)
+    def test_camera_denoise_framing_is_its_own_subpackage(self):
+        # camera-denoise#25: the OpenCV-backed Center Stage plugin and its
+        # model ship in -framing, which the main package only recommends.
+        spec = (ROOT / 'packages/aurora-camera-denoise/aurora-camera-denoise.spec').read_text()
+        self.assertIn('-Dframing=enabled', spec.split('%build', 1)[1].split('%check', 1)[0])
+        self.assertIn('BuildRequires: pkgconfig(opencv4)', spec)
+        self.assertRegex(spec, r'(?m)^Recommends: %\{name\}-framing')
+        main_files = spec.split('%files\n', 1)[1].split('%files framing', 1)[0]
+        framing_files = spec.split('%files framing', 1)[1].split('%changelog', 1)[0]
+        self.assertIn('%exclude %{_datadir}/aurora-camera-denoise/framing/', main_files)
+        self.assertNotIn('libaurora-camera-framing.so', main_files)
+        self.assertIn('%{_libdir}/aurora-camera-denoise/libaurora-camera-framing.so', framing_files)
+        self.assertIn('%{_datadir}/aurora-camera-denoise/framing/', framing_files)
     def test_diagnostics_are_opt_in_and_follow_their_pin(self):
         text = (ROOT / 'packages/aurora-diag/aurora-diag.spec').read_text()
         pin = json.loads((ROOT / 'sources.json').read_text())['aurora-diag']
@@ -1748,13 +2019,12 @@ class SpecTests(unittest.TestCase):
     def test_firstboot_holds_kmsconvt_on_minimal_images(self):
         d = ROOT / 'packages/aurora-firstboot'
         spec = (d / 'aurora-firstboot.spec').read_text()
-        self.assertRegex(spec, r'(?m)^Patch1:\s+aurora-platform-firstboot-kmscon\.patch$')
+        self.assertNotIn('aurora-platform-firstboot-kmscon.patch', spec)
+        self.assertFalse((d / 'aurora-platform-firstboot-kmscon.patch').exists())
         files = spec.split('%files\n', 1)[1].split('%files -n', 1)[0]
-        self.assertIn('%{_unitdir}/kmsconvt@tty1.service.d/aurora-firstboot.conf', files)
-        patch = (d / 'aurora-platform-firstboot-kmscon.patch').read_text()
-        self.assertIn('kmsconvt@tty1.service.d/aurora-firstboot.conf', patch)
-        self.assertIn('Before=display-manager.service getty@tty1.service kmsconvt@tty1.service', patch)
-        self.assertIn('systemctl start --no-block kmsconvt@tty1.service', patch)
+        self.assertIn('%{_unitdir}/kmsconvt@.service.d/aurora-firstboot.conf', files)
+        self.assertIn('%{_unitdir}/kmscon.service.d/aurora-firstboot.conf', files)
+        self.assertIn('%{_unitdir}/console-getty.service.d/aurora-firstboot.conf', files)
     def test_aurora_platform_mte_scriptlets_guard_missing_dt(self):
         spec = (ROOT / 'packages/aurora-platform/aurora-platform.spec').read_text()
         self.assertNotIn("tr '\\0' '\\n' < /proc/device-tree/compatible 2>/dev/null", spec)
@@ -1766,4 +2036,17 @@ class SpecTests(unittest.TestCase):
         )
         self.assertEqual(r.stderr, '')
         self.assertEqual(r.stdout, '')
+    def test_aurora_cec_packaged_and_required_by_platform_core(self):
+        spec = (ROOT / 'packages/aurora-cec/aurora-cec.spec').read_text()
+        self.assertIn('make install-cec', spec)
+        self.assertIn('python3 -m unittest tests.test_cec', spec)
+        self.assertIn('v4l-utils', spec)
+        self.assertIn('enable aurora-cec-sleep.service', spec)
+        self.assertIn('%systemd_post aurora-cec-sleep.service', spec)
+        self.assertIn('%{_udevrulesdir}/70-aurora-cec.rules', spec)
+        self.assertNotIn('Patch0: 0001-cec-mixed-adapters.patch', spec)
+        self.assertFalse((ROOT / 'packages/aurora-cec/0001-cec-mixed-adapters.patch').exists())
+        platform = (ROOT / 'packages/aurora-platform/aurora-platform.spec').read_text()
+        core = platform.split('%package core', 1)[1].split('%description core', 1)[0]
+        self.assertRegex(core, r'(?m)^Requires: .*\baurora-cec\b')
 if __name__ == '__main__': unittest.main()

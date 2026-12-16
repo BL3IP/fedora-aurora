@@ -20,7 +20,7 @@
 
 Name:          mutter
 Version:       51.1
-Release:       27%{?dist}.aurora
+Release:       33%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -97,6 +97,19 @@ Patch60:       0060-backlight-ref-white-Fix-use-after-free-on-monitor-hotplug.pa
 
 # Aurora: guard against outputs without a logical monitor during DRM lease reconfiguration
 Patch61:       0061-drm-lease-ignore-outputs-without-a-monitor.patch
+
+# Aurora: keep the GL viewport inside the view so wide multi-monitor stages
+# do not squash scaled panels (GL_MAX_VIEWPORT_DIMS clamp), linux#4736
+Patch62:       0062-clutter-stage-Keep-the-GL-viewport-within-the-view-s-framebuffer.patch
+
+# Aurora: an eGPU behind the SoC's platform PCIe bridge is not integrated, linux#4736
+Patch63:       0063-backends-udev-Don-t-treat-PCI-GPUs-behind-a-platform-bridge-as-integrated.patch
+
+# Aurora: remove unplugged secondary GPUs and release their fds so eGPU unplug/replug works cleanly
+Patch64:       0064-backends-native-remove-unplugged-secondary-GPUs-and-release-their-fds.patch
+
+# Aurora: VRR follows the user's setting only; external desktops are held at the highest rate
+Patch65:       0065-onscreen-native-Keep-VRR-on-and-hold-external-desktops-at-the-highest-rate.patch
 
 BuildRequires: cvt
 BuildRequires: desktop-file-utils
@@ -252,6 +265,7 @@ Viewer for nested mutter instances.
 %find_lang %{name}
 
 %check
+set -eo pipefail
 # The unprivileged upstream suites use mock services and software rendering.
 # KMS/TTY tests require hardware and are not enabled in an arm64 RPM builder.
 export LIBGL_ALWAYS_SOFTWARE=1
@@ -259,18 +273,45 @@ export GALLIUM_DRIVER=llvmpipe
 export XDG_RUNTIME_DIR=$(mktemp -d)
 # RPM removes BUILD after success; retain detailed logs outside that tree.
 log_dir=$(mktemp -d "%{_topdir}/test-logs.XXXXXX")
-trap 'status=$?; cp -a "%{_vpath_builddir}/meson-logs/." "$log_dir/"; rm -rf "$XDG_RUNTIME_DIR"; exit "$status"' EXIT
-# Timing-dependent tests that flake on shared CI runners under xvfb (failed
-# in turn across reruns of the same sources, passed on others): skip them,
-# as Fedora does for flaky tests. Every other test still gates the build.
-flaky='input-capture wayland-keyboard sloppy-focus-auto-raise closed-transient-no-input-parents-queued-default-focus-destroyed map-after-headless map-fixed-size'
-# --list prints "suite - project:name" (or a bare name); keep the name.
-tests=$(meson test -C %{_vpath_builddir} --no-rebuild --list | awk 'NF {print $NF}' | sed 's/^.*://' | sort -u)
-for name in $flaky; do
-  grep -qx "$name" <<< "$tests" || { echo "flaky test $name no longer exists" >&2; exit 1; }
+save_logs() {
+  status=$?
+  rm -rf "$XDG_RUNTIME_DIR"
+  # A failed listing can exit before Meson creates its log directory.
+  if (( status == 0 )) || [[ -d "%{_vpath_builddir}/meson-logs" ]]; then
+    cp -a "%{_vpath_builddir}/meson-logs/." "$log_dir/"
+  fi
+  exit "$status"
+}
+trap save_logs EXIT
+# fedora-aurora#439 tracks these exclusions. Match the observed failure
+# before removing each one and repeat the native F45 check under load.
+flaky=(
+  # GNOME/mutter#5028: timeout after the client processes EI_EVENT_DISCONNECT.
+  input-capture
+  # GNOME/mutter#5216: key event can precede the modifier state update.
+  wayland-keyboard
+  # The test checks stacking before a 25 ms auto-raise and after a 50 ms
+  # sleep. A slow frame under llvmpipe can miss the first window.
+  sloppy-focus-auto-raise
+  # GNOME/mutter#5032: transient_for still points at a removed parent.
+  closed-transient-no-input-parents-queued-default-focus-destroyed
+  # Run 45965074175, attempt 1: 100x147 after wait_reconfigure, expected 200x200.
+  map-after-headless
+  # Same run, attempt 2: XQueryTree and Mutter disagree at assert_stacking
+  # on line 48, before the X11 window is shown. Both passed on attempt 3.
+  map-fixed-size
+)
+# Meson prints "suite - project:name" or a bare name. A failed listing
+# must stop the build even if it already printed every excluded test.
+meson test -C %{_vpath_builddir} --no-rebuild --list |
+  awk 'NF {print $NF}' | sed 's/^.*://' | sort -u > "$log_dir/listed.txt"
+for name in "${flaky[@]}"; do
+  grep -qxF "$name" "$log_dir/listed.txt" || { echo "flaky test $name no longer exists" >&2; exit 1; }
 done
-tests=$(grep -vxF -f <(tr ' ' '\n' <<< "$flaky") <<< "$tests")
-xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --num-processes 8 $tests
+printf '%s\n' "${flaky[@]}" > "$log_dir/excluded.txt"
+grep -vxF -f "$log_dir/excluded.txt" "$log_dir/listed.txt" > "$log_dir/selected.txt"
+mapfile -t tests < "$log_dir/selected.txt"
+xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --num-processes 8 "${tests[@]}"
 
 %files -f %{name}.lang
 %license COPYING
@@ -315,6 +356,34 @@ xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --nu
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-33.aurora
+- wlr-screencopy: process pending frames ahead of the next redraw instead of
+  at default idle priority, so a stage that is always due for a redraw (slow
+  or loaded machine) cannot starve screen recorders. Document that the
+  session-lock screencopy control also checks for that starvation.
+
+* Sat Dec 12 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-32.aurora
+- Reject partial Meson test listings and retain the selected and excluded
+  test names with the logs. Record the evidence for each exclusion.
+
+* Fri Dec 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-31.aurora
+- Keep variable refresh rate on while the user's display mode has it, instead
+  of only for fullscreen windows, and hold external desktops at the highest
+  refresh rate of the mode.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-30.aurora
+- Remove unplugged secondary GPUs from MetaBackend/MetaKms and release their
+  KMS/GBM fds so repeated eGPU hot-unplug/replug cycles work cleanly.
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-29.aurora
+- Do not treat a PCI GPU behind the SoC's platform PCIe controller (an eGPU)
+  as the integrated GPU when choosing the primary GPU.
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-28.aurora
+- Keep the GL viewport within the stage view's framebuffer: with a scaled
+  built-in panel and several monitors the stage-wide viewport exceeded
+  GL_MAX_VIEWPORT_DIMS and the panel was squashed with a black strip.
+
 * Sat Nov 28 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-27.aurora
 - Guard meta_monitor_is_for_lease against outputs without a logical monitor.
 

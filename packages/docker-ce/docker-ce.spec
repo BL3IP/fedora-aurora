@@ -3,11 +3,15 @@
 # an untracked tini binary during the build. Fedora supplies tini-static.
 # The upstream release build strips DWARF; match Docker CE's RPM recipe.
 %global debug_package %{nil}
+# The socket deny policies loaded on install, as upstream does. contrib/selinux
+# also has docker_client.cil, an opt-in example that inherits udica's
+# "container" template; it fails to load without udica's templates.
+%global selinux_modules docker-af-alg-deny docker-af-vsock-deny
 
 Name: docker-ce
 Epoch: 3
 Version: 29.10.0
-Release: 1%{?dist}.aurora1
+Release: 1%{?dist}.aurora2
 Summary: Docker engine with idempotent permanent firewalld policy setup
 License: Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND MIT AND MPL-2.0 AND (Apache-2.0 OR GPL-2.0-or-later)
 URL: https://github.com/moby/moby
@@ -65,8 +69,9 @@ find vendor -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*
 %post
 %systemd_post docker.service docker.socket
 if command -v semodule >/dev/null 2>&1 && selinuxenabled 2>/dev/null; then
-    for policy in %{_datadir}/docker-ce/selinux/*.cil; do
-        semodule -i "$policy" || echo "Unable to install Docker SELinux policy $policy" >&2
+    for module in %{selinux_modules}; do
+        semodule -i %{_datadir}/docker-ce/selinux/$module.cil ||
+            echo "Unable to install Docker SELinux policy $module" >&2
     done
 fi
 
@@ -76,7 +81,7 @@ fi
 %postun
 %systemd_postun_with_restart docker.service
 if [ "$1" -eq 0 ] && command -v semodule >/dev/null 2>&1 && selinuxenabled 2>/dev/null; then
-    semodule -r docker-af-alg-deny docker-af-vsock-deny || :
+    semodule -r %{selinux_modules} || :
 fi
 
 %files
@@ -93,6 +98,10 @@ fi
 %dir %{_sysconfdir}/docker
 
 %changelog
+* Mon Dec 07 2026 Aurora Silicon <ryan@aurorasilicon.org> - 3:29.10.0-1.aurora2
+- Load only the socket deny SELinux modules, as upstream does; the
+  docker_client.cil example needs udica's templates and failed every install
+
 * Tue Nov 17 2026 Aurora Silicon <ryan@aurorasilicon.org> - 3:29.10.0-1.aurora1
 - Update to 29.10.0; both libnetwork firewalld patches apply unchanged
 

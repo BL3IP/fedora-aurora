@@ -218,6 +218,31 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIn('libva-v4l2-request-avd', requires)
                 self.assertNotIn('kernel-aurora', requires)
 
+    def test_qt_private_api_rebuilds(self):
+        # These three recipes supply all five Aurora packages linked against
+        # Qt 6.11 private symbols in Fedora 45 testing (fedora-aurora#774).
+        evr = module('check-published-evr')
+        for name, version, previous in (
+                ('gstreamer1-plugins-good', '1.28.9', '1.fc45.aurora3'),
+                ('kinfocenter', '6.8.2', '1.fc45.aurora'),
+                ('kwin', '6.8.2', '3.fc45.aurora3')):
+            for fedora in (44, 45):
+                with self.subTest(name=name, fedora=fedora):
+                    files = fedoralib.recipe_files(ROOT, name, fedora)
+                    spec = files[f'{name}.spec']
+                    text = for_fedora(spec.read_text(), fedora)
+                    floor = r'(?m)^BuildRequires:\s+qt6-qtbase(?:-private)?-devel >= 6\.12$'
+                    candidate = evr.spec_evr(spec, fedora)
+                    if fedora == 44:
+                        self.assertNotRegex(text, floor)
+                        old = ('0', version, previous.replace('.fc45', '.fc44'))
+                        self.assertGreaterEqual(evr.vercmp_evr(candidate, old), 0)
+                        continue
+                    self.assertRegex(text, floor)
+                    self.assertGreater(evr.vercmp_evr(candidate, ('0', version, previous)), 0)
+                    if name == 'gstreamer1-plugins-good':
+                        self.assertGreater(evr.vercmp_evr(candidate, ('0', '1.28.9', '2.fc45')), 0)
+
     def test_kernel_requires_the_avd_firmware_that_fits_the_t8122_sram_window(self):
         # linux#2586 maps the T8122 (M3) CM3 SRAM at +0x90000, which only the
         # 64 KiB v4 image of avd-fw ea8ae7c8 fits; the older 0x12000-byte image

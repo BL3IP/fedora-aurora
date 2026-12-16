@@ -4,8 +4,11 @@ Aurora's kernel exposes AVD through the standard V4L2 stateless Request API.
 `libva-v4l2-request-avd` installs Aurora's fork, `aurora-silicon/libva-v4l2_request`,
 pinned to a commit of its `avd-fixes` branch, as the VA-API bridge used by
 desktop players and browsers. Driver fixes land in that fork first. It ships
-no firmware, browser preference, global environment variable, or sandbox
-exception.
+no firmware, browser preference, global `LIBVA_DRIVER_NAME` override, or
+sandbox exception. It does ship `/usr/lib/environment.d/60-aurora-vaapi.conf`
+and `/etc/profile.d/aurora-vaapi.sh` setting `GST_VA_ALL_DRIVERS=1` (preserving
+any explicit user value) so GStreamer's `gst-plugin-va` accepts the
+`v4l2_request` driver alongside Intel/AMD/NVIDIA drivers.
 
 ## Driver discovery
 
@@ -15,6 +18,7 @@ The RPM owns both files in libva's system driver directory:
 /usr/lib64/dri/v4l2_request_drv_video.so
 /usr/lib64/dri/asahi_drv_video.so -> v4l2_request_drv_video.so
 /usr/lib64/dri/aurora_drv_video.so -> v4l2_request_drv_video.so
+/usr/lib64/dri/aurora-agx_drv_video.so -> v4l2_request_drv_video.so
 ```
 
 The relative aliases match the older and current render-node driver names, so
@@ -31,10 +35,13 @@ upstream source can be identified exactly.
 
 ## Scope and codec availability
 
-The bridge is decode-only. Its profile list reflects the stateless codec
-devices exposed by the running kernel. A profile in `vainfo` proves negotiation,
-not correct pixels for every stream. Unsupported syntax must fall back or fail
-cleanly. High-10 H.264 remains opt-in upstream and is not enabled by the package.
+The bridge exposes both stateless V4L2 Request decode (AVD) and stateful V4L2
+M2M H.264/HEVC encode (`VAEntrypointEncSlice` on AVE). Its profile list
+reflects the codec devices exposed by the running kernel. A profile in `vainfo`
+proves negotiation, not correct pixels for every stream. Unsupported syntax
+must fall back or fail cleanly. H.264 High 10 is offered automatically to
+libavcodec clients, and 10-bit decode uses P010 surfaces when the decoder
+provides them.
 
 Fedora's `ffmpeg-free` does not contain H.264 or HEVC decoders. Consequently,
 native Fedora Firefox can use this driver for AV1 and VP9, while H.264/HEVC
@@ -53,6 +60,7 @@ client versions. Keep failed and fallback runs as evidence.
    rpm -q libva-v4l2-request-avd avd-fw kernel-aurora mesa-aurora-dri-drivers libva
    readlink /usr/lib64/dri/asahi_drv_video.so
    readlink /usr/lib64/dri/aurora_drv_video.so
+   readlink /usr/lib64/dri/aurora-agx_drv_video.so
    env -u LIBVA_DRIVER_NAME vainfo --display drm
    LIBVA_DRIVER_NAME=v4l2_request LIBVA_V4L2_DIAG=json vainfo --display drm
    ```

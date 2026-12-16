@@ -40,14 +40,20 @@ def gcp_build_invocations(metadata, repository, package, fedora, *, jobs=None, a
         for job in jobs
         if job.get('name') in names and job.get('run_id') == run
         and job.get('status') == 'completed' and job.get('conclusion') == 'success'
-        and job.get('runner_group_name') == GCP_LABEL and GCP_LABEL in (job.get('labels') or ())
+        # Keep the existing receipt schema for carried snapshots. A new
+        # profile must match GitHub's exact assignment as well as the job.
+        and ((job.get('runner_group_name') == GCP_LABEL and GCP_LABEL in (job.get('labels') or ()))
+             or (package not in {'aurora-flatpak-gl', 'libva-v4l2-request-avd', 'mil-hwx-compiler'}
+                 and job.get('runner_group_name') == 'Default' and job.get('runner_group_id') == 1
+                 and job.get('labels') == ['namespace-profile-linux-arm64-8x16']
+                 and (job.get('runner_name') or '').startswith('nsc-runner-')))
         and type(job.get('run_attempt')) is int and job['run_attempt'] > 0
         and type(job.get('id')) is int and job['id'] > 0
     }
 
 
 def verify_rpm(rpm, repository, commit, gcp_invocations):
-    """Return the attested GCP invocation, or None for a verified hosted RPM."""
+    """Return the attested managed runner invocation, or None for a verified hosted RPM."""
     command = ['gh', 'attestation', 'verify', str(rpm), '--repo', repository,
                '--signer-workflow', f'{repository}/{WORKFLOW}', '--source-digest', commit]
     if not gcp_invocations:

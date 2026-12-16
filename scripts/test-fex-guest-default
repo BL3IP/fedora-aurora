@@ -120,6 +120,10 @@ SPEC
 # that names its release.
 guest_mesa() {
   local evr=26.3.0-$1
+  # Release 31 stands in for a Mesa after the Vulkan driver rename
+  # (libvulkan_asahi.so -> libvulkan_aurora.so), so the upgrade crosses it.
+  local vk=libvulkan_asahi.so
+  if (( ${1%%.*} >= 31 )); then vk=libvulkan_aurora.so; fi
   {
     printf 'Requires: mesa-dri-drivers = %s\nRequires: mesa-vulkan-drivers = %s\n' "$evr" "$evr"
     [[ ${3:-} == full ]] && echo 'Requires: util-linux-core'
@@ -130,8 +134,8 @@ guest_mesa() {
 L=%{buildroot}/usr/share/guestos/aurora-fex-mesa-layer
 mkdir -p \$L/usr/lib64 %{buildroot}/usr/share/guestos/aurora-fex-mesa
 # An x86-64 ELF header up to e_machine (62), then the release.
-printf '\\177ELF\\002\\001\\001\\000\\000\\000\\000\\000\\000\\000\\000\\000\\003\\000\\076\\000\\n' > \$L/usr/lib64/libvulkan_asahi.so
-echo "aurora $evr" >> \$L/usr/lib64/libvulkan_asahi.so
+printf '\\177ELF\\002\\001\\001\\000\\000\\000\\000\\000\\000\\000\\000\\000\\003\\000\\076\\000\\n' > \$L/usr/lib64/$vk
+echo "aurora $evr" >> \$L/usr/lib64/$vk
 echo "$evr" > \$L/.aurora-mesa-commit
 install -Dm644 $guest/aurora-fex-mesa.service %{buildroot}%{_unitdir}/aurora-fex-mesa.service
 install -Dm644 $guest/80-aurora-fex-mesa.preset %{buildroot}%{_presetdir}/80-aurora-fex-mesa.preset
@@ -361,7 +365,7 @@ rpm -V mesa-aurora-fex-guest
 [[ ! -e /run/aurora-fex-mesa.upgrade ]]
 systemctl is-active aurora-fex-mesa.service fex-busy.service
 selected
-grep -aqx 'aurora 26.3.0-31.aurora' "$rootfs/usr/lib64/libvulkan_asahi.so"
+grep -aqx 'aurora 26.3.0-31.aurora' "$rootfs/usr/lib64/libvulkan_aurora.so"
 # The running program keeps its tree, below the new one.
 [[ $(binds) == 2 ]]
 systemctl stop fex-busy.service

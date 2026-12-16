@@ -1,0 +1,791 @@
+diff --git a/sys/v4l2/gstv4l2proresalpha.c b/sys/v4l2/gstv4l2proresalpha.c
+new file mode 100644
+index 0000000..4b9f2c5
+--- /dev/null
++++ b/sys/v4l2/gstv4l2proresalpha.c
+@@ -0,0 +1,399 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/* Apple ProRes alpha plane decoding (SMPTE RDD 36) and planar packing. */
++
++#ifdef HAVE_CONFIG_H
++#include <config.h>
++#endif
++
++#include <string.h>
++#include "ext/videodev2.h"
++#include "gstv4l2proresalpha.h"
++
++#define PRORES_MAX_PIXELS G_GUINT64_CONSTANT (0x10000000)
++
++typedef struct {
++  const guint8 *data;
++  gsize total_bits;
++  gsize bit_pos;
++} ProResBitReader;
++
++static inline guint16
++prores_be16 (const guint8 * p)
++{
++  return ((guint16) p[0] << 8) | p[1];
++}
++
++static inline guint32
++prores_be32 (const guint8 * p)
++{
++  return ((guint32) p[0] << 24) | ((guint32) p[1] << 16) |
++      ((guint32) p[2] << 8) | p[3];
++}
++
++static inline guint32
++prores_rb_read (ProResBitReader * br, guint n)
++{
++  guint32 val = 0;
++  while (n > 0 && br->bit_pos < br->total_bits) {
++    guint bit_off = (guint) (br->bit_pos & 7);
++    guint avail = 8 - bit_off;
++    guint take = MIN (n, avail);
++    guint8 chunk =
++        (br->data[br->bit_pos >> 3] >> (avail - take)) & ((1U << take) - 1U);
++    val = (val << take) | chunk;
++    br->bit_pos += take;
++    n -= take;
++  }
++  return val << n;
++}
++
++static void
++unpack_alpha_slice (const guint8 * buf, gsize len, guint16 * dst,
++    gsize num_pixels, guint num_bits)
++{
++  ProResBitReader br = { buf, len * 8, 0 };
++  const guint32 mask = (1U << num_bits) - 1U;
++  guint32 alpha_val = mask;
++  gsize idx = 0;
++
++  while (idx < num_pixels) {
++    do {
++      guint32 val;
++      if (prores_rb_read (&br, 1)) {
++        val = prores_rb_read (&br, num_bits);
++      } else {
++        guint32 code = prores_rb_read (&br, num_bits == 16 ? 7 : 4);
++        gint32 diff = (gint32) ((code + 2U) >> 1);
++        val = (guint32) ((code & 1U) ? -diff : diff);
++      }
++      alpha_val = (alpha_val + val) & mask;
++      dst[idx++] = (num_bits == 16) ? (guint16) alpha_val
++          : (guint16) ((alpha_val << 8) | alpha_val);
++      if (idx >= num_pixels)
++        return;
++    } while (br.bit_pos < br.total_bits && prores_rb_read (&br, 1));
++
++    if (br.bit_pos >= br.total_bits)
++      return;
++
++    {
++      guint32 run = prores_rb_read (&br, 4);
++      guint16 out_val = (num_bits == 16) ? (guint16) alpha_val
++          : (guint16) ((alpha_val << 8) | alpha_val);
++      if (run == 0)
++        run = prores_rb_read (&br, 11);
++      if (run > num_pixels - idx)
++        run = (guint32) (num_pixels - idx);
++      for (guint32 i = 0; i < run; i++)
++        dst[idx++] = out_val;
++    }
++  }
++}
++
++static gboolean
++decode_picture_alpha (const guint8 * pic, gsize rem, GstV4l2ProResAlpha * alpha,
++    guint frame_type, guint pic_idx, gsize * consumed)
++{
++  guint pic_hdr_size, log2_mb_w, mb_w, mb_h, slice_mb_w, slices_per_row;
++  guint slice_count, mb_x = 0, mb_y = 0, slice_mb_count;
++  guint32 pic_size, rem_mask;
++  const guint8 *index_ptr, *data_ptr;
++  guint num_bits = alpha->alpha_mode == 2 ? 16 : 8;
++  guint field_off = (frame_type != 0 && ((pic_idx ^ (frame_type == 2)) != 0))
++      ? 1 : 0;
++
++  if (rem < 8)
++    return FALSE;
++  pic_hdr_size = pic[0] >> 3;
++  pic_size = prores_be32 (pic + 1);
++  log2_mb_w = pic[7] >> 4;
++  if (pic_hdr_size < 8 || pic_size < pic_hdr_size || pic_size > rem ||
++      log2_mb_w > 3 || (pic[7] & 0x0f) != 0)
++    return FALSE;
++
++  mb_w = (alpha->width + 15) >> 4;
++  mb_h = frame_type ? ((alpha->height + 31) >> 5) : ((alpha->height + 15) >> 4);
++  slice_mb_w = 1U << log2_mb_w;
++  rem_mask = mb_w & (slice_mb_w - 1U);
++  slices_per_row = mb_w >> log2_mb_w;
++  while (rem_mask) {
++    rem_mask &= rem_mask - 1U;
++    slices_per_row++;
++  }
++  if (mb_h == 0 || slices_per_row == 0 ||
++      mb_h > (G_MAXUINT - pic_hdr_size) / 2 / slices_per_row)
++    return FALSE;
++
++  slice_count = mb_h * slices_per_row;
++  if ((gsize) pic_hdr_size + (gsize) slice_count * 2 > pic_size)
++    return FALSE;
++
++  index_ptr = pic + pic_hdr_size;
++  data_ptr = index_ptr + (gsize) slice_count * 2;
++  slice_mb_count = slice_mb_w;
++
++  for (guint i = 0; i < slice_count; i++) {
++    guint slice_size = prores_be16 (index_ptr + i * 2);
++    const guint8 *slice = data_ptr;
++    guint shdr_size, alpha_off;
++
++    while (mb_w - mb_x < slice_mb_count)
++      slice_mb_count >>= 1;
++    if (slice_size < 8 || (gsize) (slice - pic) + slice_size > pic_size)
++      return FALSE;
++
++    shdr_size = slice[0] >> 3;
++    alpha_off = shdr_size + prores_be16 (slice + 2) +
++        prores_be16 (slice + 4) + prores_be16 (slice + 6);
++    if (shdr_size < 8 || alpha_off > slice_size)
++      return FALSE;
++
++    if (alpha_off < slice_size) {
++      guint16 slice_buf[8 * 16 * 16];
++      guint slice_px_w = slice_mb_count * 16;
++      guint x0 = mb_x * 16;
++      guint vis_w = (x0 < alpha->width)
++          ? MIN (slice_px_w, alpha->width - x0) : 0;
++
++      memset (slice_buf, 0, (gsize) slice_px_w * 16 * sizeof (guint16));
++      unpack_alpha_slice (slice + alpha_off, slice_size - alpha_off,
++          slice_buf, (gsize) slice_px_w * 16, num_bits);
++      for (guint r = 0; vis_w > 0 && r < 16; r++) {
++        guint dst_y = frame_type
++            ? ((mb_y * 16 + r) * 2 + field_off) : (mb_y * 16 + r);
++        if (dst_y >= alpha->height)
++          break;
++        memcpy (alpha->plane + (gsize) dst_y * alpha->width + x0,
++            slice_buf + (gsize) r * slice_px_w,
++            (gsize) vis_w * sizeof (guint16));
++      }
++    }
++
++    data_ptr += slice_size;
++    mb_x += slice_mb_count;
++    if (mb_x == mb_w) {
++      slice_mb_count = slice_mb_w;
++      mb_x = 0;
++      mb_y++;
++    }
++  }
++
++  *consumed = pic_size;
++  return TRUE;
++}
++
++GstV4l2ProResAlpha *
++gst_v4l2_prores_decode_alpha (GstBuffer * input_buffer)
++{
++  GstMapInfo map;
++  GstV4l2ProResAlpha *alpha = NULL;
++  guint32 frame_size;
++  guint hdr_size, width, height, frame_type, alpha_mode, num_pics;
++  gsize offset;
++
++  if (!input_buffer || !gst_buffer_map (input_buffer, &map, GST_MAP_READ))
++    return NULL;
++  if (map.size < 28)
++    goto out;
++
++  frame_size = prores_be32 (map.data);
++  if (frame_size < 28 || frame_size > map.size ||
++      memcmp (map.data + 4, "icpf", 4) != 0)
++    goto out;
++
++  hdr_size = prores_be16 (map.data + 8);
++  alpha_mode = map.data[25] & 0x0f;
++  width = prores_be16 (map.data + 16);
++  height = prores_be16 (map.data + 18);
++  frame_type = (map.data[20] >> 2) & 3;
++  if (hdr_size < 20 || hdr_size > frame_size - 8 ||
++      (alpha_mode != 1 && alpha_mode != 2) ||
++      width < 16 || height < 16 || frame_type > 2 ||
++      (guint64) width * height > PRORES_MAX_PIXELS)
++    goto out;
++
++  alpha = g_new0 (GstV4l2ProResAlpha, 1);
++  alpha->width = width;
++  alpha->height = height;
++  alpha->alpha_mode = (guint8) alpha_mode;
++  alpha->plane = g_malloc0_n ((gsize) width * height, sizeof (guint16));
++
++  num_pics = frame_type ? 2 : 1;
++  offset = 8 + hdr_size;
++  for (guint p = 0; p < num_pics; p++) {
++    gsize consumed = 0;
++    if (offset >= frame_size ||
++        !decode_picture_alpha (map.data + offset, frame_size - offset,
++            alpha, frame_type, p, &consumed)) {
++      gst_v4l2_prores_alpha_free (alpha);
++      alpha = NULL;
++      goto out;
++    }
++    offset += consumed;
++  }
++
++out:
++  gst_buffer_unmap (input_buffer, &map);
++  return alpha;
++}
++
++void
++gst_v4l2_prores_alpha_free (GstV4l2ProResAlpha * alpha)
++{
++  if (!alpha)
++    return;
++  g_free (alpha->plane);
++  g_free (alpha);
++}
++
++static const GstVideoFormat prores_alpha_fmts[] = {
++  GST_VIDEO_FORMAT_A444_16LE, GST_VIDEO_FORMAT_A444_12LE,
++  GST_VIDEO_FORMAT_A444_10LE,
++};
++static const GstVideoFormat prores_planar_fmts[] = {
++  GST_VIDEO_FORMAT_Y444_16LE, GST_VIDEO_FORMAT_Y444_12LE,
++  GST_VIDEO_FORMAT_Y444_10LE,
++};
++
++GstCaps *
++gst_v4l2_prores_planar_caps (void)
++{
++  return gst_caps_from_string ("video/x-raw, format = (string) { "
++      "A444_16LE, A444_12LE, A444_10LE, Y444_16LE, Y444_12LE, Y444_10LE }");
++}
++
++GstVideoFormat
++gst_v4l2_prores_choose_format (GstPad * srcpad, const GstVideoInfo * hw_info,
++    gboolean need_alpha)
++{
++  const GstVideoFormat *list =
++      need_alpha ? prores_alpha_fmts : prores_planar_fmts;
++  gsize count = need_alpha ? G_N_ELEMENTS (prores_alpha_fmts)
++      : G_N_ELEMENTS (prores_planar_fmts);
++  GstCaps *candidates = gst_caps_new_empty (), *peer;
++  GstVideoFormat chosen = GST_VIDEO_FORMAT_UNKNOWN;
++
++  for (gsize i = 0; i < count; i++) {
++    GstVideoInfo vinfo;
++    gst_video_info_init (&vinfo);
++    gst_video_info_set_interlaced_format (&vinfo, list[i],
++        hw_info->interlace_mode, hw_info->width, hw_info->height);
++    vinfo.fps_n = hw_info->fps_n;
++    vinfo.fps_d = hw_info->fps_d;
++    vinfo.par_n = hw_info->par_n;
++    vinfo.par_d = hw_info->par_d;
++    gst_caps_append (candidates, gst_video_info_to_caps (&vinfo));
++  }
++
++  peer = gst_pad_peer_query_caps (srcpad, candidates);
++  if (peer && !gst_caps_is_empty (peer)) {
++    for (gsize i = 0; i < count; i++) {
++      GstCaps *one = gst_caps_new_simple ("video/x-raw",
++          "format", G_TYPE_STRING, gst_video_format_to_string (list[i]), NULL);
++      if (gst_caps_can_intersect (peer, one)) {
++        chosen = list[i];
++        gst_caps_unref (one);
++        break;
++      }
++      gst_caps_unref (one);
++    }
++  }
++  gst_clear_caps (&peer);
++  gst_caps_unref (candidates);
++  return chosen;
++}
++
++GstBuffer *
++gst_v4l2_prores_pack_frame (const GstVideoInfo * hw_info, guint32 v4l2_fourcc,
++    GstBuffer * src_buf, const GstVideoInfo * dst_info,
++    const GstV4l2ProResAlpha * alpha)
++{
++  GstMapInfo smap, dmap;
++  GstVideoMeta *vmeta = gst_buffer_get_video_meta (src_buf);
++  GstBuffer *outbuf = NULL;
++  gsize off0 = (vmeta && vmeta->n_planes >= 2) ? vmeta->offset[0] : hw_info->offset[0];
++  gsize off1 = (vmeta && vmeta->n_planes >= 2) ? vmeta->offset[1] : hw_info->offset[1];
++  gint str0 = (vmeta && vmeta->n_planes >= 2) ? vmeta->stride[0] : hw_info->stride[0];
++  gint str1 = (vmeta && vmeta->n_planes >= 2) ? vmeta->stride[1] : hw_info->stride[1];
++  guint width = dst_info->width, height = dst_info->height, shift;
++  gboolean is_16bit = (v4l2_fourcc == V4L2_PIX_FMT_P416 ||
++      v4l2_fourcc == V4L2_PIX_FMT_P216);
++  gboolean is_444 = (v4l2_fourcc == V4L2_PIX_FMT_P416 ||
++      v4l2_fourcc == V4L2_PIX_FMT_NV24);
++
++  if (!is_16bit && v4l2_fourcc != V4L2_PIX_FMT_NV24 &&
++      v4l2_fourcc != V4L2_PIX_FMT_NV16)
++    return NULL;
++  switch (dst_info->finfo->format) {
++    case GST_VIDEO_FORMAT_A444_16LE:
++    case GST_VIDEO_FORMAT_Y444_16LE: shift = 0; break;
++    case GST_VIDEO_FORMAT_A444_12LE:
++    case GST_VIDEO_FORMAT_Y444_12LE: shift = 4; break;
++    case GST_VIDEO_FORMAT_A444_10LE:
++    case GST_VIDEO_FORMAT_Y444_10LE: shift = 6; break;
++    default: return NULL;
++  }
++  if (height == 0 || str0 <= 0 || str1 <= 0 ||
++      !gst_buffer_map (src_buf, &smap, GST_MAP_READ))
++    return NULL;
++
++  {
++    gsize y_row = (gsize) width * (is_16bit ? 2 : 1);
++    gsize uv_row = (gsize) (is_444 ? width : ((width + 1) >> 1)) * 2 * (is_16bit ? 2 : 1);
++    if (off0 + (gsize) (height - 1) * str0 + y_row > smap.size ||
++        off1 + (gsize) (height - 1) * str1 + uv_row > smap.size) {
++      gst_buffer_unmap (src_buf, &smap);
++      return NULL;
++    }
++  }
++
++  outbuf = gst_buffer_new_allocate (NULL, dst_info->size, NULL);
++  if (!outbuf || !gst_buffer_map (outbuf, &dmap, GST_MAP_WRITE)) {
++    gst_clear_buffer (&outbuf);
++    gst_buffer_unmap (src_buf, &smap);
++    return NULL;
++  }
++
++  for (guint y = 0; y < height; y++) {
++    const guint8 *sy_b = smap.data + off0 + (gsize) y * str0;
++    const guint8 *suv_b = smap.data + off1 + (gsize) y * str1;
++    guint16 *dy = (guint16 *) (dmap.data + dst_info->offset[0] + (gsize) y * dst_info->stride[0]);
++    guint16 *du = (guint16 *) (dmap.data + dst_info->offset[1] + (gsize) y * dst_info->stride[1]);
++    guint16 *dv = (guint16 *) (dmap.data + dst_info->offset[2] + (gsize) y * dst_info->stride[2]);
++
++    for (guint x = 0; x < width; x++) {
++      guint cx = (is_444 ? x : (x >> 1)) * 2;
++      guint16 y16, u16, v16;
++      if (is_16bit) {
++        y16 = GUINT16_FROM_LE (((const guint16 *) sy_b)[x]);
++        u16 = GUINT16_FROM_LE (((const guint16 *) suv_b)[cx]);
++        v16 = GUINT16_FROM_LE (((const guint16 *) suv_b)[cx + 1]);
++      } else {
++        y16 = ((guint16) sy_b[x] << 8) | sy_b[x];
++        u16 = ((guint16) suv_b[cx] << 8) | suv_b[cx];
++        v16 = ((guint16) suv_b[cx + 1] << 8) | suv_b[cx + 1];
++      }
++      dy[x] = GUINT16_TO_LE (y16 >> shift);
++      du[x] = GUINT16_TO_LE (u16 >> shift);
++      dv[x] = GUINT16_TO_LE (v16 >> shift);
++    }
++
++    if (GST_VIDEO_FORMAT_INFO_HAS_ALPHA (dst_info->finfo)) {
++      guint16 *da = (guint16 *) (dmap.data + dst_info->offset[3] + (gsize) y * dst_info->stride[3]);
++      guint copy_w = (alpha && y < alpha->height) ? MIN (width, alpha->width) : 0;
++      for (guint x = 0; x < copy_w; x++)
++        da[x] = GUINT16_TO_LE (alpha->plane[(gsize) y * alpha->width + x] >> shift);
++      if (copy_w < width)
++        memset (da + copy_w, 0, (gsize) (width - copy_w) * sizeof (guint16));
++    }
++  }
++
++  gst_buffer_unmap (outbuf, &dmap);
++  gst_buffer_unmap (src_buf, &smap);
++  gst_buffer_copy_into (outbuf, src_buf,
++      GST_BUFFER_COPY_FLAGS | GST_BUFFER_COPY_TIMESTAMPS, 0, -1);
++  gst_buffer_add_video_meta_full (outbuf, GST_VIDEO_FRAME_FLAG_NONE,
++      dst_info->finfo->format, width, height, dst_info->finfo->n_planes,
++      (gsize *) dst_info->offset, (gint *) dst_info->stride);
++  return outbuf;
++}
+diff --git a/sys/v4l2/gstv4l2proresalpha.h b/sys/v4l2/gstv4l2proresalpha.h
+new file mode 100644
+index 0000000..9ff6da7
+--- /dev/null
++++ b/sys/v4l2/gstv4l2proresalpha.h
+@@ -0,0 +1,28 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++#ifndef __GST_V4L2_PRORES_ALPHA_H__
++#define __GST_V4L2_PRORES_ALPHA_H__
++
++#include <gst/gst.h>
++#include <gst/video/video.h>
++
++G_BEGIN_DECLS
++
++typedef struct _GstV4l2ProResAlpha {
++  guint width;
++  guint height;
++  guint8 alpha_mode;
++  guint16 *plane;
++} GstV4l2ProResAlpha;
++
++GstV4l2ProResAlpha *gst_v4l2_prores_decode_alpha (GstBuffer * input_buffer);
++void gst_v4l2_prores_alpha_free (GstV4l2ProResAlpha * alpha);
++GstCaps *gst_v4l2_prores_planar_caps (void);
++GstVideoFormat gst_v4l2_prores_choose_format (GstPad * srcpad,
++    const GstVideoInfo * hw_info, gboolean need_alpha);
++GstBuffer *gst_v4l2_prores_pack_frame (const GstVideoInfo * hw_info,
++    guint32 v4l2_fourcc, GstBuffer * src_buf,
++    const GstVideoInfo * dst_info, const GstV4l2ProResAlpha * alpha);
++
++G_END_DECLS
++
++#endif
+diff --git a/sys/v4l2/gstv4l2videodec.c b/sys/v4l2/gstv4l2videodec.c
+index 7a1611c..98a0572 100644
+--- a/sys/v4l2/gstv4l2videodec.c
++++ b/sys/v4l2/gstv4l2videodec.c
+@@ -40,6 +40,7 @@
+ #include "gstv4l2vp8codec.h"
+ #include "gstv4l2vp9codec.h"
+ #include "gstv4l2av1codec.h"
++#include "gstv4l2proresalpha.h"
+ 
+ #include <string.h>
+ #include <glib/gi18n-lib.h>
+@@ -206,6 +207,84 @@ gst_v4l2_video_dec_start (GstVideoDecoder * decoder)
+   return TRUE;
+ }
+ 
++static gboolean
++gst_v4l2_video_dec_is_prores (GstV4l2VideoDec * self)
++{
++  return self->v4l2output && self->v4l2output->fmtdesc &&
++      self->v4l2output->fmtdesc->pixelformat == V4L2_PIX_FMT_PRORES;
++}
++
++static void
++gst_v4l2_video_dec_reset_prores (GstV4l2VideoDec * self)
++{
++  gst_caps_replace (&self->prores_hw_caps, NULL);
++  self->prores_out_fmt = GST_VIDEO_FORMAT_UNKNOWN;
++  self->prores_sw_convert = FALSE;
++  self->prores_planar_fallback = FALSE;
++}
++
++static void
++gst_v4l2_video_dec_prores_output_info (GstV4l2VideoDec * self,
++    GstVideoFormat fmt, GstVideoInfo * vinfo)
++{
++  gst_video_info_init (vinfo);
++  gst_video_info_set_interlaced_format (vinfo, fmt,
++      self->prores_hw_info.interlace_mode,
++      self->prores_hw_info.width, self->prores_hw_info.height);
++  vinfo->fps_n = self->prores_hw_info.fps_n;
++  vinfo->fps_d = self->prores_hw_info.fps_d;
++  vinfo->par_n = self->prores_hw_info.par_n;
++  vinfo->par_d = self->prores_hw_info.par_d;
++  vinfo->colorimetry = self->prores_hw_info.colorimetry;
++}
++
++static GstFlowReturn
++gst_v4l2_video_dec_finish_prores_frame (GstV4l2VideoDec * self,
++    GstVideoCodecFrame * frame, GstBuffer * src_buf,
++    const GstV4l2ProResAlpha * alpha)
++{
++  GstVideoDecoder *decoder = GST_VIDEO_DECODER (self);
++  GstVideoFormat want_fmt;
++  GstVideoInfo out_vinfo;
++  GstBuffer *outbuf;
++  guint32 fourcc = self->v4l2capture->fmtdesc
++      ? self->v4l2capture->fmtdesc->pixelformat : 0;
++
++  want_fmt = gst_v4l2_prores_choose_format (decoder->srcpad,
++      &self->prores_hw_info, alpha != NULL);
++  if (want_fmt == GST_VIDEO_FORMAT_UNKNOWN) {
++    gst_buffer_unref (src_buf);
++    gst_video_decoder_drop_frame (decoder, frame);
++    return GST_FLOW_NOT_NEGOTIATED;
++  }
++
++  gst_v4l2_video_dec_prores_output_info (self, want_fmt, &out_vinfo);
++  if (self->prores_out_fmt != want_fmt) {
++    GstCaps *out_caps = gst_video_info_to_caps (&out_vinfo);
++    gboolean ok = gst_pad_set_caps (decoder->srcpad, out_caps);
++
++    gst_caps_unref (out_caps);
++    if (!ok) {
++      gst_buffer_unref (src_buf);
++      gst_video_decoder_drop_frame (decoder, frame);
++      return GST_FLOW_NOT_NEGOTIATED;
++    }
++    self->prores_out_fmt = want_fmt;
++  }
++
++  outbuf = gst_v4l2_prores_pack_frame (&self->prores_hw_info, fourcc,
++      src_buf, &out_vinfo, alpha);
++  gst_buffer_unref (src_buf);
++  if (!outbuf) {
++    gst_video_decoder_drop_frame (decoder, frame);
++    return GST_FLOW_ERROR;
++  }
++
++  frame->duration = self->v4l2capture->duration;
++  frame->output_buffer = outbuf;
++  return gst_video_decoder_finish_frame (decoder, frame);
++}
++
+ static gboolean
+ gst_v4l2_video_dec_stop (GstVideoDecoder * decoder)
+ {
+@@ -228,6 +307,7 @@ gst_v4l2_video_dec_stop (GstVideoDecoder * decoder)
+ 
+   gst_v4l2_object_stop (self->v4l2output);
+   gst_v4l2_object_stop (self->v4l2capture);
++  gst_v4l2_video_dec_reset_prores (self);
+ 
+   if (self->input_state) {
+     gst_video_codec_state_unref (self->input_state);
+@@ -367,8 +447,10 @@ gst_v4l2_video_dec_flush (GstVideoDecoder * decoder)
+    * reallocate the capture pool. We simply discard the pool, and let the
+    * capture thread handle re-allocation.*/
+   if (gst_v4l2_buffer_pool_flush (self->v4l2capture) ==
+-      GST_V4L2_FLOW_RESOLUTION_CHANGE || self->draining)
++      GST_V4L2_FLOW_RESOLUTION_CHANGE || self->draining) {
+     gst_v4l2_object_stop (self->v4l2capture);
++    gst_v4l2_video_dec_reset_prores (self);
++  }
+ 
+   self->draining = FALSE;
+ 
+@@ -496,6 +578,11 @@ gst_v4l2_video_dec_negotiate (GstVideoDecoder * decoder)
+   GST_DEBUG_OBJECT (self, "Possible decoded caps: %" GST_PTR_FORMAT, caps);
+   if (gst_caps_is_empty (caps)) {
+     gst_caps_unref (caps);
++    if (gst_v4l2_video_dec_is_prores (self)) {
++      self->prores_planar_fallback = TRUE;
++      gst_clear_caps (&acquired_drm_caps);
++      goto prores_use_acquired;
++    }
+     goto not_negotiated;
+   }
+ 
+@@ -530,10 +617,53 @@ gst_v4l2_video_dec_negotiate (GstVideoDecoder * decoder)
+ use_acquired_caps:
+   gst_caps_unref (caps);
+ 
++prores_use_acquired:
+   /* catch possible bogus driver that don't enumerate the format it actually
+    * returned from G_FMT */
+-  if (!self->v4l2capture->fmtdesc)
++  if (!self->v4l2capture->fmtdesc) {
++    gst_clear_caps (&acquired_caps);
+     goto not_negotiated;
++  }
++
++  if (gst_v4l2_video_dec_is_prores (self)) {
++    GstVideoCodecFrame *oldest = gst_video_decoder_get_oldest_frame (decoder);
++    gboolean initial_alpha = oldest != NULL &&
++        gst_video_codec_frame_get_user_data (oldest) != NULL;
++
++    if (oldest)
++      gst_video_codec_frame_unref (oldest);
++
++    self->prores_hw_info = info.vinfo;
++    gst_caps_replace (&self->prores_hw_caps, acquired_caps);
++
++    if (initial_alpha || self->prores_planar_fallback) {
++      GstVideoFormat out_fmt = gst_v4l2_prores_choose_format (decoder->srcpad,
++          &self->prores_hw_info, initial_alpha);
++      GstVideoInfo out_vinfo;
++
++      if (out_fmt == GST_VIDEO_FORMAT_UNKNOWN) {
++        gst_clear_caps (&acquired_caps);
++        goto not_negotiated;
++      }
++
++      gst_v4l2_video_dec_prores_output_info (self, out_fmt, &out_vinfo);
++      gst_caps_unref (acquired_caps);
++      acquired_caps = gst_video_info_to_caps (&out_vinfo);
++      self->prores_sw_convert = TRUE;
++      self->prores_out_fmt = out_fmt;
++
++      output_state = gst_video_decoder_set_interlaced_output_state (decoder,
++          out_fmt, out_vinfo.interlace_mode, out_vinfo.width,
++          out_vinfo.height, self->input_state);
++      output_state->info.colorimetry = out_vinfo.colorimetry;
++      output_state->caps = acquired_caps;
++      gst_video_codec_state_unref (output_state);
++      goto run_parent_negotiate;
++    }
++
++    self->prores_sw_convert = FALSE;
++    self->prores_out_fmt = GST_VIDEO_FORMAT_UNKNOWN;
++  }
+ 
+   output_state = gst_video_decoder_set_interlaced_output_state (decoder,
+       info.vinfo.finfo->format, info.vinfo.interlace_mode, info.vinfo.width,
+@@ -544,6 +674,7 @@ use_acquired_caps:
+   output_state->caps = acquired_caps;
+   gst_video_codec_state_unref (output_state);
+ 
++run_parent_negotiate:
+   ret = GST_VIDEO_DECODER_CLASS (parent_class)->negotiate (decoder);
+   if (!ret)
+     goto not_negotiated;
+@@ -817,7 +948,9 @@ gst_v4l2_video_dec_loop (GstVideoDecoder * decoder)
+      * stream lock. we know that the acquire may need to poll until more frames
+      * comes in and holding this lock would prevent that.
+      */
+-    pool = gst_video_decoder_get_buffer_pool (decoder);
++    pool = self->prores_sw_convert
++        ? gst_v4l2_object_get_buffer_pool (self->v4l2capture)
++        : gst_video_decoder_get_buffer_pool (decoder);
+ 
+     /* Pool may be NULL if we started going to READY state */
+     if (pool == NULL) {
+@@ -906,6 +1039,35 @@ gst_v4l2_video_dec_loop (GstVideoDecoder * decoder)
+     if (oldest_frame)
+       gst_video_codec_frame_unref (oldest_frame);
+ 
++    if (gst_v4l2_video_dec_is_prores (self)) {
++      GstV4l2ProResAlpha *alpha = gst_video_codec_frame_get_user_data (frame);
++
++      if (!alpha && !self->prores_planar_fallback && self->prores_hw_caps &&
++          gst_pad_check_reconfigure (decoder->srcpad) &&
++          !gst_pad_peer_query_accept_caps (decoder->srcpad,
++              self->prores_hw_caps))
++        self->prores_planar_fallback = TRUE;
++
++      if (alpha || self->prores_planar_fallback) {
++        ret = gst_v4l2_video_dec_finish_prores_frame (self, frame, buffer,
++            alpha);
++        buffer = NULL;
++        if (ret != GST_FLOW_OK)
++          goto beach;
++        return;
++      } else if (self->prores_out_fmt != GST_VIDEO_FORMAT_UNKNOWN &&
++          self->prores_hw_caps) {
++        if (!gst_pad_set_caps (decoder->srcpad, self->prores_hw_caps)) {
++          gst_buffer_unref (buffer);
++          buffer = NULL;
++          gst_video_decoder_drop_frame (decoder, frame);
++          ret = GST_FLOW_NOT_NEGOTIATED;
++          goto beach;
++        }
++        self->prores_out_fmt = GST_VIDEO_FORMAT_UNKNOWN;
++      }
++    }
++
+     frame->duration = self->v4l2capture->duration;
+     frame->output_buffer = buffer;
+     buffer = NULL;
+@@ -935,6 +1097,7 @@ beach:
+     if (self->draining) {
+       self->draining = FALSE;
+       gst_v4l2_object_stop (self->v4l2capture);
++      gst_v4l2_video_dec_reset_prores (self);
+       GST_VIDEO_DECODER_STREAM_UNLOCK (decoder);
+       return;
+     }
+@@ -976,6 +1139,14 @@ gst_v4l2_video_dec_handle_frame (GstVideoDecoder * decoder,
+       goto not_negotiated;
+   }
+ 
++  if (gst_v4l2_video_dec_is_prores (self) && frame->input_buffer) {
++    GstV4l2ProResAlpha *alpha =
++        gst_v4l2_prores_decode_alpha (frame->input_buffer);
++    if (alpha)
++      gst_video_codec_frame_set_user_data (frame, alpha,
++          (GDestroyNotify) gst_v4l2_prores_alpha_free);
++  }
++
+   pool = gst_v4l2_object_get_buffer_pool (self->v4l2output);
+   if (G_UNLIKELY (!gst_buffer_pool_is_active (pool))) {
+     GstBuffer *codec_data;
+@@ -1170,7 +1341,14 @@ gst_v4l2_video_dec_decide_allocation (GstVideoDecoder * decoder,
+   GstClockTime latency;
+   gboolean ret = FALSE;
+ 
+-  if (gst_v4l2_object_decide_allocation (self->v4l2capture, query))
++  if (self->prores_sw_convert && self->prores_hw_caps) {
++    GstQuery *v4l2_query = gst_query_new_allocation (self->prores_hw_caps, TRUE);
++
++    if (gst_v4l2_object_decide_allocation (self->v4l2capture, v4l2_query))
++      ret = GST_VIDEO_DECODER_CLASS (parent_class)->decide_allocation (decoder,
++          query);
++    gst_query_unref (v4l2_query);
++  } else if (gst_v4l2_object_decide_allocation (self->v4l2capture, query))
+     ret = GST_VIDEO_DECODER_CLASS (parent_class)->decide_allocation (decoder,
+         query);
+ 
+@@ -1200,9 +1378,11 @@ gst_v4l2_video_dec_src_query (GstVideoDecoder * decoder, GstQuery * query)
+ 
+       gst_query_parse_caps (query, &filter);
+ 
+-      if (self->probed_srccaps)
+-        result = gst_caps_ref (self->probed_srccaps);
+-      else
++      if (self->probed_srccaps) {
++        result = gst_caps_copy (self->probed_srccaps);
++        if (gst_v4l2_video_dec_is_prores (self))
++          gst_caps_append (result, gst_v4l2_prores_planar_caps ());
++      } else
+         result = gst_pad_get_pad_template_caps (pad);
+ 
+       if (filter) {
+@@ -1297,6 +1477,7 @@ gst_v4l2_video_dec_dispose (GObject * object)
+ 
+   gst_caps_replace (&self->probed_sinkcaps, NULL);
+   gst_caps_replace (&self->probed_srccaps, NULL);
++  gst_v4l2_video_dec_reset_prores (self);
+ 
+   G_OBJECT_CLASS (parent_class)->dispose (object);
+ }
+@@ -1538,6 +1719,12 @@ gst_v4l2_video_dec_register (GstPlugin * plugin, const gchar * basename,
+     GST_MINI_OBJECT_FLAG_SET (cdata->sink_caps,
+         GST_MINI_OBJECT_FLAG_MAY_BE_LEAKED);
+     cdata->src_caps = gst_caps_ref (src_caps);
++    if (gst_structure_has_name (s, "video/x-prores")) {
++      GstCaps *prores_src = gst_caps_copy (src_caps);
++      gst_caps_append (prores_src, gst_v4l2_prores_planar_caps ());
++      gst_caps_unref (cdata->src_caps);
++      cdata->src_caps = prores_src;
++    }
+     type_name = gst_v4l2_video_dec_set_metadata (s, cdata, basename);
+ 
+     /* Skip over if we hit an unmapped type */
+diff --git a/sys/v4l2/gstv4l2videodec.h b/sys/v4l2/gstv4l2videodec.h
+index fbbfb60..0712b34 100644
+--- a/sys/v4l2/gstv4l2videodec.h
++++ b/sys/v4l2/gstv4l2videodec.h
+@@ -69,6 +69,13 @@ struct _GstV4l2VideoDec
+ 
+   /* Capabilities */
+   gboolean supports_source_change;
++
++  /* ProRes alpha & planar output state */
++  GstVideoInfo prores_hw_info;
++  GstCaps *prores_hw_caps;
++  GstVideoFormat prores_out_fmt;
++  gboolean prores_sw_convert;
++  gboolean prores_planar_fallback;
+ };
+ 
+ struct _GstV4l2VideoDecClass
+diff --git a/sys/v4l2/meson.build b/sys/v4l2/meson.build
+index e6052bd..8eb202a 100644
+--- a/sys/v4l2/meson.build
++++ b/sys/v4l2/meson.build
+@@ -24,6 +24,7 @@ v4l2_sources = [
+   'gstv4l2mpeg2codec.c',
+   'gstv4l2mpeg4codec.c',
+   'gstv4l2mpeg4enc.c',
++  'gstv4l2proresalpha.c',
+   'gstv4l2prorescodec.c',
+   'gstv4l2proresenc.c',
+   'gstv4l2vidorient.c',
+@@ -71,6 +72,7 @@ v4l2_headers = [
+   'gstv4l2src.h',
+   'tuner.h',
+   'gstv4l2mpeg4codec.h',
++  'gstv4l2proresalpha.h',
+   'gstv4l2prorescodec.h',
+   'gstv4l2proresenc.h',
+   'gstv4l2object.h',

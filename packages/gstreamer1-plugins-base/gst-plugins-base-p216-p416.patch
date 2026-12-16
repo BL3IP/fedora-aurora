@@ -1,0 +1,160 @@
+--- a/gst-libs/gst/video/video-converter.c
++++ b/gst-libs/gst/video/video-converter.c
+@@ -7911,6 +7911,8 @@
+     case GST_VIDEO_FORMAT_P010_10BE:
+     case GST_VIDEO_FORMAT_P010_10LE:
+     case GST_VIDEO_FORMAT_P210_10LE:
++    case GST_VIDEO_FORMAT_P216_LE:
++    case GST_VIDEO_FORMAT_P416_LE:
+     case GST_VIDEO_FORMAT_GRAY10_LE16:
+     case GST_VIDEO_FORMAT_GRAY10_LE32:
+     case GST_VIDEO_FORMAT_NV12_10LE32:
+--- a/gst-libs/gst/video/video-format.c
++++ b/gst-libs/gst/video/video-format.c
+@@ -6308,6 +6308,53 @@
+   }
+ }
+ 
++#define PACK_PX16_LE GST_VIDEO_FORMAT_AYUV64, unpack_PX16_LE, 1, pack_PX16_LE
++static void
++unpack_PX16_LE (const GstVideoFormatInfo * info, GstVideoPackFlags flags,
++    gpointer dest, const gpointer data[GST_VIDEO_MAX_PLANES],
++    const gint stride[GST_VIDEO_MAX_PLANES], gint x, gint y, gint width)
++{
++  const guint16 *restrict sy = GET_PLANE_LINE (0, y);
++  const guint16 *restrict suv = GET_PLANE_LINE (1, y);
++  guint16 *restrict d = dest;
++  const gint chroma_shift = GST_VIDEO_FORMAT_INFO_W_SUB (info, 1);
++  gint i;
++
++  for (i = 0; i < width; i++) {
++    const gint pixel = x + i;
++    const gint chroma = (pixel >> chroma_shift) * 2;
++
++    d[i * 4 + 0] = 0xffff;
++    d[i * 4 + 1] = GST_READ_UINT16_LE (sy + pixel);
++    d[i * 4 + 2] = GST_READ_UINT16_LE (suv + chroma);
++    d[i * 4 + 3] = GST_READ_UINT16_LE (suv + chroma + 1);
++  }
++}
++
++static void
++pack_PX16_LE (const GstVideoFormatInfo * info, GstVideoPackFlags flags,
++    const gpointer src, gint sstride, gpointer data[GST_VIDEO_MAX_PLANES],
++    const gint stride[GST_VIDEO_MAX_PLANES], GstVideoChromaSite chroma_site,
++    gint y, gint width)
++{
++  const guint16 *restrict s = src;
++  guint16 *restrict dy = GET_PLANE_LINE (0, y);
++  guint16 *restrict duv = GET_PLANE_LINE (1, y);
++  const gint chroma_shift = GST_VIDEO_FORMAT_INFO_W_SUB (info, 1);
++  const gint step = 1 << chroma_shift;
++  gint i;
++
++  for (i = 0; i < width; i++)
++    GST_WRITE_UINT16_LE (dy + i, s[i * 4 + 1]);
++
++  for (i = 0; i < width; i += step) {
++    const gint chroma = (i >> chroma_shift) * 2;
++
++    GST_WRITE_UINT16_LE (duv + chroma, s[i * 4 + 2]);
++    GST_WRITE_UINT16_LE (duv + chroma + 1, s[i * 4 + 3]);
++  }
++}
++
+ #define PACK_P016_LE GST_VIDEO_FORMAT_AYUV64, unpack_P016_LE, 1, pack_P016_LE
+ static void
+ unpack_P016_LE (const GstVideoFormatInfo * info, GstVideoPackFlags flags,
+@@ -8274,6 +8322,12 @@
+   MAKE_YUV_LE_FORMAT (P210_10LE, "raw video",
+       GST_MAKE_FOURCC ('P', '2', '1', '0'), DPTH10_10_10_HI,
+       PSTR244, PLANE011, OFFS002, SUB422, PACK_P010_10LE),
++  MAKE_YUV_LE_FORMAT (P216_LE, "raw video",
++      GST_MAKE_FOURCC ('P', '2', '1', '6'), DPTH16_16_16,
++      PSTR244, PLANE011, OFFS002, SUB422, PACK_PX16_LE),
++  MAKE_YUV_LE_FORMAT (P416_LE, "raw video",
++      GST_MAKE_FOURCC ('P', '4', '1', '6'), DPTH16_16_16,
++      PSTR244, PLANE011, OFFS002, SUB444, PACK_PX16_LE),
+ };
+ 
+ G_GNUC_END_IGNORE_DEPRECATIONS;
+@@ -8462,6 +8516,10 @@
+ gst_video_format_from_fourcc (guint32 fourcc)
+ {
+   switch (fourcc) {
++    case GST_MAKE_FOURCC ('P', '2', '1', '6'):
++      return GST_VIDEO_FORMAT_P216_LE;
++    case GST_MAKE_FOURCC ('P', '4', '1', '6'):
++      return GST_VIDEO_FORMAT_P416_LE;
+     case GST_MAKE_FOURCC ('P', '2', '1', '0'):
+       return GST_VIDEO_FORMAT_P210_10LE;
+     case GST_MAKE_FOURCC ('I', '4', '2', '0'):
+--- a/gst-libs/gst/video/video-format.h
++++ b/gst-libs/gst/video/video-format.h
+@@ -709,6 +709,22 @@
+    */
+   GST_VIDEO_FORMAT_P210_10LE,
+ 
++  /**
++   * GST_VIDEO_FORMAT_P216_LE:
++   *
++   * Semiplanar 4:2:2 YUV with 16-bit little-endian samples and
++   * interleaved U and V.
++   */
++  GST_VIDEO_FORMAT_P216_LE,
++
++  /**
++   * GST_VIDEO_FORMAT_P416_LE:
++   *
++   * Semiplanar 4:4:4 YUV with 16-bit little-endian samples and
++   * interleaved U and V.
++   */
++  GST_VIDEO_FORMAT_P416_LE,
++
+   /* Update GST_VIDEO_FORMAT_LAST below when adding more formats here */
+ } GstVideoFormat;
+ 
+@@ -719,7 +735,7 @@
+  *
+  * Since: 1.26
+  */
+-#define GST_VIDEO_FORMAT_LAST (GST_VIDEO_FORMAT_P210_10LE + 1)
++#define GST_VIDEO_FORMAT_LAST (GST_VIDEO_FORMAT_P416_LE + 1)
+ 
+ #define GST_VIDEO_MAX_PLANES 4
+ #define GST_VIDEO_MAX_COMPONENTS 4
+@@ -1195,7 +1211,7 @@
+     "A444_10LE, GBRA_10LE, A422_10BE, A422_10LE, A420_10BE, A420_10LE, Y410, " \
+     "BGR10A2_LE, RGB10A2_LE, A444, GBRA, AYUV, VUYA, RGBA, RBGA, ARGB, BGRA, " \
+     "ABGR, A422, A420, AV12, Y444_16BE, GBR_16BE, Y444_16LE, GBR_16LE, " \
+-    "Y216_BE, v216, Y216_LE, P016_BE, P016_LE, Y444_12BE, GBR_12BE, Y444_12LE, " \
++    "Y216_BE, v216, Y216_LE, P016_BE, P016_LE, P416_LE, P216_LE, Y444_12BE, GBR_12BE, Y444_12LE, " \
+     "GBR_12LE, I422_12BE, I422_12LE, Y212_BE, Y212_LE, I420_12BE, I420_12LE, " \
+     "P012_BE, P012_LE, Y444_10BE, GBR_10BE, Y444_10LE, GBR_10LE, r210, " \
+     "BGR10x2_LE, RGB10x2_LE, I422_10BE, I422_10LE, P210_10LE, NV16_10LE40, NV16_10LE32, " \
+@@ -1215,7 +1231,7 @@
+     "A444_10BE, GBRA_10BE, A422_10LE, A422_10BE, A420_10LE, A420_10BE, " \
+     "BGR10A2_LE, RGB10A2_LE, Y410, A444, GBRA, AYUV, VUYA, RGBA, RBGA, ARGB, " \
+     "BGRA, ABGR, A422, A420, AV12, Y444_16LE, GBR_16LE, Y444_16BE, GBR_16BE, " \
+-    "Y216_LE, Y216_BE, v216, P016_LE, P016_BE, Y444_12LE, GBR_12LE, Y444_12BE, " \
++    "Y216_LE, Y216_BE, v216, P016_LE, P016_BE, P416_LE, P216_LE, Y444_12LE, GBR_12LE, Y444_12BE, " \
+     "GBR_12BE, I422_12LE, I422_12BE, Y212_LE, Y212_BE, I420_12LE, I420_12BE, " \
+     "P012_LE, P012_BE, Y444_10LE, GBR_10LE, Y444_10BE, GBR_10BE, BGR10x2_LE, " \
+     "RGB10x2_LE, r210, I422_10LE, I422_10BE, P210_10LE, NV16_10LE40, NV16_10LE32, Y210, " \
+--- a/gst-libs/gst/video/video-info.c
++++ b/gst-libs/gst/video/video-info.c
+@@ -1280,6 +1280,14 @@
+       info->offset[3] = info->offset[1] * 3;
+       info->size = info->stride[0] * height * 4;
+       break;
++    case GST_VIDEO_FORMAT_P416_LE:
++      info->stride[0] = GST_ROUND_UP_4 (width * 2);
++      info->stride[1] = GST_ROUND_UP_4 (width * 4);
++      info->offset[0] = 0;
++      info->offset[1] = info->stride[0] * height;
++      info->size = info->offset[1] + info->stride[1] * height;
++      break;
++    case GST_VIDEO_FORMAT_P216_LE:
+     case GST_VIDEO_FORMAT_P210_10LE:
+       info->stride[0] = GST_ROUND_UP_4 (width * 2);
+       info->stride[1] = info->stride[0];

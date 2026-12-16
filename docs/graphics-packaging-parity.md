@@ -11,7 +11,9 @@ Reviewed public main `80de98bdcf362ecd7fffcd4a14f4ded1b457ae92`.
 - `packages/mesa-aurora/PKGBUILD`: export
   `MESA_GIT_SHA1_OVERRIDE=$_commit` before both Meson configurations and in
   `check()` (Meson may regenerate its always-stale Git header), and check
-  `libvulkan_asahi.so` for `(git-cf4e08105d), Borealis`. This recipe uses a Git
+  `libvulkan_asahi.so` (`libvulkan_aurora.so` once Mesa renames it; this
+  repository's checks accept either, the new name first) for
+  `(git-cf4e08105d), Borealis`. This recipe uses a Git
   source, so it can currently discover the commit, but the explicit override
   also covers archived sources and prevents an unrelated checkout's identity.
 - `packages/aurora-flatpak-gl/build-extension.sh` and `validate-repo.sh`: use

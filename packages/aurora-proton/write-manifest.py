@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Record the pinned GE archive and the packaged ntdll for prepare-proton.py."""
+"""Record the pinned GE archive and packaged native Wine and FEX Wine libraries for prepare-proton.py."""
 import hashlib
 import json
 from pathlib import Path
 import sys
 
-destination, archive, sources = map(Path, sys.argv[1:4])
+destination, archive, sources, inventory = map(Path, sys.argv[1:5])
+fex_commit = sys.argv[5]
+llvm_mingw_archive = sys.argv[6]
+fex_submodules = sys.argv[7:]
 
 
 def digest(path):
@@ -14,25 +17,63 @@ def digest(path):
         return hashlib.file_digest(source, 'sha256').hexdigest()
 
 
+ntdll_sha = digest(destination / 'ntdll.so')
+replacements = {
+    'files/lib/wine/aarch64-unix/winepulse.so': {
+        'source': 'winepulse.so',
+        'sha256': digest(destination / 'winepulse.so'),
+    },
+    'files/lib/wine/aarch64-unix/ntdll.so': {'source': 'ntdll.so', 'sha256': ntdll_sha},
+    'files/lib/wine/aarch64-unix/libarm64ecfex.so': {
+        'source': 'fex/aarch64-unix/libarm64ecfex.so',
+        'sha256': digest(destination / 'fex/aarch64-unix/libarm64ecfex.so'),
+    },
+    'files/lib/wine/aarch64-unix/libwow64fex.so': {
+        'source': 'fex/aarch64-unix/libwow64fex.so',
+        'sha256': digest(destination / 'fex/aarch64-unix/libwow64fex.so'),
+    },
+    'files/lib/wine/aarch64-windows/libarm64ecfex.dll': {
+        'source': 'fex/aarch64-windows/libarm64ecfex.dll',
+        'sha256': digest(destination / 'fex/aarch64-windows/libarm64ecfex.dll'),
+    },
+    'files/lib/wine/aarch64-windows/libwow64fex.dll': {
+        'source': 'fex/aarch64-windows/libwow64fex.dll',
+        'sha256': digest(destination / 'fex/aarch64-windows/libwow64fex.dll'),
+    },
+}
+
 manifest = {
-    'schema': 1,
+    'schema': 2,
+    'arm64x': json.loads(inventory.read_text()),
     'revision': destination.name,
     'ge_commit': '01bfbf67b35418fdd705f2be09e0bfb43eece24b',
     'wine_commit': '981e2f0b9007fd70a6e0ed6119cb18f4164e26f9',
     'staging_commit': '6cc805ea57132eeaf44764e9213823c9b8d0d300',
+    'fex_commit': fex_commit,
     'archive_name': 'GE-Proton11-9-aarch64.tar.gz',
     'archive_root': 'GE-Proton11-9-aarch64',
     'archive_url': 'https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-9/GE-Proton11-9-aarch64.tar.gz',
     'archive_sha256': '948957ea8929b8a1b444c8b9278f87b7cba0006ccfee51cd551ab69555c34265',
     'archive_bytes': archive.stat().st_size,
-    'ntdll_sha256': digest(destination / 'ntdll.so'),
+    'ntdll_sha256': ntdll_sha,
+    'replacements': replacements,
     'original_tool': 'GE-Proton11-9-aarch64',
     'tool': 'Aurora-Proton11-9',
 }
 if digest(archive) != manifest['archive_sha256']:
     sys.exit(f'{archive}: not the pinned GE archive')
-inputs = [archive.name, manifest['wine_commit'] + '.tar.gz', 'GE-Proton11-9.tar.gz',
-          manifest['staging_commit'] + '.tar.gz', 'e813ca5771658b00875924ab88d525322e50d39f.patch',
-          'vk.xml', 'video.xml']
+inputs = [
+    archive.name,
+    manifest['wine_commit'] + '.tar.gz',
+    'GE-Proton11-9.tar.gz',
+    manifest['staging_commit'] + '.tar.gz',
+    'e813ca5771658b00875924ab88d525322e50d39f.patch',
+    'vk.xml',
+    'video.xml',
+    'wine-pulse-cap-8ch.patch',
+    llvm_mingw_archive,
+    f'fex-emu-{fex_commit}.tar.gz',
+    *fex_submodules,
+]
 manifest['build_inputs'] = {name: digest(sources / name) for name in inputs}
 (destination / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

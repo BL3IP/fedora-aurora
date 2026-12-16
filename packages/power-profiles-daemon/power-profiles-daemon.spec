@@ -1,14 +1,16 @@
 Name:           power-profiles-daemon
 Version:        0.30
-Release:        3%{?dist}.aurora1
+Release:        3%{?dist}.aurora3
 Summary:        Makes power profiles handling available over D-Bus
 
 License:        GPL-3.0-or-later
 URL:            https://gitlab.freedesktop.org/upower/power-profiles-daemon
 Source0:        %{url}/-/archive/%{version}/%{name}-%{version}.tar.bz2
+Source1:        50-aurora-service-home.conf
 
 # Aurora: use /sys/class/platform-profile on device tree boots without ACPI
 Patch0:         0001-platform-profile-use-the-class-interface-without-acpi.patch
+Patch1:         0002-platform-profile-allow-low-power-without-performance.patch
 
 BuildRequires:  meson
 BuildRequires:  gcc
@@ -54,6 +56,7 @@ This package contains the documentation for %{name}.
 
 %install
 %meson_install
+install -Dpm0644 %{SOURCE1} %{buildroot}%{_unitdir}/%{name}.service.d/50-aurora-service-home.conf
 mkdir -p %{buildroot}/%{_localstatedir}/lib/power-profiles-daemon
 
 %check
@@ -76,6 +79,8 @@ mkdir -p %{buildroot}/%{_localstatedir}/lib/power-profiles-daemon
 %{_bindir}/powerprofilesctl
 %{_libexecdir}/%{name}
 %{_unitdir}/%{name}.service
+%dir %{_unitdir}/%{name}.service.d
+%{_unitdir}/%{name}.service.d/50-aurora-service-home.conf
 %{_datadir}/dbus-1/system.d/net.hadess.PowerProfiles.conf
 %{_datadir}/dbus-1/system.d/org.freedesktop.UPower.PowerProfiles.conf
 %{_datadir}/dbus-1/system-services/net.hadess.PowerProfiles.service
@@ -92,6 +97,12 @@ mkdir -p %{buildroot}/%{_localstatedir}/lib/power-profiles-daemon
 %{_datadir}/gtk-doc/html/%{name}/
 
 %changelog
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.30-3.aurora3
+- Give the service a home directory for GIO file monitoring.
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.30-3.aurora2
+- Keep native Low Power switching on class devices without Performance.
+
 * Wed Nov 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.30-3.aurora1
 - Fall back to /sys/class/platform-profile when /sys/firmware/acpi/platform_profile
   is absent (device tree boots on Apple silicon, such as apple-clpc).

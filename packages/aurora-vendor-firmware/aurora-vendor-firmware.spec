@@ -1,18 +1,15 @@
-%global commit 800400dcf9612edd10f00d306a39a499313cefe3
 %global dracutdir %{_prefix}/lib/dracut
 
 Name: aurora-vendor-firmware
-Version: 20250713
-Release: 3%{?dist}
+Version: 20261207
+Release: 2%{?dist}
 Summary: Load the target Mac's firmware from its EFI system partition
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
-Source0: aurora-vendor-firmware-%{commit}.tar.gz
 BuildArch: noarch
 BuildRequires: systemd-rpm-macros
 Requires: dracut cpio systemd-udev
 # Replace Fedora's matching dracut hook and directory-owner package together.
-# Existing firmware consumers still know the old dracut module names.
 Provides: dracut-asahi = %{version}-%{release}
 # Retained Aurora updaters require the old package name. Fedora's stock F44 and
 # F45 updaters require the exact scripts build, including during distro-sync.
@@ -23,29 +20,38 @@ Obsoletes: asahi-scripts < 20250714
 Obsoletes: dracut-asahi < 20250714
 Obsoletes: linux-firmware-vendor < 20250714
 
+Source100: LICENSE
+Source101: functions.sh
+Source102: 10-aurora-vendor-firmware.conf
+Source103: 65-autosuspend-override-aurora-sdhci.hwdb
+Source104: 91kernel-modules-aurora-module-setup.sh
+Source105: 99aurora-firmware-module-setup.sh
+Source106: load-aurora-firmware.sh
+Source107: install-aurora-firmware.sh
+Source108: 99asahi-firmware-compat-module-setup.sh
+
 %description
 Load the firmware supplied by the installer for this Mac into the initramfs
 and hand it off to the running system. The RPM contains loader scripts only.
 
 %prep
-%setup -q -n asahi-scripts-%{commit}
-# Keep the dracut module names and hook priorities until all consumers move.
-sed -i 's|/usr/share/asahi-scripts|/usr/share/aurora-vendor-firmware|g' \
-    dracut/modules.d/99asahi-firmware/*.sh
+cp -p %{SOURCE100} LICENSE
 
 %build
 
 %install
-install -Dm644 functions.sh %{buildroot}%{_datadir}/aurora-vendor-firmware/functions.sh
+install -Dm644 %{SOURCE101} %{buildroot}%{_datadir}/aurora-vendor-firmware/functions.sh
 install -d %{buildroot}%{_datadir}/asahi-scripts
 ln -s ../aurora-vendor-firmware/functions.sh %{buildroot}%{_datadir}/asahi-scripts/functions.sh
-install -Dm644 dracut/dracut.conf.d/10-asahi.conf %{buildroot}%{dracutdir}/dracut.conf.d/10-aurora-vendor-firmware.conf
-for module in 91kernel-modules-asahi 99asahi-firmware; do
-    install -d %{buildroot}%{dracutdir}/modules.d/$module
-    install -m755 dracut/modules.d/$module/*.sh %{buildroot}%{dracutdir}/modules.d/$module/
-done
-install -Dm644 udev/hwdb.d/65-autosuspend-override-asahi-sdhci.hwdb \
-    %{buildroot}%{_udevhwdbdir}/65-autosuspend-override-aurora-sdhci.hwdb
+install -Dm644 %{SOURCE102} %{buildroot}%{dracutdir}/dracut.conf.d/10-aurora-vendor-firmware.conf
+install -Dm755 %{SOURCE104} %{buildroot}%{dracutdir}/modules.d/91kernel-modules-aurora/module-setup.sh
+install -Dm755 %{SOURCE105} %{buildroot}%{dracutdir}/modules.d/99aurora-firmware/module-setup.sh
+install -Dm755 %{SOURCE106} %{buildroot}%{dracutdir}/modules.d/99aurora-firmware/load-aurora-firmware.sh
+install -Dm755 %{SOURCE107} %{buildroot}%{dracutdir}/modules.d/99aurora-firmware/install-aurora-firmware.sh
+# LEGACY-ASAHI(2027-02-28): stub module so owner dracut.conf files naming
+# asahi-firmware pull in aurora-firmware.
+install -Dm755 %{SOURCE108} %{buildroot}%{dracutdir}/modules.d/99asahi-firmware/module-setup.sh
+install -Dm644 %{SOURCE103} %{buildroot}%{_udevhwdbdir}/65-autosuspend-override-aurora-sdhci.hwdb
 install -d %{buildroot}%{_prefix}/lib/firmware/vendor
 
 %files
@@ -53,12 +59,23 @@ install -d %{buildroot}%{_prefix}/lib/firmware/vendor
 %{_datadir}/aurora-vendor-firmware/
 %{_datadir}/asahi-scripts/
 %{dracutdir}/dracut.conf.d/10-aurora-vendor-firmware.conf
-%{dracutdir}/modules.d/91kernel-modules-asahi/
+%{dracutdir}/modules.d/91kernel-modules-aurora/
+%{dracutdir}/modules.d/99aurora-firmware/
 %{dracutdir}/modules.d/99asahi-firmware/
 %{_udevhwdbdir}/65-autosuspend-override-aurora-sdhci.hwdb
 %dir %{_prefix}/lib/firmware/vendor
 
 %changelog
+* Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 20261207-2
+- Tighten early NVMe readiness poll in initrd from 100 ms to 20 ms.
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261207-1
+- Vendor the initramfs firmware loader directly with Aurora dracut module names
+  (91kernel-modules-aurora, 99aurora-firmware) and Aurora boot messages,
+  keeping a 99asahi-firmware dependency stub for owner dracut configs.
+- Read /chosen/aurora,efi-system-partition first (with validated fallback to
+  asahi,efi-system-partition) in functions.sh and the dracut firmware hooks.
+
 * Tue Nov 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 20250713-3
 - Satisfy the exact script dependency of pinned Fedora 44 and 45 boot updaters.
 

@@ -1,4 +1,17 @@
-# Userspace package parity, 2026-10-31
+# Userspace package parity
+
+## Speaker packages on 2026-12-12
+
+Fedora and Arch Linux ARM pin both the daemon and the upgrade tool to the
+same commit. NixOS pins both packages to an earlier revision.
+
+| Distribution and source manifest | speakerguardd-v2 | aurora-speaker-upgrade | speakerguardd commit |
+| --- | --- | --- | --- |
+| [Fedora](https://github.com/aurora-silicon/fedora-aurora/blob/efd4fd769b6486c348f0679ce98fdd0c3ffbb769/sources.json) | `1.0.0~alpha.2-0.75.20261211gitb9a33b4ca07f` | `0.1-0.41.20261211gitb9a33b4ca07f` | `b9a33b4ca07f` |
+| [Arch Linux ARM](https://github.com/aurora-silicon/alarm-aurora/blob/f1c5dc4043d5a232d9676e700a3426deea8916d8/sources.json) | `1.0.0alpha.2-25` | `0.1-0.41` | `b9a33b4ca07f` |
+| [NixOS](https://github.com/aurora-silicon/nixos-aurora/blob/74b137b19820fc79bb02947899e5fc3d2986480b/sources.json) | `1.0.0-alpha.2` | `0.1` | `c147e6f6b276` |
+
+## SEP and audio comparison on 2026-10-31
 
 The Fedora main snapshot is the packaging baseline. Package release labels
 track the same merged content using each distribution's existing version scheme.
@@ -7,7 +20,6 @@ track the same merged content using each distribution's existing version scheme.
 | --- | --- | --- | --- | --- |
 | aurora-sep | 1-14 | 1-14 | 1.14 | Vendored integration from linux `7cc30f35ecea3e90ceedd44babbde128c1d487a6`, with the already merged Touch ID setup adaptations |
 | aurora-audio / asahi-audio | 4.1-7 | 4.1.aurora2-7 | 4.1-aurora7 | asahi-audio `d957fabbacbe7dd67b39f052b2ff21edea7ee038` |
-| speakerguardd-v2 (the only speaker stack since 2026-11-28; see below) | 1.0.0~alpha.2-0.70.20261206git30876bef408c | 1.0.0alpha.2-21 | 1.0.0-alpha.2 | speakerguardd main `30876bef408c9584142252796cdc44fdf9d389eb` |
 
 Arch retains `4.1.aurora2` so this remains an upgrade from `4.1.aurora2-4`.
 Nix keeps the upstream audio version in sources.json and adds the Fedora
@@ -28,11 +40,10 @@ The audio pin and merged asahi-audio main
 0.5.16 or later. Nix pins nixpkgs `e7439b6b14ad3cc35d05608ebca9bce01a25f5f8`,
 which supplies WirePlumber 0.5.18.
 
-Fedora already has all three target versions, so its parity change records the
-audit without rebuilding an artificial package release. Arch and Nix only change
-SEP/audio version labels. speakerguardd source, behavior, profiles, service
-settings and protection interlocks are unchanged. No unmerged speaker changes
-are included. The merged libfprint aurora6 updates are outside this change.
+Fedora already had the target versions at the time of the October audit.
+Arch and Nix changed only the SEP and audio version labels. The audit left
+speakerguardd source, behavior, profiles, service settings and protection
+interlocks unchanged. It excluded the libfprint aurora6 updates.
 
 ## 2026-11-28: speakerguardd v2 is the only speaker stack
 

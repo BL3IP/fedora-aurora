@@ -11,9 +11,9 @@
 #            --define 'host_release 0.12.aurora.borealis.<12-hex>%%{?dist}' ...
 # Both lines provide mesa-dri-drivers and mesa-vulkan-drivers at their own
 # version-release, which is what this package requires.
-%{!?commit:%global commit 932669a560f1ffbcb5b00a3d3ca546f6d2759eec}
-%{!?host_version:%global host_version 26.3.0}
-%{!?host_release:%global host_release 40%{?dist}.aurora}
+%{!?commit:%global commit e3d005e4749b3336b3470c4c810d1fe2f87344bd}
+%{!?host_version:%global host_version 27.0.0}
+%{!?host_release:%global host_release 5%{?dist}.aurora}
 %{!?host_epoch:%global host_epoch 1}
 %global debug_package %{nil}
 # Fedora's x86_64 build flags carry -m64 and would turn the i686 build into a
@@ -102,9 +102,18 @@ guest Mesa with no Apple G17P support and every GPU job they submit is rejected.
 # i686 .pc files; each build below selects its own pkg-config directories.
 unset PKG_CONFIG_PATH
 export MESA_GIT_SHA1_OVERRIDE=%{commit}
+# Mesa moves the AGX sources from src/asahi to src/aurora and prefers the
+# aurora driver option name; asahi_clc keeps its binary name.
+if [ -d src/aurora/clc ]; then
+  agx_driver=aurora
+  asahi_clc=src/aurora/clc/asahi_clc
+else
+  agx_driver=asahi
+  asahi_clc=src/asahi/clc/asahi_clc
+fi
 common=(--prefix=/usr --buildtype=release -Db_ndebug=true --wrap-mode=nodownload
-  -Dplatforms=x11,wayland -Dgallium-drivers=asahi,radeonsi,r600,r300,iris,crocus,nouveau,zink,softpipe -Dvulkan-drivers=asahi,amd,intel,intel_hasvk
-  -Damd-use-llvm=false -Ddraw-use-llvm=false
+  -Dplatforms=x11,wayland -Dgallium-drivers=${agx_driver},radeonsi,r600,r300,iris,crocus,nouveau,zink,softpipe -Dvulkan-drivers=${agx_driver},amd,intel,intel_hasvk
+  -Damd-options= -Ddraw-use-llvm=false
   -Dvulkan-layers= -Dglx=dri -Degl=enabled -Dgbm=enabled -Dgles1=disabled -Dgles2=enabled -Dopengl=true
   -Dglvnd=enabled -Dgallium-rusticl=false -Dtools= -Dbuild-tests=false
   -Dvalgrind=disabled -Dvideo-codecs= -Dmicrosoft-clc=disabled -Dlibunwind=disabled -Dlmsensors=disabled)
@@ -112,12 +121,12 @@ drivers=(-Dllvm=disabled -Dspirv-tools=disabled -Dmesa-clc=system -Dprecomp-comp
   --native-file tools.ini)
 # The CL compilers run on the build machine and need LLVM.
 PKG_CONFIG_LIBDIR=/usr/lib64/pkgconfig:/usr/share/pkgconfig meson setup tools "${common[@]}" --libdir=lib64 -Dllvm=enabled
-ninja -C tools %{?_smp_mflags} src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 src/asahi/clc/asahi_clc
+ninja -C tools %{?_smp_mflags} src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 "$asahi_clc"
 cat > tools.ini <<X
 [binaries]
 mesa_clc = '$PWD/tools/src/compiler/clc/mesa_clc'
 vtn_bindgen2 = '$PWD/tools/src/compiler/spirv/vtn_bindgen2'
-asahi_clc = '$PWD/tools/src/asahi/clc/asahi_clc'
+asahi_clc = '$PWD/tools/$asahi_clc'
 X
 PKG_CONFIG_LIBDIR=/usr/lib64/pkgconfig:/usr/share/pkgconfig meson setup b64 "${common[@]}" "${drivers[@]}" --libdir=lib64
 ninja -C b64 %{?_smp_mflags}
@@ -150,10 +159,16 @@ install -Dm644 %{SOURCE1} %{buildroot}%{_unitdir}/aurora-fex-mesa.service
 install -Dm644 %{SOURCE2} %{buildroot}%{_presetdir}/80-aurora-fex-mesa.preset
 
 %check
-for f in %{buildroot}%{layer}/usr/lib64/libgallium-*.so %{buildroot}%{layer}/usr/lib64/libvulkan_asahi.so; do
+# Mesa renamed libvulkan_asahi.so to libvulkan_aurora.so; check whichever
+# the pinned commit installs.
+vk64=%{buildroot}%{layer}/usr/lib64/libvulkan_aurora.so
+[ -e "$vk64" ] || vk64=%{buildroot}%{layer}/usr/lib64/libvulkan_asahi.so
+for f in %{buildroot}%{layer}/usr/lib64/libgallium-*.so "$vk64"; do
   file -L "$f" | grep -q 'ELF 64-bit LSB shared object, x86-64'
 done
-for f in %{buildroot}%{layer}/usr/lib/libgallium-*.so %{buildroot}%{layer}/usr/lib/libvulkan_asahi.so; do
+vk32=%{buildroot}%{layer}/usr/lib/libvulkan_aurora.so
+[ -e "$vk32" ] || vk32=%{buildroot}%{layer}/usr/lib/libvulkan_asahi.so
+for f in %{buildroot}%{layer}/usr/lib/libgallium-*.so "$vk32"; do
   file -L "$f" | grep -q 'ELF 32-bit LSB shared object, Intel'
 done
 # Nothing in the layer may need a runtime whose soname follows the guest's release.
@@ -169,8 +184,10 @@ fi
 %pre
 if [ $1 -gt 1 ] && [ -d /run/systemd/system ]; then
   if systemctl -q is-active aurora-fex-mesa.service; then
-    # Abort before unpacking if an in-use overlay cannot be unmounted.
-    systemctl stop aurora-fex-mesa.service || exit 1
+    # Abort before unpacking if an in-use overlay cannot be unmounted. Its
+    # units may have changed on disk earlier in this transaction (fex-emu's
+    # drop-in); stopping the loaded unit is what is meant, without a warning.
+    systemctl --no-warn stop aurora-fex-mesa.service || exit 1
     if mountpoint -q /usr/share/guestos/aurora-fex-mesa; then
       echo 'FEX overlay remains mounted after stopping its service' >&2
       exit 1
@@ -192,6 +209,9 @@ fi
 %systemd_postun_with_restart aurora-fex-mesa.service
 %posttrans
 if [ -e /run/aurora-fex-mesa.upgrade ]; then
+  # systemd reloads changed units only after every %%posttrans; start the new
+  # unit, not the definition loaded before this upgrade.
+  systemctl daemon-reload || :
   # Keep the marker on failure so a failed remount remains visible.
   systemctl start aurora-fex-mesa.service || exit 1
   rm -f /run/aurora-fex-mesa.upgrade
@@ -204,6 +224,37 @@ fi
 %{_presetdir}/80-aurora-fex-mesa.preset
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-5
+- Track aurora-silicon/mesa aurora-wip at e3d005e4749b (post src/asahi -> src/aurora cutover).
+
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 1:27.0.0-4
+- Track aurora-silicon/mesa aurora-wip at b1866b40098c.
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-3
+- Track aurora-silicon/mesa aurora-wip at 53d0ae50e045.
+
+* Sun Dec 13 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-2
+- Keep Mesa builds in sync with the Flatpak driver search path fix.
+
+* Sun Dec 13 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-1
+- Track Mesa a4a28276bee9 with device selection retained.
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:26.3.0-47
+- Move with mesa-aurora 1:26.3.0-47 (device-select implicit Vulkan layer).
+
+* Thu Dec 10 2026 Aurora Silicon <hey@djdev.me> - 1:26.3.0-46
+- Move with mesa-aurora 1:26.3.0-46 (aurora-wip e186063e4).
+
+* Wed Dec 09 2026 Aurora Silicon <hey@djdev.me> - 1:26.3.0-45
+- Move with mesa-aurora 1:26.3.0-45 (aurora-wip 07d1abe6e); 26.3.0-44 moved with aurora-wip 5e5271b3e.
+
+* Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:26.3.0-43
+- Move with mesa-aurora 1:26.3.0-43 (aurora-wip ed8956b9e).
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:26.3.0-42
+- Move with mesa-aurora 26.3.0-42: check the x86 Vulkan driver as
+  libvulkan_aurora.so or, before Mesa's rename, libvulkan_asahi.so.
+
 * Sun Nov 15 2026 Diljit Singh <hey@djdev.me> - 26.3.0-30
 - Pin aurora-silicon/mesa cts/b11-rc30 d4ad4a4dce6 (3 first-parent commits since 3b511dc1592):
   - st/mesa: reject links mixing GLSL and SPIR-V shaders in either order

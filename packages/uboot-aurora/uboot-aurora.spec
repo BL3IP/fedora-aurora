@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit 5c0d5fe1a222edac2ffad2face9c720a443b7c06
+%global commit 870bd78147ddbce0f8ef2e3aceb05f099df3835b
 Name: uboot-aurora
 Version: 2026.07
-Release: 16%{?dist}
+Release: 22%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -10,14 +10,14 @@ Source0: uboot-aurora-%{commit}.tar.gz
 ExclusiveArch: aarch64
 Provides: uboot-images-armv8
 Conflicts: uboot-images-armv8
-Requires: update-m1n1 >= 20261107
+Requires: update-aura >= 20261107
 BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openssl-devel openssl-devel-engine gnutls-devel perl-interpreter
 
 %description
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-5c0d5fe1a222edac2ffad2face9c720a443b7c06
+%autosetup -n u-boot-870bd78147ddbce0f8ef2e3aceb05f099df3835b
 
 %build
 make O=build-aurora apple_m1_defconfig
@@ -25,14 +25,44 @@ make O=build-aurora %{?_smp_mflags}
 
 %install
 install -Dm644 build-aurora/u-boot-nodtb.bin %{buildroot}%{_datadir}/uboot/apple_m1/u-boot-nodtb.bin
-install -Dm644 build-aurora/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nodtb.bin
+install -Dm644 build-aurora/u-boot-nodtb.bin %{buildroot}/usr/lib/aurora-boot/u-boot-nodtb.bin
+# LEGACY-ASAHI(2027-02-28): keep legacy Stage 2 payload path while updaters migrate.
+install -d %{buildroot}/usr/lib/asahi-boot
+ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %files
 %license Licenses/gpl-2.0.txt
 %{_datadir}/uboot/apple_m1/
+/usr/lib/aurora-boot/u-boot-nodtb.bin
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
+* Mon Dec 14 2026 Aurora Silicon - 2026.07-22
+- Map all Apple DRAM banks and support T8152 EFI boot (870bd78147dd).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-21
+- Track aurora-silicon/u-boot aurora-wip at c34d0d8c0a92 (#84, #87).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-20
+- Refresh uboot-aurora pin to aurora-silicon/u-boot 44d2a3e624.
+
+* Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-19
+- Track U-Boot aurora-wip at 89daa88a (u-boot#86, #88): keep room in the OS
+  tree for the Aurora boot record and decompress a zboot kernel only after
+  the image is authenticated.
+* Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-18
+- Track U-Boot aurora-wip at 0eb95ea8 (u-boot#51, #82, #83): leave the
+  T8142, T6020 and keep-running MTP keyboards to the OS, so Linux does not
+  start the MTP a second time. Fixes the built-in keyboard and trackpad on
+  the J704 MacBook Pro 14 (M5). Matches alarm-aurora#540.
+- On T8142, T6020 and keep-running MTP Macs, U-Boot no longer drives the
+  built-in keyboard, so it cannot be used at the U-Boot prompt or in the
+  GRUB menu (use a USB keyboard to pick another entry); the default entry
+  still boots on timeout.
+* Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-17
+- Install u-boot-nodtb.bin under /usr/lib/aurora-boot/u-boot-nodtb.bin with a
+  legacy symlink at /usr/lib/asahi-boot/u-boot-nodtb.bin
+  (LEGACY-ASAHI(2027-02-28)), and require update-aura instead of update-m1n1.
 * Thu Dec 03 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-16
 - Track U-Boot aurora-wip at 5c0d5fe1 (u-boot#81): non-blocking xHCI
   interrupt IN and clamped overdue EFI timers so GRUB does not stall with

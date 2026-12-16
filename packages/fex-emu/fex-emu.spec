@@ -4,7 +4,7 @@
 # fex-emu.spec (f44, FEX 2604); the sysroot, its macros and the toolchain files
 # are Fedora's. The fork's submodules are pinned as extra sources in
 # sources.json at the gitlinks of %%{commit}.
-%global commit d0165c3130ad38d3a0d9903fbec46b8cb07b2d8b
+%global commit 5c4878c282216b257dfb6abf541c895973fe99b8
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 %global fex_describe FEX-%{version}-aurora-g%{shortcommit}
 %global steamtool %{_datadir}/steam/compatibilitytools.d/fex-aurora
@@ -19,7 +19,7 @@
 
 Name:       fex-emu
 Version:    2610
-Release:    11%{?dist}.aurora
+Release: 15%{?dist}.aurora
 Summary:    Fast usermode x86 and x86-64 emulator for ARM64
 
 # FEX itself is MIT, see below for the bundled libraries
@@ -347,7 +347,11 @@ fi
 %{_unitdir}/usr-share-guestos-fex*.mount
 %{_unitdir}/aurora-fex-mesa.service.d/50-aurora-fex-rootfs.conf
 %dir %{_datadir}/guestos
-%dir %{_datadir}/guestos/fex-mesa
+# The stock guest image is mounted read-only here, with its own root mode
+# (0555). RPM re-applies a %dir's mode on upgrade, which fails on that mount
+# and aborts the fex-emu upgrade. Own the mount point without installing it:
+# the mount unit creates it.
+%ghost %dir %{_datadir}/guestos/fex-mesa
 %{_prefix}/lib/binfmt-dispatcher.d/50-aurora-fex.toml
 %config(noreplace) %{_sysconfdir}/binfmt.d/zz-binfmt-dispatcher-x86.conf
 %config(noreplace) %{_sysconfdir}/binfmt.d/zz-binfmt-dispatcher-x86_64.conf
@@ -378,6 +382,20 @@ fi
 %endif
 
 %changelog
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 2610-15
+- Refresh fex-emu pin to aurora-silicon/fex 5c4878c282 (includes #99 ARM64EC perf).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 2610-14
+- Refresh fex-emu pin to aurora-silicon/fex 83f95809e5. Rebase 0002-FEXServer native-page FUSE helper patch for upstream SquashFS.cpp changes.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 2610-13.aurora
+- aurora-fex-rootfs: accept the Mesa layer's x86-64 Vulkan driver as
+  libvulkan_aurora.so or, before Mesa's rename, libvulkan_asahi.so.
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 2610-12.aurora
+- Own /usr/share/guestos/fex-mesa as %ghost: an upgrade while the guest image
+  is mounted there failed with "cpio: chmod failed" and left FEX half updated.
+
 * Mon Nov 30 2026 Ryan Murray <ryan@aurorasilicon.org> - 2610-11.aurora
 - Move to fex d0165c3130ad (fex#40: fold branch into tbz/tbnz).
 

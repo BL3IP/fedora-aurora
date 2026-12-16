@@ -139,8 +139,13 @@ def check_flatpak_gl(root):
     drivers = assignments(root.text('/usr/lib/environment.d/60-aurora-flatpak-gl.conf')).get('FLATPAK_GL_DRIVERS', '')
     if 'aurora:' not in drivers:
         return 'FLATPAK_GL_DRIVERS does not select GL.aurora (/usr/lib/environment.d/60-aurora-flatpak-gl.conf)'
-    if 'VK_DRIVER_FILES' not in assignments(root.text('/var/lib/flatpak/overrides/global')):
+    env = assignments(root.text('/var/lib/flatpak/overrides/global'))
+    if 'VK_DRIVER_FILES' not in env:
         return 'the system Flatpak override does not point Vulkan at the merged GL drivers'
+    gl = '/usr/lib/aarch64-linux-gnu/GL/aurora/lib'
+    if (env.get('LD_LIBRARY_PATH', '').split(':')[0] != gl + '/mesa'
+            or env.get('LIBGL_DRIVERS_PATH', '').split(':')[0] != gl + '/dri'):
+        return 'the system Flatpak override does not prefer Aurora Mesa over bundled drivers'
     return None
 
 

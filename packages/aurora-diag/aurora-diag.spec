@@ -1,7 +1,7 @@
-%global commit 9a389236a13038c8b201b29cbda204088ccf75b5
+%global commit 865530f74b409f0a2c9bdc60ba37f883fc8a1401
 Name: aurora-diag
-Version: 0.5.0
-Release: 3%{?dist}
+Version: 0.6.0
+Release: 4%{?dist}
 Summary: Bring-up diagnostics for Apple silicon Macs (development only)
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-diag
@@ -17,6 +17,12 @@ Recommends: iw
 Recommends: smartmontools
 Recommends: bluez
 Recommends: glib2
+Recommends: python3-gobject
+Recommends: gtk4
+Recommends: gstreamer1-plugins-base
+Recommends: gstreamer1-plugins-good
+Recommends: gstreamer1-plugin-gtk4
+Recommends: pipewire-gstreamer
 
 %description
 Shows every sensor, clock, hardware block, service and GPU API (Vulkan,
@@ -47,6 +53,19 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_datadir}/applications/org.aurorasilicon.Diag.desktop
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.6.0-4
+- Refresh aurora-diag pin to aurora-silicon/aurora-diag 865530f74b (audio/clocks/display/GPU/KMS hardening and djcheck JSON fallback).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.6.0-3
+- Track aurora-silicon/aurora-diag main at 36b412e55329 (#47-#54).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.6.0-2
+- Refresh aurora-diag pin to aurora-silicon/aurora-diag 7a72449527.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.6.0-1
+- Refresh to aurora-diag 8ea41548: privacy-demo (camera, main and low-power
+  microphone switches to see the privacy indicator; headless mode for tests).
+
 * Sat Nov 28 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.5.0-3
 - Refresh to aurora-diag 9a389236 (show panel backlight off when eDP is disconnected).
 

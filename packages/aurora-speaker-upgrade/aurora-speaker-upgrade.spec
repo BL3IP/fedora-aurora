@@ -1,10 +1,10 @@
-%global commit 30876bef408c9584142252796cdc44fdf9d389eb
+%global commit 4975d8e19b48bc276b70ff3c7f19a01311a953c7
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261206
+%global snapdate 20261216
 
 Name: aurora-speaker-upgrade
 Version: 0.1
-Release: 0.36.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.46.%{snapdate}git%{shortcommit}%{?dist}
 Summary: Move the speakers to speakerguardd v2 with this Mac's own tuning
 # The vendored installer collector (asahi_firmware) and the AEA range port
 # (from macos-firmware-extract) are MIT as well.
@@ -69,6 +69,33 @@ systemctl --no-reload --preset-mode=enable-only preset aurora-speaker-upgrade.se
 %{_presetdir}/50-aurora-speaker-upgrade.preset
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.46.20261216git4975d8e19b48
+- Co-pin aurora-speaker-upgrade with speakerguardd-v2 at 4975d8e19b48.
+
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.45.20261215git5d2c141a63d4
+- Co-pin aurora-speaker-upgrade with speakerguardd-v2 at 5d2c141a63d4 (#405, #403).
+
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.44.20261215gitb7015fea25c3
+- Co-pin aurora-speaker-upgrade with speakerguardd-v2 at b7015fea25c3 (#404).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.43.20261213gite64f21f
+- Track aurora-silicon/speakerguardd main at e64f21f41e55 (#361, #383, #393).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.42.20261213gitc7c47c818ec2
+- Refresh aurora-speaker-upgrade pin to aurora-silicon/speakerguardd c7c47c818e.
+
+* Fri Dec 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.41.20261211gitb9a33b4ca07f
+- Co-pin to speakerguardd main b9a33b4c alongside speakerguardd-v2: #374 (the first boot's upgrade without network), #384 (the microphone's lid watch follows the card after it comes back), #382 (speakers at the login screen, handed to the login and back; a speaker sink with no saved volume starts at 40 percent), #385 (a move during provisioning keeps the right user).
+
+* Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.39.20261209gite86879fb4090
+- Co-pin to speakerguardd main e86879fb alongside speakerguardd-v2: #376, #377 (the K114s AID49 speakers switch to v2 on the boot migration: playback rows on record), #375, CI-only #378.
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.38.20261208gitb89f38e0f756
+- Co-pin to speakerguardd main b89f38e0 alongside speakerguardd-v2: #362 (ungated mic provisioning unit), #366 (pre-seat PipeWire refresh), #364 (aurora naming), #367 (standard Apple<chassis>Mic card discovery and hidden lpai PCM), #368 (per-channel polarity in voicing), #369 (pre-seat ALSA EACCES tolerance), #373 (close speaker card control on card removal).
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.37.20261207gitc147e6f6b276
+- Co-pin to speakerguardd main c147e6f6 alongside speakerguardd-v2: #356 (one "<Mac> Speakers" sink, with 7.1.4 spatial audio behind it when the bound blob compiles), #342, #357, #354, #359, #204.
+
 * Sun Dec 06 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.36.20261206git30876bef408c
 - Co-pin to speakerguardd main 30876bef alongside speakerguardd-v2: #353 (the built-in microphone follows the lid's Internal Mic Jack: a closed lid takes it out of the input list), #301, #347, #350, #348, #345, #340, #338, #337, #336, #330, #332, #333, #331.
 

@@ -1,0 +1,14 @@
+[Unit]
+Description=Aurora graphics drivers for user-installed Flatpaks
+ConditionUser=!@system
+Before=graphical-session-pre.target
+After=basic.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Use the same helper for login and cleanup, even across package upgrades.
+RuntimeDirectory=aurora-flatpak-gl
+ExecStartPre=/usr/bin/install -m600 /usr/lib/aurora-flatpak-gl/user-gl.py %t/aurora-flatpak-gl/user-gl.py
+ExecStart=/usr/bin/python3 %t/aurora-flatpak-gl/user-gl.py start
+ExecStop=/usr/bin/python3 %t/aurora-flatpak-gl/user-gl.py stop

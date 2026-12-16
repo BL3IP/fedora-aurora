@@ -1,4 +1,4 @@
-%global commit f5f6446c02653b0458d25d8f89b6d3977944c492
+%global commit 07adaadd88abfb8a267ce1dbe38487df10395319
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -14,7 +14,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 55%{?dist}.aurora
+Release: 66%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -43,7 +43,10 @@ Requires: coreutils kmod dracut grubby
 # A kernel-only upgrade must also restore the legacy speaker graphs.
 Requires: aurora-audio >= 4.1-12
 Requires: (aurora-platform-core >= 44-23 if aurora-platform-core)
-Requires: update-m1n1 >= 20261107
+# 20261107-6 counts a kernel without a dtb-abi marker as generation 1. An older
+# update-m1n1 refuses it, and kernel-install then stops before this kernel's
+# initramfs and boot entry (#319).
+Requires: update-m1n1 >= 20261107-6
 # sep-key interfaces 3 and 4 (linux#1506, #1544): aurora-fido before 0.2.0-2
 # speaks only 1 and 2 and crash-loops against this kernel.
 Conflicts: aurora-fido < 0.2.0-2
@@ -98,8 +101,8 @@ Requires: grubby
 The userpages launcher runs a program and its descendants with another
 userspace page size, such as 4K pages on the 16K Aurora kernel:
 userpages 4k COMMAND. It is built from the kernel source, whose private
-prctl interface it uses. Installing it adds user4k=on to the kernel command
-line; an owner's user4k=off is kept.
+prctl interface it uses. The kernel offers 4K userspace pages by default;
+user4k=off on the kernel command line turns them off.
 
 %prep
 %autosetup -p1 -n linux-%{commit}
@@ -164,10 +167,26 @@ if [ -x /usr/bin/kernel-install ]; then
 fi
 
 %posttrans -n aurora-userpages
-# Images are built with user4k=on; add it to an installed system's boot
-# entries and future kernels. Any user4k= the owner has set stays.
-if [ -f /etc/kernel/cmdline ] && ! grep -qE '(^|[[:space:]])user4k=' /etc/kernel/cmdline; then
-  grubby --update-kernel=ALL --args=user4k=on || :
+# The kernel offers 4K userspace pages without an argument now. Earlier
+# packages added user4k=on to every boot entry; take it out once. An owner's
+# user4k=off stays. The state file is written only after a checked read of
+# every boot entry shows the argument gone from them and from
+# /etc/kernel/cmdline, so a failed read or removal is retried next update.
+removed=/var/lib/aurora/user4k-arg-removed
+cmdline=/etc/kernel/cmdline
+carries() { grep -qE '(^|[[:space:]"])user4k=on([[:space:]"]|$)'; }
+if [ ! -e $removed ] && entries=$(grubby --info=ALL 2>/dev/null); then
+  present() {
+    { [ -f $cmdline ] && carries < $cmdline; } ||
+      echo "$entries" | grep -E '^args=' | carries
+  }
+  if present; then
+    grubby --update-kernel=ALL --remove-args=user4k=on || :
+    entries=$(grubby --info=ALL 2>/dev/null) || entries='args="user4k=on"'
+  fi
+  if ! present; then
+    mkdir -p "$(dirname $removed)" && touch $removed || :
+  fi
 fi
 
 %files
@@ -190,6 +209,58 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-66
+- Build in the TPM TIS driver and the EFI IMA measurement policy.
+
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-65
+- Select 07adaadd88ab for Testing and Edge. T6031 (M3 Max) still lacks GPU support.
+
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-64
+- Bump kernel-aurora to aurora-silicon/linux 240a807d22a5 (includes #6246 M2/G14 D4 fix and Wave 10 G17/platform fixes).
+
+* Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-63
+- Hotfix kernel-aurora to aurora-silicon/linux ea11026018db (includes #6235
+  MacBook Neo J700/H17P camera-indicator 90% black-screen fix, plus #6164,
+  #6166, #6181, #6189, #6190, #6191, #6192, #6193, #6198, #6200).
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-61
+- Track aurora-silicon/linux main at acc5677327eb (#6020 T6041 nub_spmi3/nub_spmi4,
+  #6005, #5983 THP, #6014, #6018, #6008, #6017, #5991, #6022).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-60
+- kernel-aurora-core requires update-m1n1 >= 20261107-6 (satisfied by
+  update-aura, which provides update-m1n1 = 20261124-19 and later). An
+  older update-m1n1 counts a kernel without a dtb-abi marker as DT ABI
+  generation 0 and refuses this kernel's trees, stopping kernel-install
+  before the initramfs and boot entry (#319, #320).
+
+* Sat Dec 12 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-59
+- Track aurora-silicon/linux main at 2e6edd1.
+
+* Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-58
+- Pin aurora-silicon/linux main at 5c54ae5ad223 (aurora-edge-20261209-1223,
+  kernel-release run 48282995863): carries M4 Pro T6040 27.2 GPU/AVE/ANE
+  (#5008/#5000/#5002), hardware camera-LED / kernel privacy indicator split
+  (#5169/#5246/#5149), J616s USB dwc3 fix (#5261), Touch ID SPI (#5147),
+  J713 AOP (#5156), and M4 brightness swap defer (#5287).
+
+* Tue Dec 08 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-57
+- Pin aurora-silicon/linux main at 84734bd09c79 for the Aurora Nightly
+  2026-12-08 (530 first-parent PRs after f5f6446c: HDCP transmitter
+  reland, DCP hardware scaling, M4 Air DCP piodma fix #4938, M4/M5/G18
+  sleep and power fixes, M5 GPU TA/3D overlap, AVE HDR10/26B123 MCTF).
+  olddefconfig resolves the new options (CONFIG_DRM_APPLE_HDCP=y) and
+  validate-config.py passes.
+
+* Sun Dec 06 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-56
+- aurora-userpages no longer adds user4k=on: the pinned kernel carries
+  linux#2731 (ffe545f4) and offers 4K userspace pages without it; user4k=off
+  still turns them off. %%posttrans takes the user4k=on that earlier
+  packages added out of the boot entries and /etc/kernel/cmdline once, and
+  writes /var/lib/aurora/user4k-arg-removed only after that removal worked
+  (or found nothing), so a failed one is retried by the next update. An
+  older kernel still installed (before 7.3.0-42) and booted as a fallback
+  then runs without 4K userspace pages until it is removed.
+
 * Sun Dec 06 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-55
 - Pin aurora-silicon/linux main at f5f6446c for the Aurora Nightly
   2026-12-06.2. It adds linux#2989: Apple NVMe sends every flush to the

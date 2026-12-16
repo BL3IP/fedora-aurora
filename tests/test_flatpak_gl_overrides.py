@@ -28,6 +28,20 @@ OWNED = (
     f'{LEGACY[1]}:{X86_GL}/glvnd/egl_vendor.d/50_mesa.json',
     f'{LEGACY[2]}:{X86_GL}/lib/dri',
 )
+# Since Mesa renamed the Vulkan driver: the aarch64 ICD is the one name the
+# installed GL.aurora ships, x86_64 lists both names, the new one first.
+def vulkan_value(name):
+    return (f'VK_DRIVER_FILES={GL}/vulkan/icd.d/{name}_icd.aarch64.json:{GL}/vulkan/icd.d/lvp_icd.aarch64.json:'
+            f'{X86_GL}/vulkan/icd.d/aurora_icd.x86_64.json:{X86_GL}/vulkan/icd.d/asahi_icd.x86_64.json:'
+            f'{X86_GL}/vulkan/icd.d/lvp_icd.x86_64.json')
+CURRENT = (
+    vulkan_value('aurora'),
+    vulkan_value('asahi'),
+    (f'VK_DRIVER_FILES={GL}/vulkan/icd.d/aurora_icd.aarch64.json:'
+     f'{GL}/vulkan/icd.d/asahi_icd.aarch64.json:{GL}/vulkan/icd.d/lvp_icd.aarch64.json:'
+     f'{X86_GL}/vulkan/icd.d/aurora_icd.x86_64.json:{X86_GL}/vulkan/icd.d/asahi_icd.x86_64.json:'
+     f'{X86_GL}/vulkan/icd.d/lvp_icd.x86_64.json'),
+)
 ADMIN = '[Environment]\nVK_DRIVER_FILES=/admin/custom.json\nOTHER=keep\n[Context]\nshared=network;\n'
 
 FAKE_FLATPAK = r'''#!/bin/bash
@@ -37,7 +51,8 @@ case $1 in
   remotes) cat "$TEST_STATE/remotes" ;;
   uninstall) : > "$TEST_STATE/installed" ;;
   remote-delete) : > "$TEST_STATE/remotes" ;;
-  pin) ;;
+  pin|install|remote-add|remote-modify|override) ;;
+  info) [ -e "$TEST_STATE/deploy" ] || exit 1; echo "$TEST_STATE/deploy" ;;
   *) echo 'unexpected fake flatpak command' >&2; exit 99 ;;
 esac
 '''
@@ -229,6 +244,53 @@ class OverrideCleanupTests(unittest.TestCase):
         before = self.metadata()
         self.assert_retry()
         self.assertEqual(self.metadata(), before)
+
+    def test_cleans_values_of_either_vulkan_driver_name(self):
+        for value in CURRENT:
+            with self.subTest(value=value):
+                self.overrides.write_text('[Environment]\n' + value + '\n' + '\n'.join(OWNED[1:]) + '\n' + ADMIN)
+                (self.state / 'installed').write_text('org.freedesktop.Platform.GL.aurora/aarch64/25.08\n')
+                (self.state / 'remotes').write_text('aurora-gl\n')
+                self.assert_retry()
+
+    def enable(self, icd):
+        self.overrides.write_text('[Environment]\n' + '\n'.join(OWNED) + '\n')
+        import json
+        refs = self.root / 'repo/refs/heads/runtime/org.freedesktop.Platform.GL.aurora/aarch64'
+        refs.mkdir(parents=True)
+        (refs / '25.08').write_text('0' * 64 + '\n')
+        (self.root / 'repo/objects').mkdir()
+        if icd:
+            icd_dir = self.state / 'deploy/files/vulkan/icd.d'
+            icd_dir.mkdir(parents=True)
+            lib = 'libvulkan_aurora.so' if icd == 'aurora_icd.aarch64.json' else 'libvulkan_asahi.so'
+            (icd_dir / icd).write_text(json.dumps({'file_format_version': '1.0.0', 'ICD': {'library_path': lib}}))
+            if icd == 'aurora_icd.aarch64.json':
+                (icd_dir / 'asahi_icd.aarch64.json').write_text(
+                    json.dumps({'comment': 'Masked by org.freedesktop.Platform.GL.aurora'}) + '\n')
+        result = subprocess.run(['bash', str(HELPER), 'enable'], env=self.env,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [c for c in (self.state / 'calls').read_text().splitlines() if c.startswith('override ')]
+        self.assertEqual(len(calls), 1, calls)
+        return calls[0].split(' --env=')[1]
+
+    def test_enable_names_the_renamed_driver_the_extension_ships(self):
+        self.assertEqual(self.enable('aurora_icd.aarch64.json'), CURRENT[2])
+
+    def test_enable_keeps_the_asahi_driver_name_for_older_mesa(self):
+        self.assertEqual(self.enable('asahi_icd.aarch64.json'), CURRENT[1])
+
+    def test_enable_refuses_to_guess_without_a_deployment(self):
+        refs = self.root / 'repo/refs/heads/runtime/org.freedesktop.Platform.GL.aurora/aarch64'
+        refs.mkdir(parents=True)
+        (refs / '25.08').write_text('0' * 64 + '\n')
+        (self.root / 'repo/objects').mkdir()
+        result = subprocess.run(['bash', str(HELPER), 'enable'], env=self.env,
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        calls = [c for c in (self.state / 'calls').read_text().splitlines() if c.startswith('override ')]
+        self.assertEqual(calls, [])
 
     def test_readonly_original_keeps_restrictive_permissions(self):
         # Replacement needs directory access; the destination mode stays read-only.

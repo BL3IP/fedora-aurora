@@ -4,6 +4,7 @@
 # daemon runs and the kernel holds the speakers at its floor.
 enable speakerguardd-v2.service
 enable speakerguardd-v2-provision.service
+enable speakerguardd-v2-mic.service
 enable speakerguardd-v2-selfcheck.service
 enable speakerguardd-v2-switchtest.service
 enable speakerguardd-v2-seat.path

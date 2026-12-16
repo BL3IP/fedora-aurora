@@ -30,7 +30,7 @@ The upstream description and its GPL-3.0-or-later license are copied into the ge
 | --- | --- |
 | Disk layout | EFI system partition, ext4 `/boot`, Btrfs root labeled `AURORA_ROOT` with `root` and `home` subvolumes |
 | Boot | Aura Stage 1/Stage 2, Aurora U-Boot, Fedora GRUB/BLS and dracut |
-| Kernel | `kernel-aurora` and `kernel-aurora-modules-extra`, with the same Aurora source/configuration across supported Macs; `aurora-userpages` (`userpages 4k COMMAND`) from the same source, with `user4k=on` on the kernel command line |
+| Kernel | `kernel-aurora` and `kernel-aurora-modules-extra`, with the same Aurora source/configuration across supported Macs; `aurora-userpages` (`userpages 4k COMMAND`) from the same source, which the kernel enables by default |
 | Graphics | `mesa-aurora-dri-drivers` and `mesa-aurora-vulkan-drivers`; `aurora-flatpak-gl` gives Flatpak apps the same Mesa (GL.aurora for the 25.08 and 26.08 runtimes) |
 | Platform | `aurora-platform`, `aurora-firmware`, `avd-fw`, `libva-v4l2-request-avd`, `upower` (Aurora fork), `alsa-ucm-conf-aurora`, `aurora-audio`, `speakerguardd-v2` (the only speaker stack), `aurora-speaker-upgrade`, `aurora-sep`, Aurora `libfprint` |
 | Distribution | `aurora-release`, `aurora-logos`, `aurora-remix-scripts` |
@@ -67,7 +67,9 @@ The signed development feed is live at [the Aurora Fedora repository](https://au
 
 The installer provisions the target Mac's firmware. The Neo's built-in
 MT7932 uses macOS-extracted firmware through `aurora-wifi-firmware`.
-Fresh images omit the stock Fedora firmware bundle. For an external Wi-Fi or
-Bluetooth adapter, install its firmware package or run
+All profiles include Fedora's `linux-firmware` for BCM57766 Ethernet on Mac
+mini and Thunderbolt adapters. Split wireless firmware packages remain
+optional. For an external Wi-Fi or Bluetooth adapter, install its firmware
+package or run
 `sudo dnf install aurora-extra-hardware-firmware` for the common adapter set.
 Existing installs can keep the Fedora firmware packages they already have.

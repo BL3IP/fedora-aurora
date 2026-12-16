@@ -185,7 +185,7 @@ printf '%s %s\n' "$1" "$2" > /tmp/after-remove.log
 HOOK
 chmod +x /tmp/after-remove.install
 ln -sfn dtb-7.3-no-dtb /boot/dtb
-KERNEL_INSTALL_PLUGINS='/etc/kernel/install.d/10-devicetree.install /usr/lib/kernel/install.d/15-update-m1n1.install /tmp/after-remove.install' \
+KERNEL_INSTALL_PLUGINS='/etc/kernel/install.d/10-devicetree.install /usr/lib/kernel/install.d/15-update-aura.install /tmp/after-remove.install' \
   kernel-install remove 7.3-no-dtb > "$proof/candidate-remove-refused.log" 2>&1
 [[ $(cat /tmp/after-remove.log) == 'remove 7.3-no-dtb' ]]
 [[ ! -L /boot/dtb && ! -e /boot/dtb ]]

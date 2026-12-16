@@ -74,7 +74,7 @@ Version:        %{majorversion}.%{minorversion}.%{microversion}
 # Fedora's release plus a suffix, so this sorts above the Fedora 1.6.9 build
 # it replaces (1.fc44 < 1.fc44.aurora5). Hold it with a versionlock: a newer
 # Fedora PipeWire would replace it and drop these patches.
-Release:        %{baserelease}%{?snapdate:.%{snapdate}git%{shortcommit}}%{?dist}.aurora3
+Release:        %{baserelease}%{?snapdate:.%{snapdate}git%{shortcommit}}%{?dist}.aurora5
 Vendor:         Aurora Silicon
 # PipeWire is generally MIT but includes plugins using libraries under other licenses.
 # See the module specific License for details.
@@ -132,6 +132,18 @@ Patch1011:      1011-alsa-announce-an-HDMI-DP-node-again-when-its-monitor.patch
 # Use the ELD monitor product name directly as the HDMI/DP node and route
 # description so desktop pickers show the monitor name (pipewire#4).
 Patch1012:      1012-alsa-use-the-ELD-product-name-as-the-HDMI-DP-node-an.patch
+# Upstream master b71b90721d and 2daeb938a8 (in no 1.6 release yet): a client
+# stream that (re)activates or goes inactive mid-cycle left a follower or the
+# driver with a stale pending count, so the cycle never completed and the
+# speaker PCM ran dry: an XRUN and an audible pop on seeks, pause/play and
+# short sounds behind the sgv2 speaker graph (alarm-aurora#589).
+Patch1013:      1013-impl-node-don-t-update-the-driver-pending-state.patch
+Patch1014:      1014-impl-node-remove-pending-from-peers-of-inactive-node.patch
+# filter-graph: a volume control with soft-mute = false carries the mute
+# itself, so the converter ahead of the graph no longer cuts the graph input
+# on mute. The sgv2 voicing plugin fades its output on the control; with the
+# input cut, its filters rang into a burst on every mute and unmute.
+Patch1015:      1015-filter-graph-let-a-volume-control-carry-the-mute-sof.patch
 
 ## upstream patches
 
@@ -213,8 +225,9 @@ Obsoletes:      %{name}-libpulse < %{version}-%{release}
 # ALSA plugin are in this package), as one level that Fedora's PipeWire never
 # provides: 1 = Patch1006 (the volume is applied once, on the graph's
 # control, after a repeated volume or mute update); 2 = Patch1007, 1008 and
-# 1010 (a start the kernel refused before the grant recovers).
-Provides:       pipewire-speaker-graph = 2
+# 1010 (a start the kernel refused before the grant recovers); 3 = Patch1015
+# (a volume control with soft-mute = false carries the mute).
+Provides:       pipewire-speaker-graph = 3
 
 %description libs
 This package contains the runtime libraries for any application that wishes
@@ -989,6 +1002,17 @@ systemctl --no-reload preset --global pipewire.socket >/dev/null 2>&1 || :
 %{_datadir}/pipewire/pipewire.conf.d/50-raop.conf
 
 %changelog
+* Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.6.11-1.aurora5
+- filter-graph: a volume control with soft-mute = false carries the mute
+  and the zero volume itself, so a mute no longer cuts the graph input
+  (speaker burst on mute and unmute); provide pipewire-speaker-graph = 3
+  (Patch1015)
+
+* Wed Dec 09 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.6.11-1.aurora4
+- impl-node: carry upstream b71b90721d and 2daeb938a8 so a client going
+  idle or reactivating mid-cycle no longer stalls the graph cycle (speaker
+  XRUN and pop on seek, alarm-aurora#589) (Patch1013, Patch1014)
+
 * Thu Dec 03 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.6.11-1.aurora3
 - alsa: use the ELD product name as the HDMI/DP node and route description
   (Patch1012, pipewire#4)

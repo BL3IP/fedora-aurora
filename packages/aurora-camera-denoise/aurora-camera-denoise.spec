@@ -1,17 +1,20 @@
-%global commit fb366c1c3135e4a45cf52a754251ce61993c6357
+%global commit d531eb1cf9d00002bfe57154368dd8f61e719bdd
 Name: aurora-camera-denoise
 Version: 0.1.0
-Release: 12%{?dist}
+Release: 18%{?dist}
 Summary: Noise filter for the built-in camera on Apple silicon
 License: MIT
 URL: https://github.com/aurora-silicon/camera-denoise
 Source0: https://github.com/aurora-silicon/camera-denoise/archive/%{commit}/%{name}-%{commit}.tar.gz
 Source1: 80-aurora-camera-denoise.preset
 ExclusiveArch: aarch64
-BuildRequires: gcc meson ninja-build pkgconf-pkg-config systemd-rpm-macros
+BuildRequires: gcc gcc-c++ meson ninja-build pkgconf-pkg-config systemd-rpm-macros
+BuildRequires: pkgconfig(opencv4) >= 4.8
 BuildRequires: pkgconfig(libpipewire-0.3) >= 1.0
 BuildRequires: pkgconfig(systemd)
 Requires: pipewire
+# Center Stage framing on the Macs whose camera supports it (boards.conf).
+Recommends: %{name}-framing%{?_isa} = %{version}-%{release}
 
 %description
 A PipeWire video filter that runs as a user service and takes the grain out
@@ -22,11 +25,23 @@ filter runs on every frame, and a low-light stage (a backend plugin such as
 the Neural Engine one) joins in above per-board sensor gain levels from
 boards.conf. Users can turn it off in denoise.conf or mask the service.
 
+%package framing
+Summary: Center Stage face framing for the built-in camera
+License: MIT
+Requires: %{name}%{?_isa} = %{version}-%{release}
+
+%description framing
+The camera effects plugin behind the camera.framing and camera.zoom controls
+of aurora-camera-denoise: it finds faces with OpenCV's YuNet detector (MIT
+model from the OpenCV zoo) and moves a smoothed crop window over the wide
+camera picture, like Center Stage on macOS. Used only on Macs whose camera
+supports framing and only while an app turns framing on.
+
 %prep
 %autosetup -p1 -n camera-denoise-%{commit}
 
 %build
-%meson -Ddaemon=enabled -Dgpu=disabled -Dsystemduserunitdir=%{_userunitdir}
+%meson -Ddaemon=enabled -Dgpu=disabled -Dframing=enabled -Dsystemduserunitdir=%{_userunitdir}
 %meson_build
 
 %check
@@ -54,13 +69,45 @@ install -Dm644 %{SOURCE1} %{buildroot}%{_userpresetdir}/80-aurora-camera-denoise
 %{_bindir}/aurora-camera-denoise-compare
 %{_bindir}/aurora-camera-denoise-metrics
 %{_datadir}/aurora-camera-denoise/
+%exclude %{_datadir}/aurora-camera-denoise/framing/
+%{_datadir}/wireplumber/wireplumber.conf.d/99-aurora-camera-denoise.conf
+%{_datadir}/wireplumber/scripts/monitors/v4l2/aurora-camera-names.lua
+%{_datadir}/wireplumber/scripts/node/aurora-hide-raw-camera.lua
 %dir %{_libdir}/aurora-camera-denoise
 %{_libdir}/aurora-camera-denoise/cdn-backend-ave.so
 %{_libdir}/aurora-camera-denoise/cdn-backend-ane.so
 %{_userunitdir}/aurora-camera-denoise.service
 %{_userpresetdir}/80-aurora-camera-denoise.preset
 
+%files framing
+%license data/framing/LICENSE.yunet
+%{_libdir}/aurora-camera-denoise/libaurora-camera-framing.so
+%{_datadir}/aurora-camera-denoise/framing/
+
 %changelog
+* Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-18
+- Refresh aurora-camera-denoise pin to aurora-silicon/camera-denoise d531eb1cf9 (config, CPU/AVE/ANE/PipeWire bounds and deadlock hardening).
+
+* Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-17
+- Track aurora-silicon/camera-denoise main at f869f1d97866 (#31).
+
+* Fri Dec 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-16
+- Update to 3e9afc48 so Center Stage is available on the K114s right after a
+  boot (camera-denoise#30).
+
+* Fri Dec 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-15
+- Update to 13b0c7c6 so each denoise output identifies its source device
+  path (camera-denoise#29).
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-14
+- Update to 7dbd8037: Center Stage face framing (camera-denoise#25), shipped
+  as the new aurora-camera-denoise-framing subpackage (OpenCV YuNet detector,
+  MIT model); the main package recommends it.
+
+* Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-13
+- Update to d9191e20: output geometry checks, macOS-style camera names,
+  raw camera hidden behind the filter, portal permissions kept on stop.
+
 * Thu Dec 03 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-12
 - Restore the previous camera-denoise source to preserve portal camera access.
 

@@ -34,9 +34,10 @@ OURS = (
     'wayland-shm-texture2d.patch',
     'wgpu-borealis-adapter.patch',
     'sanitize-agx-renderer.patch',
+    'v4l2m2m-hw-encode.patch',
 )
 SKIP = {'.git', '.gitignore', 'sources'} | set(FETCHED)
-AURORA_RELEASE = '.aurora4'
+AURORA_RELEASE = '.aurora6'
 CHANGELOG = """\
 * {date} Aurora Silicon <hey@djdev.me> - {evr}
 - Rebuild of Fedora's firefox-{version}-{release}.
@@ -53,6 +54,11 @@ CHANGELOG = """\
   enable dom.webgpu.enabled by default for hardware WebGPU on Apple Silicon.
 - Recognize Mesa's "AGX" GL_RENDERER prefix in WebGL SanitizeRenderer to
   eliminate GraphicsCriticalError annotations on every WebGL page.
+- Enable V4L2 M2M hardware H.264/HEVC encoding (NV12, duration map, and AnnexB
+  keyframe extradata) in RDD when a V4L2 M2M encoder is present, and enable
+  media.use-remote-encoder.video.platform by default.
+- Build aarch64 with clang, lld, ThinLTO and mozjemalloc, as Mozilla builds
+  its Linux aarch64 release (no PGO: it does not fit the native builder).
 
 """
 
@@ -91,6 +97,19 @@ def edit_spec(text, commit, date):
     # comment suggests when one is available.
     text = once(text, r'^(%else\n)%global use_bundled_cbindgen  1$', r'\g<1>%global use_bundled_cbindgen  0',
                 'bundled cbindgen')
+    # aarch64 is built the way Mozilla builds its own Linux aarch64 release:
+    # clang, lld, ThinLTO and mozjemalloc.  Fedora builds it with GCC at -O2,
+    # no LTO and glibc malloc; on Speedometer 3.1 that trails Mozilla's build.
+    # PGO stays off: its instrumented build, profile run and final build do
+    # not fit the 6 h limit of the 4-core arm64 builder.
+    text = once(text, r'^%bcond build_with_clang 0$',
+                '%ifarch aarch64\n%bcond build_with_clang 1\n%else\n%bcond build_with_clang 0\n%endif',
+                'clang on aarch64')
+    text = once(text, r'^(echo "ac_add_options --enable-linker=lld" >> \.mozconfig)$',
+                '\\g<1>\n%if !0%{?build_with_pgo}\necho "ac_add_options --enable-lto=thin" >> .mozconfig\n%endif',
+                'ThinLTO with clang')
+    text = once(text, r'^(# Second arches fail to start with jemalloc enabled\n)%ifnarch %\{ix86\} x86_64$',
+                '\\g<1>%ifnarch %{ix86} x86_64 aarch64', 'jemalloc on aarch64')
     text = once(text, r'^(Release:\s+\S+%\{\?dist\})$', r'\g<1>' + AURORA_RELEASE, 'Release')
     patches = list(re.finditer(r'^Patch\d+:.*$', text.split('\n%description', 1)[0], re.M))
     if not patches:
@@ -103,7 +122,9 @@ def edit_spec(text, commit, date):
             '\n# Aurora: admit Borealis (VK_DRIVER_ID_AURORA_BOREALIS = 35) in wgpu-hal for WebGPU\n'
             'Patch902:       wgpu-borealis-adapter.patch'
             '\n# Aurora: recognize Mesa AGX GL_RENDERER in WebGL SanitizeRenderer\n'
-            'Patch903:       sanitize-agx-renderer.patch' + text[end:])
+            'Patch903:       sanitize-agx-renderer.patch'
+            '\n# Aurora: enable V4L2 M2M hardware H.264/HEVC encoding in RDD\n'
+            'Patch904:       v4l2m2m-hw-encode.patch' + text[end:])
     text = once(
         text,
         r'^rm -f \.mozconfig$',
@@ -111,6 +132,7 @@ def edit_spec(text, commit, date):
         '%patch -P901 -p1 -b .wayland-shm-texture2d\n'
         '%patch -P902 -p1 -b .wgpu-borealis-adapter\n'
         '%patch -P903 -p1 -b .sanitize-agx-renderer\n'
+        '%patch -P904 -p1 -b .v4l2m2m-hw-encode\n'
         'python3 -c \'import hashlib,json,pathlib; '
         'p=pathlib.Path("third_party/rust/wgpu-hal/.cargo-checksum.json"); '
         'd=json.loads(p.read_text()); '
@@ -125,8 +147,10 @@ def edit_spec(text, commit, date):
         r'^cp %\{SOURCE12\} %\{buildroot\}%\{mozappdir\}/browser/defaults/preferences$',
         'cp %{SOURCE12} %{buildroot}%{mozappdir}/browser/defaults/preferences\n'
         'echo \'pref("dom.webgpu.enabled", true);\' >> '
+        '%{buildroot}%{mozappdir}/browser/defaults/preferences/firefox-redhat-default-prefs.js\n'
+        'echo \'pref("media.use-remote-encoder.video.platform", true);\' >> '
         '%{buildroot}%{mozappdir}/browser/defaults/preferences/firefox-redhat-default-prefs.js',
-        'default WebGPU pref',
+        'default WebGPU and remote hardware encoder prefs',
     )
     head, marker, history = text.partition('\n%changelog\n')
     if not marker:

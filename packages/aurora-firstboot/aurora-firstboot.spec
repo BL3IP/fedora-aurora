@@ -1,8 +1,8 @@
-%global commit 0d7bb188f8818ce4d53e786d2b58d196804aa431
+%global commit af3bab30797d047de2e5ef22f83f709617b07cbd
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 15%{?dist}
+Release: 16%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -60,8 +60,8 @@ Summary: Signed unified kernel images for the Aurora secure boot path
 Requires: python3 systemd systemd-ukify systemd-boot-unsigned sbsigntools openssl
 Requires: selinux-policy-targeted
 Requires(post): policycoreutils
-Requires(postun): policycoreutils
-Requires(posttrans): policycoreutils
+Requires(postun): policycoreutils libselinux-utils
+Requires(posttrans): policycoreutils libselinux-utils
 
 %description -n aurora-secboot
 aurora-secboot builds a unified kernel image (kernel, initramfs and command
@@ -122,9 +122,13 @@ mkdir -p %{_sharedstatedir}/aurora && touch %{_sharedstatedir}/aurora/power-mode
 %postun -n aurora-secboot
 %systemd_postun aurora-secboot-adopt.service
 %selinux_modules_uninstall -s %{selinuxtype} aurora_secboot
+if [ $1 -eq 0 ] && selinuxenabled; then
+  restorecon -F /usr/lib/systemd/systemd-bless-boot || :
+fi
 %posttrans -n aurora-secboot
 if selinuxenabled; then
   restorecon -R %{_sharedstatedir}/aurora/secboot || :
+  restorecon -F /usr/lib/systemd/systemd-bless-boot || :
 fi
 
 %post
@@ -206,6 +210,7 @@ fi
 %{_bindir}/aurora-dma-audit
 %{_prefix}/lib/kernel/install.d/92-aurora-secboot.install
 %{_unitdir}/aurora-secboot-adopt.service
+%{_unitdir}/boot-complete.target.d/50-aurora-secboot.conf
 /usr/lib/systemd/system-preset/90-aurora-secboot.preset
 %dir %{_sysconfdir}/aurora
 %config(noreplace) %{_sysconfdir}/aurora/secboot.conf
@@ -214,6 +219,10 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-16
+- Refresh aurora-firstboot pin to aurora-platform af3bab30797d (counted UKI boot-complete readiness drop-in, systemd-bless-boot SELinux confinement, ESP aurora/secboot/policy sync, Arch pkgbase discovery).
+- Package 50-aurora-secboot.conf and restorecon /usr/lib/systemd/systemd-bless-boot on install and removal.
+
 * Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 0.1.13-15
 - Track aurora-platform at 0d7bb188f881 and ship aurora-dma-audit in aurora-secboot.
 

@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 20%{?dist}.aurora
+Release: 21%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -175,6 +175,15 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/sysconfig/update-aura
 
 %changelog
+* Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-21
+- Order U-Boot images by the source key in their version (source commit time
+  and commit), not by build time, which misordered builds made on different
+  hosts. Images built before the key are known by the commit in their version
+  or by their sha256. The same source is no change; a changed U-Boot of
+  unknown source is held unless --allow-downgrade is given, and so is a live
+  U-Boot of unknown source unless the candidate's source is a day newer than
+  the live image's build date.
+
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-20
 - Refuse a Stage 2 whose U-Boot was built before the U-Boot in the Stage 2 it
   replaces (dates from U-Boot's version banner), unless --allow-downgrade is

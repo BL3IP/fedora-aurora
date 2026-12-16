@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 22%{?dist}.aurora
+Release: 23%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -175,6 +175,11 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/sysconfig/update-aura
 
 %changelog
+* Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 20261124-23
+- Name every kernel without device trees in one refusal, with the command
+  that clears each (remove its package, kernel-install remove an unowned one,
+  or install its trees), instead of stopping at the first.
+
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-22
 - Hold a changed U-Boot whenever the live U-Boot's source is unknown: a build
   date does not bound a source (SOURCE_DATE_EPOCH can be fixed), so the

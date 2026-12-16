@@ -149,6 +149,33 @@ class BootchainTests(unittest.TestCase):
             self.apply()
         self.unchanged()
 
+    def test_every_kernel_without_dtbs_is_named_with_its_fix(self):
+        # hardware-validation#129 F3: the refusal named one kernel and no fix.
+        self.kernel('7.3')
+        self.put('/boot/vmlinuz-7.1', b'a kernel GRUB still offers')
+        self.put('/usr/lib/modules/7.4/vmlinuz', b'a kernel without trees')
+        with self.assertRaises(bootchain.Refused) as refused:
+            self.apply()
+        self.unchanged()
+        message = str(refused.exception).splitlines()
+        self.assertEqual(message[:2], ['kernel 7.1 has no DTB directory (/boot/vmlinuz-7.1)',
+                                       'kernel 7.4 has no DTB directory (/usr/lib/modules/7.4/vmlinuz)'])
+        self.assertIn('install its device trees in /usr/lib/modules/<version>/dtb/', message[2])
+        self.assertEqual(message[3:5], [
+            "  7.1: `sudo dnf remove '/boot/vmlinuz-7.1'` if `rpm -qf '/boot/vmlinuz-7.1'` names its "
+            'package, otherwise `sudo kernel-install remove 7.1`',
+            "  7.4: `sudo dnf remove '/usr/lib/modules/7.4/vmlinuz'` if `rpm -qf '/usr/lib/modules/7.4/vmlinuz'` "
+            'names its package, otherwise `sudo kernel-install remove 7.4`, then move /usr/lib/modules/7.4 '
+            'out of /usr/lib/modules'])
+        self.assertEqual(message[5], 'Then run `sudo update-aura` again. No kernel is removed automatically')
+        self.assertEqual(len(message), 6)
+
+    def test_kernels_with_dtbs_and_rescue_copies_are_not_listed(self):
+        self.kernel('7.3')
+        self.put('/boot/vmlinuz-0-rescue-test', b'7.3')
+        update = bootchain.Update(self.root, self.env)
+        self.assertEqual(update.kernels_without_dtbs(update.kernel_images()), [])
+
     def test_invalid_dtb_refuses(self):
         self.kernel('7.3').write_bytes(b'not a DTB')
         with self.assertRaisesRegex(bootchain.Refused, 'invalid DTB'):

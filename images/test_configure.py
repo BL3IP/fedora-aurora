@@ -164,6 +164,18 @@ class ConfigureTests(unittest.TestCase):
                 self.assertEqual(json.loads((out / "aurora-image.json").read_text()), receipt)
         self.assertEqual(configure.git(self.source, "status", "--porcelain"), "")
 
+    def test_first_boot_wifi_is_required_in_every_image(self):
+        for release in ("44", "45"):
+            for profile in configure.PROFILES:
+                with self.subTest(release=release, profile=profile):
+                    output = self.root / f"wifi-{release}-{profile}"
+                    self.prepare(output, profile=profile,
+                                 lock={**self.lock, "fedora_release": release})
+                    base = ET.parse(output / "components/base.xml")
+                    packages = base.findall(".//packages[@profiles='Common'][@type='image']"
+                                            "/package[@name='aurora-wifisync']")
+                    self.assertEqual(len(packages), 1)
+
     def test_boot_is_quiet_by_default(self):
         out = self.root / "quiet"
         self.prepare(out)

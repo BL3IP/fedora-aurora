@@ -868,12 +868,43 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(self.ctxr.read_bytes(), signed)
         self.assertFalse(self.marker.exists())
 
-    def test_ctxr_protocol_required_before_arming(self):
+    def test_ctxr_without_pin_support(self):
         self.ctxr_setup()
         self.capability.unlink()
-        with self.assertRaisesRegex(bootchain.Refused, 'pin capability'):
+        with contextlib.redirect_stderr(io.StringIO()) as log:
+            self.assertEqual(bootchain.main(['--check'], self.root, self.env), 0)
             self.apply()
+            payload = self.candidate.read_bytes()
+            self.marker.write_bytes(b'spent\nm1n1/boot-ctxr.bin.next\n')
+            self.assertEqual(bootchain.main(['--retry'], self.root, self.env), 0)
+            self.ctxr_trial_boot()
+            with patch.object(bootchain.Update, 'publish_ctxr') as publish:
+                self.commit()
+                publish.assert_not_called()
+        self.assertIn('skipping pin publication', log.getvalue())
+        self.assertEqual(self.ctxr.read_bytes(), payload)
+        self.assertEqual(self.ctxr.with_suffix('.bin.prev').read_bytes(), b'GOOD-CTXR')
         self.assertFalse(self.marker.exists())
+
+    def test_ctxr_without_pin_still_checks_trial(self):
+        self.ctxr_setup()
+        self.capability.unlink()
+        self.apply()
+        self.ctxr_trial_boot()
+        self.measure_ctxr(self.ctxr)
+        with self.assertRaisesRegex(bootchain.Refused, 'measurement'):
+            self.commit()
+        self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR')
+        self.assertTrue(self.marker.exists())
+
+    def test_ctxr_malformed_pin_capability(self):
+        self.ctxr_setup()
+        for value in (b'', b'v1', b'v1\0\0', b'v2\0'):
+            with self.subTest(value=value):
+                self.capability.write_bytes(value)
+                with self.assertRaisesRegex(bootchain.Refused, 'pin capability'):
+                    self.apply()
+                self.assertFalse(self.marker.exists())
 
     def test_ctxr_pin_blocks_mutation_and_guard(self):
         self.ctxr_setup()
@@ -908,7 +939,10 @@ class TrialTests(unittest.TestCase):
         args = ['--recover-ctxr']
         for options in (['--commit'], ['--allow-downgrade'], args):
             self.assertEqual(bootchain.main(args + options, self.root, self.env), 1)
+        self.capability.unlink()
+        self.assertEqual(bootchain.main(args, self.root, self.env), 1)
         self.assertTrue(pin.exists())
+        self.capability.write_bytes(b'v1\0')
         self.assertEqual(bootchain.main(args, self.root, self.env), 0)
         self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR')
         self.assertEqual(self.candidate.read_bytes(), payload)

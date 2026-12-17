@@ -1270,13 +1270,23 @@ class Update:
     def pin_target(self, target):
         return self.esp_relative(target) == 'm1n1/boot-ctxr.bin'
 
-    def pin_capability(self, image):
+    def pin_capability(self, image, *, required=False):
         prop = self.path('/proc/device-tree/chosen/aurora,stage1-ctxr-pin')
         version, aura = self.stage1_version()
-        if (not prop.is_file() or prop.read_bytes() != b'v1\0'
+        try:
+            capability = prop.read_bytes()
+        except FileNotFoundError:
+            if required or prop.is_symlink():
+                raise Refused('missing CTXR pin capability')
+            capability = None
+        if (capability not in (None, b'v1\0')
                 or (aura_release(version, aura) or ()) < RECORDING_STAGE1
                 or self.stage1_loaded() != {loaded_digest(image)}):
-            raise Refused('missing CTXR pin capability or wrong Stage 1 measurement')
+            raise Refused('invalid CTXR pin capability or wrong Stage 1 measurement')
+        if capability is None:
+            print('update-aura: Stage 1 lacks CTXR pin support, skipping pin publication', file=sys.stderr)
+            return False
+        return True
 
     @staticmethod
     def file_hash(path):
@@ -1313,11 +1323,8 @@ class Update:
             if len(measured) != 1 or measured[0] not in {hashlib.sha256(tree).digest() for tree in trees}:
                 raise Refused('missing, ambiguous or mismatched CTXR device tree measurement')
 
-    def publish_ctxr(self, paths, details, attempt, payload, previous):
-        target, candidate, receipt, marker, relative = paths
-        backup, older = self.backup_paths(target)
-        pin, temp = target.parent / 'ctxr.pin', target.parent / 'ctxr.tmp'
-        self.pin_capability(payload)
+    def prepare_ctxr(self, backup, details, attempt, payload, previous):
+        supported = self.pin_capability(payload)
         self.verify_ctxr_selection(details, payload, trial_boot=True)
         digest = hashlib.sha256(previous).digest()
         if (not previous or max(len(previous), len(payload)) > 16 * 1024 * 1024
@@ -1326,6 +1333,13 @@ class Update:
                 or attempt != self.attempts() / details['sha256']
                 or 'backup_sha256' not in details or self.file_hash(backup) != details['backup_sha256']):
             raise Refused('CTXR parent or backup changed')
+        return supported
+
+    def publish_ctxr(self, paths, details, attempt, payload, previous):
+        target, candidate, receipt, marker, relative = paths
+        backup, older = self.backup_paths(target)
+        pin, temp = target.parent / 'ctxr.pin', target.parent / 'ctxr.tmp'
+        digest = hashlib.sha256(previous).digest()
         with temp.open('xb', buffering=0) as stream:
             if stream.write(digest) != len(digest):
                 raise Refused('short CTXR pin write')
@@ -1420,7 +1434,7 @@ class Update:
         live, saved, rotated, trial = map(self.file_hash, (target, backup, older, candidate))
         if live != before and saved != before:
             raise Refused('CTXR rollback missing')
-        self.pin_capability((target if live == before else backup).read_bytes())
+        self.pin_capability((target if live == before else backup).read_bytes(), required=True)
         if recorded == dict(details, result='committed'):
             self.finish_ctxr(paths, details)
             return
@@ -1988,7 +2002,10 @@ class Update:
         self.sanity()
         previous = target.read_bytes()
         backup, saved = self.backup_paths(target)
-        if self.pin_target(target):
+        ctxr = self.pin_target(target)
+        # Without a pin-aware loader use the ordinary backup and rename
+        # transaction, retaining the CTXR measurement and receipt checks.
+        if ctxr and self.prepare_ctxr(backup, details, attempt, payload, previous):
             return self.publish_ctxr(self.trial_paths(), details, attempt, payload, previous)
         rotating = backup.is_file()
         published = False
@@ -2007,6 +2024,8 @@ class Update:
             self.flush_esp()
             if hashlib.sha256(target.read_bytes()).hexdigest() != details['sha256']:
                 raise Refused('committed Stage 2 read-back sha256 mismatch')
+            if ctxr:
+                self.verify_ctxr_selection(details, payload, trial_boot=True)
             marker.unlink()
         except (OSError, Refused, subprocess.SubprocessError):
             # Restore both original names before allocating any more ESP space.

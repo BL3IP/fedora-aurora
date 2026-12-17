@@ -29,6 +29,8 @@ Patch1: 0001-nightlight-ambient-white-point.patch
 Patch2: 0002-overview-mission-control-key.patch
 # Keep fractional-scale output sizes independent of the desktop origin
 Patch3: 0003-output-viewport.patch
+# Keep a snapped output edge free of windows confined to an adjacent display
+Patch4: 0004-output-boundary.patch
 
 
 # Base

@@ -1,4 +1,8 @@
 %global commit e5ad5200035c3c17ee2f90e7a7be6af5b41b91c0
+# APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
+# with its modules, so modules_install signs it with this build's key and
+# 'modprobe apfs' works on a stock install. Pinned in sources.json.
+%global apfs_commit 0980efb318d140ba7904ba72ae38c1d6a6d9f1e9
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -14,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 70%{?dist}.aurora
+Release: 71%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -23,6 +27,7 @@ Source1: config
 Source4: fedora.config
 Source5: validate-config.py
 Source6: dtb-abi
+Source7: apfs-%{apfs_commit}.tar.gz
 ExclusiveArch: aarch64
 BuildRequires: make gcc gcc-c++ clang llvm lld rust rust-src rustfmt cargo bindgen-cli
 BuildRequires: bc bison flex dtc openssl openssl-devel elfutils-libelf-devel dwarves cpio perl python3 patch
@@ -106,6 +111,7 @@ user4k=off on the kernel command line turns them off.
 
 %prep
 %autosetup -p1 -n linux-%{commit}
+tar -xzf %{SOURCE7}
 cp %{SOURCE1} .config
 scripts/kconfig/merge_config.sh -m .config arch/arm64/configs/asahi.config %{SOURCE4}
 scripts/config --set-str LOCALVERSION '' --disable LOCALVERSION_AUTO --set-str SYSTEM_TRUSTED_KEYS '' --set-str SYSTEM_REVOCATION_KEYS ''
@@ -127,12 +133,16 @@ fi
 make LLVM=1 LOCALVERSION=-%{release}.aarch64 BINDGEN="$BINDGEN" rustavailable
 make LLVM=1 LOCALVERSION=-%{release}.aarch64 BINDGEN="$BINDGEN" %{?_smp_mflags} Image modules dtbs
 [ "$(make -s LLVM=1 LOCALVERSION=-%{release}.aarch64 BINDGEN="$BINDGEN" kernelrelease)" = "%{krel}" ]
+# kmod/Makefile builds the Rust engine with cargo (crates from its Cargo.lock,
+# core and alloc from rust-src), then links it with the C glue against this tree.
+make -C apfs-%{apfs_commit}/kmod LLVM=1 KDIR="$PWD" LOCALVERSION=-%{release}.aarch64 BINDGEN="$BINDGEN" modules
 # The launcher includes this tree's prctl.h, so its numbers match the kernel.
 make -C tools/aurora-userpages
 
 %install
 export ARCH=arm64 RUSTC_BOOTSTRAP=1
 make LLVM=1 LOCALVERSION=-%{release}.aarch64 INSTALL_MOD_PATH=%{buildroot}/usr INSTALL_MOD_STRIP=1 modules_install
+make LLVM=1 LOCALVERSION=-%{release}.aarch64 M="$PWD/apfs-%{apfs_commit}/kmod" INSTALL_MOD_PATH=%{buildroot}/usr INSTALL_MOD_DIR=extra INSTALL_MOD_STRIP=1 modules_install
 install -Dm644 arch/arm64/boot/Image %{buildroot}/usr/lib/modules/%{krel}/vmlinuz
 install -m644 .config %{buildroot}/usr/lib/modules/%{krel}/config
 install -m644 System.map %{buildroot}/usr/lib/modules/%{krel}/System.map
@@ -149,6 +159,7 @@ install -Dm755 tools/aurora-userpages/userpages %{buildroot}%{_bindir}/userpages
 install -Dm644 tools/aurora-userpages/README.rst %{buildroot}%{_docdir}/aurora-userpages/README.rst
 
 %check
+test -f %{buildroot}/usr/lib/modules/%{krel}/extra/apfs.ko
 # Every installed module must still carry its signature.
 unsigned=$(find %{buildroot}/usr/lib/modules/%{krel} -name '*.ko' -exec sh -c 'tail -c 28 "$1" | grep -q "~Module signature appended~" || echo "$1"' _ {} \; | head -5)
 if [ -n "$unsigned" ]; then
@@ -209,6 +220,11 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-71
+- Build apfs.ko from aurora-silicon/apfs 0980efb3 with the kernel and install
+  it in /usr/lib/modules/<release>/extra, signed with the build's key, so
+  'modprobe apfs' works on a stock install.
+
 * Thu Dec 17 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-70
 - Restore Linux e5ad5200035c while a deep-sleep reset on the M4 Mac mini with
   the 7.3.0-69 kernel is investigated (aurora-silicon/alarm-aurora#779).

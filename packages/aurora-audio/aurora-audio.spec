@@ -1,7 +1,7 @@
-%global commit 37328c6c581c2dbab096ef785ec05c5f38361d08
+%global commit e3cd2ed8b5f059b7c815fe4814878168666b9e39
 Name: aurora-audio
 Version: 4.1
-Release: 30%{?dist}
+Release: 31%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -149,6 +149,9 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-31
+- Refresh aurora-audio pin to aurora-silicon/asahi-audio e3cd2ed8b5 (asahi-audio#71: override libpipewire-module-rt via module.rt.args instead of duplicate context.modules entry, fixing asahi-audio#70).
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-30
 - Refresh aurora-audio pin to aurora-silicon/asahi-audio 37328c6c58 (asahi-audio#69 K-series and iMac WirePlumber rules) and rebase 0001-install-no-speaker-graphs.patch (0 fuzz).
 

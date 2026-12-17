@@ -195,7 +195,81 @@ def check_required(selected, expected):
                 raise MissingRequiredPackage(recipe, f'{name}.{arch} comes from {found[1]}, not {source}')
 
 
-def assemble(base, candidates, output, expected):
+def source_rpm(directory, source):
+    """The source RPM named source in directory, under its own or its release-asset name."""
+    if directory is None:
+        return None
+    for name in (source, asset_name(source)):
+        path = directory / name
+        if path.is_file() and not path.is_symlink():
+            return path
+    return None
+
+
+def source_identity(path):
+    """What a source RPM builds on this Fedora release, or None if unreadable.
+
+    The spec as rpmspec expands it here (so a change inside another release's
+    %if block does not count), plus the name and digest of every other file
+    the source RPM carries (sources and patches).
+    """
+    try:
+        rows = subprocess.check_output(['rpm', '-qp', '--qf', '[%{FILENAMES}\t%{FILEDIGESTS}\n]', str(path)],
+                                       stderr=subprocess.DEVNULL, text=True).splitlines()
+        specs = [row.split('\t', 1)[0] for row in rows if row.split('\t', 1)[0].endswith('.spec')]
+        if len(specs) != 1:
+            return None
+        with tempfile.TemporaryDirectory(prefix='aurora-srpm-') as temporary:
+            archive = subprocess.run(['rpm2cpio', str(path)], check=True, capture_output=True).stdout
+            spec_text = subprocess.run(['cpio', '-i', '--quiet', '--to-stdout', specs[0], './' + specs[0]], input=archive,
+                                       check=True, capture_output=True).stdout
+            spec_path = Path(temporary) / specs[0]
+            spec_path.write_bytes(spec_text)
+            parsed = subprocess.run(['rpmspec', '-P', '--define', f'_sourcedir {temporary}', str(spec_path)],
+                                    check=True, capture_output=True, text=True).stdout
+            # The temporary directory's name differs on every call, a false
+            # %if leaves blank lines behind, and %changelog (last section,
+            # not installed) gains entries for rebuilds on other releases.
+            lines = parsed.replace(temporary, '%{_sourcedir}').splitlines()
+            lines = lines[:next((i for i, line in enumerate(lines) if line.strip() == '%changelog'), len(lines))]
+            parsed = '\n'.join(line for line in lines if line.strip())
+    except (FileNotFoundError, subprocess.CalledProcessError, OSError):
+        return None
+    if not parsed.strip():
+        return None
+    others = sorted(row for row in rows if row.split('\t', 1)[0] != specs[0])
+    return hashlib.sha256(('\n'.join(others) + '\n\x1e' + parsed).encode('utf-8')).hexdigest()
+
+
+def carry_forward_sources(base, base_items, fresh, conflicts, candidate_srpms):
+    """Sources whose same-EVR rebuild differs from the base only by build noise.
+
+    A rebuild that is not byte-reproducible (kwin, gstreamer, ffmpeg...) changes
+    file digests at an unchanged EVR. Publishing it would put two different
+    files under one version, and dnf never replaces an installed EVR. When the
+    candidate source RPM builds the same thing on this release as the one the
+    base snapshot was built from (source_identity) and the same binary packages,
+    the already signed and served base RPMs are carried forward unchanged. Any
+    change that reaches this release's build still needs a Release bump.
+    """
+    carried = set()
+    for source in sorted({row[2] for row in conflicts}):
+        base_srpm = source_rpm(base, source)
+        new_srpm = source_rpm(candidate_srpms, source)
+        if base_srpm is None or new_srpm is None:
+            continue
+        base_identity = source_identity(base_srpm)
+        if base_identity is None or base_identity != source_identity(new_srpm):
+            continue
+        built = {key for key, (_, from_source) in fresh.items() if from_source == source}
+        served = {key for key, (_, from_source) in base_items.items() if from_source == source}
+        if built != served:
+            continue
+        carried.add(source)
+    return carried
+
+
+def assemble(base, candidates, output, expected, candidate_srpms=None):
     fresh = {}
     for path in sorted(candidates.glob('*.rpm')):
         if path.name.endswith(('.src.rpm', '.nosrc.rpm')):
@@ -240,7 +314,17 @@ def assemble(base, candidates, output, expected):
                 continue
         chosen_fresh[key] = (fresh_path, fresh_source)
     if conflicts:
-        raise UnbumpedPayloadReplacement(conflicts)
+        carried = carry_forward_sources(base, base_items, fresh, conflicts,
+                                        candidates.parent / 'srpms' if candidate_srpms is None else candidate_srpms)
+        conflicts = [row for row in conflicts if row[2] not in carried]
+        if conflicts:
+            raise UnbumpedPayloadReplacement(conflicts)
+        for key, (_, source) in fresh.items():
+            if source in carried:
+                chosen_fresh[key] = base_items[key]
+        for source in sorted(carried):
+            print(f'Carried forward the signed base RPMs of {source}: same build on this release, '
+                  'rebuilt binaries differ only because the build is not reproducible')
     selected.update(chosen_fresh)
     actual = {source for _, source in selected.values()}
     if actual != expected:

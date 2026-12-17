@@ -108,6 +108,47 @@ class RepositoryTests(unittest.TestCase):
             assembly.assemble(self.base, self.candidates, output, {source})
         self.assertFalse(output.exists())
 
+    def same_evr_rebuild(self, extra_candidate=False):
+        source = 'kwin-6.8.2-3.fc44.aurora3.src.rpm'
+        srpms = self.root / 'srpms'
+        srpms.mkdir()
+        (srpms / source).write_text('candidate source rpm')
+        (self.base / source).write_text('served source rpm')
+        self.rpm(self.base, 'kwin-base.rpm', 'kwin', source)
+        self.rpm(self.base, 'kwin-libs-base.rpm', 'kwin-libs', source)
+        self.rpm(self.candidates, 'kwin-new.rpm', 'kwin', source)
+        self.rpm(self.candidates, 'kwin-libs-new.rpm', 'kwin-libs', source)
+        if extra_candidate:
+            self.rpm(self.candidates, 'kwin-extra-new.rpm', 'kwin-extra', source)
+        return source
+
+    def test_same_evr_rebuild_of_the_same_source_carries_the_served_rpms_forward(self):
+        source = self.same_evr_rebuild()
+        patch.object(assembly, 'source_identity', return_value='same build').start()
+        result = assembly.assemble(self.base, self.candidates, self.root / 'result', {source})
+        self.assertEqual(result, ['kwin-base.rpm', 'kwin-libs-base.rpm'])
+        self.assertEqual((self.root / 'result/kwin-base.rpm').read_text(), 'kwin-base.rpm')
+
+    def test_same_evr_rebuild_of_a_changed_source_is_still_refused(self):
+        source = self.same_evr_rebuild()
+        patch.object(assembly, 'source_identity', side_effect=lambda path: path.read_text()).start()
+        output = self.root / 'result'
+        with self.assertRaisesRegex(assembly.UnbumpedPayloadReplacement, r'bump Release.*kwin\.aarch64'):
+            assembly.assemble(self.base, self.candidates, output, {source})
+        self.assertFalse(output.exists())
+
+    def test_unreadable_source_rpm_is_never_carried_forward(self):
+        source = self.same_evr_rebuild()
+        patch.object(assembly, 'source_identity', return_value=None).start()
+        with self.assertRaises(assembly.UnbumpedPayloadReplacement):
+            assembly.assemble(self.base, self.candidates, self.root / 'result', {source})
+
+    def test_carry_forward_needs_the_same_binary_packages(self):
+        source = self.same_evr_rebuild(extra_candidate=True)
+        patch.object(assembly, 'source_identity', return_value='same build').start()
+        with self.assertRaisesRegex(assembly.UnbumpedPayloadReplacement, r'kwin\.aarch64'):
+            assembly.assemble(self.base, self.candidates, self.root / 'result', {source})
+
     def test_same_evr_with_identical_payload_keeps_authenticated_base(self):
         source = 'mesa-aurora-27.0-5.fc45.aurora.src.rpm'
         self.rpm(self.base, 'mesa-base.rpm', 'mesa-aurora', source)

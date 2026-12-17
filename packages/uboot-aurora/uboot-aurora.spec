@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit 1a09488a581da791e2acb853dc8934cf9394049d
+%global commit 2b7cca5bb0c88cfc0a2c5a6da91d593c88521a82
 Name: uboot-aurora
 Version: 2026.07
-Release: 31%{?dist}
+Release: 32%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -12,13 +12,15 @@ Provides: uboot-images-armv8
 Conflicts: uboot-images-armv8
 # update-aura orders U-Boot images by the source key below.
 Requires: update-aura >= 20261124-21
+# Linux must retain the live MTP mappings on DART v2.4 (linux#6264).
+Requires: (kernel-aurora-core >= 7.3.0-67 if kernel-aurora-core)
 BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openssl-devel openssl-devel-engine gnutls-devel perl-interpreter
 
 %description
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-1a09488a581da791e2acb853dc8934cf9394049d
+%autosetup -n u-boot-2b7cca5bb0c88cfc0a2c5a6da91d593c88521a82
 
 %build
 # update-aura orders U-Boot images by source, never by build time: put the
@@ -51,6 +53,10 @@ ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nod
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
+* Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-32
+- Retain ASC4 MTP keyboards through Linux handoff and keep USB preboot
+  when the internal keyboard is unavailable (U-Boot 2b7cca5bb0c8).
+
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-31
 - Put the source key (commit time and commit) in U-Boot's version and build at
   the commit time, so update-aura orders U-Boot images by source.

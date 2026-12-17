@@ -1,10 +1,10 @@
-%global commit 64e8a270a70550f285b059c0f15790ddab4cf34b
+%global commit 26d1e3a686912781304878839d69cd0c9c89d060
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Epoch: 1
 Version: 27.0.0
-Release: 7%{?dist}.aurora
+Release: 8%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -260,6 +260,11 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Thu Dec 17 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-8
+- Track rtb-1 at 26d1e3a68691: 64e8a270a705 plus mesa#2930, which sizes
+  multisample passes without attachments from their draws (mesa#2922; fixes
+  lost devices in vkd3d-proton rasterizer-ordered-view passes).
+
 * Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-7
 - Track rtb-1 at 64e8a270a705: 76276c815f2e plus mesa#2885, which disables
   compact 88B AGX3B ray-query SCS selection (RT acceleration structure update fix).

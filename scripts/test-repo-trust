@@ -82,10 +82,13 @@ refresh() {
   dnf -q -C --repo aurora repoquery aurora-trust-probe < /dev/null | grep -qx 'aurora-trust-probe-0:2-1.noarch' ||
     fail "a non-interactive refresh lost the Aurora repository ($1)"
 }
-# The shipped override checks the metadata, so every refresh imports the
-# metadata key; dnf5 logs the import.
-[[ $(dnf5 --dump-repo-config=aurora 2> /dev/null) == *'repo_gpgcheck = 1'* ]] ||
+# Check the effective policy and exercise it with an empty cache below.
+# A successful refresh need not log a new import of an already trusted key.
+policy=$(dnf5 --dump-repo-config=aurora)
+grep -qx 'repo_gpgcheck = 1' <<< "$policy" ||
   fail 'the shipped override does not check the repository metadata'
+grep -qx 'auto_import_local_keys = 1' <<< "$policy" ||
+  fail 'the shipped override does not enable automatic local key import'
 cp /etc/yum.repos.d/aurora.repo "$top/aurora.repo"
 echo 'repo_gpgcheck=0' >> /etc/yum.repos.d/aurora.repo
 [[ $(dnf5 --dump-repo-config=aurora 2> /dev/null) == *'repo_gpgcheck = 1'* ]] ||
@@ -93,8 +96,6 @@ echo 'repo_gpgcheck=0' >> /etc/yum.repos.d/aurora.repo
 refresh 'changed repository file'
 cp "$top/aurora.repo" /etc/yum.repos.d/aurora.repo
 refresh 'shipped repository file'
-grep -q "Automatically importing OpenPGP key .* for repository aurora" /var/log/dnf5.log ||
-  fail 'auto_import_local_keys did not import the metadata key'
 dnf5 clean all > /dev/null
 refresh 'after dnf clean all'
 

@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 24%{?dist}.aurora
+Release: 25%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -129,6 +129,19 @@ if [ -f /run/update-aura/migrate-sysconfig ]; then
     rm -f /run/update-aura/migrate-sysconfig
 fi
 mkdir -p /var/lib/update-aura && touch /var/lib/update-aura/repair-pending || :
+# Retire old disable settings without losing local Stage 2 paths.
+old=/etc/sysconfig/update-m1n1
+dest=/etc/sysconfig/update-aura.legacy
+if [ -f "$old" ] && [ ! -L "$old" ] && grep -q M1N1_UPDATE_DISABLED "$old"; then
+    if [ -e "$dest" ] || [ -L "$dest" ] || [ -e "$old.aurora-backup" ] || [ -L "$old.aurora-backup" ]; then
+        echo "update-aura: keeping $old because a migration file already exists" >&2
+    elif cp -pTn "$old" "$old.aurora-backup" && mv -Tn "$old" "$dest"; then
+        echo "update-aura: migrated $old to $dest and saved $old.aurora-backup" >&2
+    else
+        echo "update-aura: could not migrate $old; check $dest" >&2
+    fi
+fi
+# End legacy migration
 if [ -d /run/systemd/system ]; then
     # systemd reloads changed units only after every %%posttrans: start the
     # repair as this package ships it, not as the old one did.
@@ -175,6 +188,9 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/sysconfig/update-aura
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-25
+- Retire legacy update-m1n1 disable settings and retain path overrides.
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-24
 - Publish CTXR rollback pins only when Stage 1 advertises support.
 

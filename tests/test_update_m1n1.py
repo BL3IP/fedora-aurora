@@ -849,16 +849,17 @@ class Recipes(unittest.TestCase):
                 post_s = (
                     posttrans.replace('/run/systemd/system', str(root / 'no-systemd'))
                     .replace('/run/update-aura', str(root / 'run-update-aura'))
-                    .replace('/etc/sysconfig/update-m1n1', str(legacy))
+                    .replace('/etc/sysconfig/', str(legacy.parent) + '/')
                     .replace('%{_libexecdir}', str(root / 'libexec'))
                     .replace('/var/lib/update-aura', str(root / 'state'))
                 )
                 r = subprocess.run(['sh', '-ec', post_s], env=env, capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stderr)
-                self.assertEqual(legacy.exists(), customized)
+                self.assertFalse(legacy.exists())
                 self.assertFalse(rpmsave.exists())
                 if customized:
-                    self.assertEqual(legacy.read_text(), 'M1N1_UPDATE_DISABLED=1\n')
+                    self.assertEqual((legacy.parent / 'update-aura.legacy').read_text(), 'M1N1_UPDATE_DISABLED=1\n')
+                    self.assertEqual(Path(str(legacy) + '.aurora-backup').read_text(), 'M1N1_UPDATE_DISABLED=1\n')
 
     def test_mount_system_esp_validates_uuid_and_accepts_aurora_dir(self):
         helper = (ROOT / 'packages/update-aura/mount-system-esp.sh').read_text()

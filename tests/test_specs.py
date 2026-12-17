@@ -619,13 +619,12 @@ class SpecTests(unittest.TestCase):
         self.assertIn('Source1: aura-stage1-%{stage1_commit}.tar.gz\n', spec)
         self.assertIn('tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src\n', spec)
         build, install = spec.split('%build\n', 1)[1].split('%install\n', 1)
-        before, after = build.split('cd ../aura-%{commit}\n')
-        setup, builds = before.split('cd ../stage1-src\n')
+        setup, builds = build.split('cd ../stage1-src\n')
         self.assertNotIn('make ', setup)
+        # Only the secure-flavour Stage 1 is built; Stage 2 is the release's aura.bin.
         self.assertEqual(builds.count('make %{?_smp_mflags}'), 1)
-        self.assertNotIn('ESP_STAGE2', builds)
-        self.assertNotIn('release_tag', builds)
-        self.assertIn('ESP_STAGE2=1', after)
+        self.assertNotIn('ESP_STAGE2', build)
+        self.assertNotIn('release_tag', build)
         self.assertIn('../stage1-src/tools/$t ', install)
         self.assertIn('../stage1-src/tools/recovery/enroll-stage1.sh ', install)
 
@@ -648,7 +647,7 @@ class SpecTests(unittest.TestCase):
         self.assertIn('cp build/aura-boot.macho ../aurora-stage1/aura-secure-boot.macho\n', secure)
         self.assertIn('install -Dm644 ../aurora-stage1/aura-secure-boot.macho '
                       '%{buildroot}%{_datadir}/aura/stage1/aura-secure-boot.macho\n', spec)
-        self.assertIn('ESP_STAGE2=1', build.split('make clean', 2)[2])
+        self.assertNotIn('ESP_STAGE2', build)
         install = spec.split('%install', 1)[1].split('%files', 1)[0]
         self.assertIn('install -Dm644 ../aurora-stage1/aura-secure-raw.bin '
                       '%{buildroot}%{_datadir}/aura/stage1/aura-secure-raw.bin\n', install)
@@ -658,7 +657,7 @@ class SpecTests(unittest.TestCase):
         aura = (ROOT / 'packages' / 'aura' / 'aura.spec').read_text()
         self.assertIn('Requires: update-aura >= 20261107\n', aura)
         self.assertNotIn('Requires: update-m1n1', aura)
-        self.assertIn('install -Dm644 build/aura.bin %{buildroot}/usr/lib/aurora-boot/aura.bin\n', aura)
+        self.assertIn('install -Dm644 ../stage2-release/aura.bin %{buildroot}/usr/lib/aurora-boot/aura.bin\n', aura)
         self.assertIn('ln -s ../../lib/aurora-boot/aura.bin %{buildroot}%{_libdir}/m1n1/m1n1.bin\n', aura)
         self.assertIn('ln -s ../aurora-boot/aura.bin %{buildroot}/usr/lib/asahi-boot/m1n1.bin\n', aura)
         self.assertIn('/usr/lib/aurora-boot/aura.bin\n', aura)

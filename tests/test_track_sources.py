@@ -163,7 +163,6 @@ class FedoraSpecTests(unittest.TestCase):
         self.assertNotIn('%global release_tag', text)
         self.assertNotIn('# Tagged release.', text)
         self.assertIn('Name: aura\n', text)
-        self.assertIn('%{?release_tag:AURA_VERSION_TAG=%{release_tag}}', text)
 
     def test_changelog_history_is_never_rewritten(self):
         spec = self.root / 'packages/aura/aura.spec'

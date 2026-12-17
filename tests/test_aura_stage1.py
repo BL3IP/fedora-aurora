@@ -32,6 +32,25 @@ class AuraStage1Tests(unittest.TestCase):
                 self.assertNotIn(f'cp build/{member} ../aurora-stage1/{name}\n', spec)
                 self.assertIn(f'%{{{macro}}}  %{{buildroot}}%{{_datadir}}/aura/stage1/{name}', spec)
 
+    def test_canonical_stage2_release_is_vendored_and_verified(self):
+        pin = json.loads((ROOT / 'sources.json').read_text())['aura']
+        release = pin['extra_sources']['aura-stage2-release']
+        # The Stage 2 release and the source pin name one commit, so a pin bump
+        # without a matching release fails here.
+        self.assertEqual(release['commit'], pin['commit'])
+        self.assertEqual(release['source_url'], 'https://github.com/aurora-silicon/aura/releases/download/'
+                         f"{release['release_tag']}/{release['archive_file']}")
+        self.assertEqual(release['files']['aura.bin']['member'], 'aura.bin')
+        spec = (ROOT / 'packages/aura/aura.spec').read_text()
+        self.assertIn(f"%global commit {pin['commit']}\n", spec)
+        self.assertIn(f"Source3: {release['archive_file']}\n", spec)
+        self.assertIn(f"%global stage2_sha256 {release['files']['aura.bin']['sha256']}\n", spec)
+        self.assertIn('python3 -m zipfile -e %{SOURCE3} ../stage2-release\n', spec)
+        install = spec.split('%install\n', 1)[1].split('%files\n', 1)[0]
+        self.assertIn('install -Dm644 ../stage2-release/aura.bin %{buildroot}/usr/lib/aurora-boot/aura.bin\n', install)
+        self.assertIn('%{stage2_sha256}  %{buildroot}/usr/lib/aurora-boot/aura.bin\n', install)
+        self.assertNotIn('build/aura.bin %{buildroot}/usr/lib/aurora-boot', spec)
+
     def test_stage1_hash_check_rejects_mismatch_and_accepts_match(self):
         with tempfile.TemporaryDirectory() as tmp:
             stage1_dir = Path(tmp) / 'usr/share/aura/stage1'

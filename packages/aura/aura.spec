@@ -1,7 +1,5 @@
 %global debug_package %{nil}
-%global commit a50b4a4c0409af57336935e3d7b46594c9d276a1
-# Label Stage 2 as the tagged release, so update-aura can order it above b21.2.
-%global release_tag v1.0.0b21.3
+%global commit 1a5657ffd67783b890b30d2dfa2aa56c0e4319b4
 # Isolate the Stage 1 build and its tools even when the release pins match.
 %global stage1_commit 4dbe902be7f3acf7f17b06449001354798955908
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
@@ -10,7 +8,7 @@
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b21
-Release: 5%{?dist}
+Release: 6%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
@@ -20,6 +18,10 @@ Source2: aura-1.0.0b21-stage1.zip
 %global stage1_raw_sha256 b10b4107eaca37b9c70f19d5a44bfd387c735b665aef5b9882fc8217b7dbef62
 %global stage1_macho_sha256 52059aa20ebf7238b2d898d428cedaec9505c5fd60af17bdfad99ae547cd83c3
 %global stage1_boot_macho_sha256 d30e176158fc5c0ff8a4a4bd38a7585f70ca67a63224d24388e57e8680a5a95d
+# Stage 2 is the published release's aura.bin, unchanged, so the packaged image is
+# byte-identical to the release (the install step checks its digest).
+Source3: aura-1.0.0b21.4-stage2.zip
+%global stage2_sha256 b23a9e2ae3bd4537c3900d02ab85ce6440ec7a282c43e81c268e061237c94ed5
 ExclusiveArch: aarch64
 BuildRequires: clang llvm lld rust rust-src cargo make python3
 Provides: m1n1 = 1.6.1
@@ -35,11 +37,13 @@ Requires: aurora-ctxr-execmem
 Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n aura-a50b4a4c0409af57336935e3d7b46594c9d276a1
+%autosetup -n aura-1a5657ffd67783b890b30d2dfa2aa56c0e4319b4
 mkdir -p ../stage1-src
 tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
 rm -rf ../stage1-release
 python3 -m zipfile -e %{SOURCE2} ../stage1-release
+rm -rf ../stage2-release
+python3 -m zipfile -e %{SOURCE3} ../stage2-release
 found=0
 if [ -f src/ctxr_exec.c ] || [ ! -f src/monitor.c ]; then found=1; fi
 if [ "$found" != %{monitor_free} ]; then
@@ -51,7 +55,7 @@ fi
 export RUSTC_BOOTSTRAP=1
 # Vendor the canonical published Stage 1 binaries verbatim so packaged digests
 # match the signed release manifest and SEP attestation (coih). Keep building
-# the secure-flavour Stage 1, ESP Stage 2, and tools from the pinned source.
+# the secure-flavour Stage 1 and tools from the pinned source.
 mkdir -p ../aurora-stage1
 cp ../stage1-release/aura.bin ../aurora-stage1/aura-raw.bin
 cp ../stage1-release/aura.macho ../aurora-stage1/aura.macho
@@ -67,11 +71,9 @@ make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 USE_CLANG=1 BUILTIN_LOG
 cp build/aura.bin ../aurora-stage1/aura-secure-raw.bin
 cp build/aura-boot.macho ../aurora-stage1/aura-secure-boot.macho
 make clean
-cd ../aura-%{commit}
-make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 ESP_STAGE2=1 USE_CLANG=1 BUILTIN_LOGO=aurora %{?release_tag:AURA_VERSION_TAG=%{release_tag}}
 
 %install
-install -Dm644 build/aura.bin %{buildroot}/usr/lib/aurora-boot/aura.bin
+install -Dm644 ../stage2-release/aura.bin %{buildroot}/usr/lib/aurora-boot/aura.bin
 # LEGACY-ASAHI(2027-02-28): keep legacy Stage 2 payload paths while updaters migrate.
 install -d %{buildroot}%{_libdir}/m1n1 %{buildroot}/usr/lib/asahi-boot
 ln -s ../../lib/aurora-boot/aura.bin %{buildroot}%{_libdir}/m1n1/m1n1.bin
@@ -83,8 +85,9 @@ install -Dm644 /dev/null %{buildroot}%{_datadir}/aura/monitor-free
 install -Dm644 ../aurora-stage1/aura-raw.bin %{buildroot}%{_datadir}/aura/stage1/aura-raw.bin
 install -Dm644 ../aurora-stage1/aura-boot.macho %{buildroot}%{_datadir}/aura/stage1/aura-boot.macho
 install -Dm644 ../aurora-stage1/aura.macho %{buildroot}%{_datadir}/aura/stage1/aura.macho
-# Fail the package build if any packaged Stage 1 binary differs from the published release.
+# Fail the package build if any packaged aura binary differs from the published release.
 sha256sum -c - <<EOF
+%{stage2_sha256}  %{buildroot}/usr/lib/aurora-boot/aura.bin
 %{stage1_raw_sha256}  %{buildroot}%{_datadir}/aura/stage1/aura-raw.bin
 %{stage1_macho_sha256}  %{buildroot}%{_datadir}/aura/stage1/aura.macho
 %{stage1_boot_macho_sha256}  %{buildroot}%{_datadir}/aura/stage1/aura-boot.macho
@@ -106,6 +109,15 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 %{_datadir}/aura/
 
 %changelog
+* Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b21-6
+- Ship the v1.0.0b21.4 release's Stage 2 aura.bin unchanged
+  (aura-1.0.0b21.4-stage2.zip, aura.bin sha256 b23a9e2ae3bd), checked
+  against the release digest at install time, instead of building Stage 2 from
+  source: the source build was not byte-identical to the release. b21.4 is
+  b21.3 plus the release label fix (aura#915), and its Stage 2 reports
+  1.0.0b21.4, so it orders above the b21.3 and b21.2 builds. The source pin
+  moves to the tag's commit 1a5657ff for the secure-flavour Stage 1 and tools.
+
 * Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b21-5
 - Build Stage 2 from the v1.0.0b21.3 tag (a50b4a4c0409, the aura#894 merge;
   same tree as the tested 0efe389f): the 27.2 GPU handoff for

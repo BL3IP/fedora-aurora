@@ -69,8 +69,8 @@
     },
     "mesa-aurora": {
       "repository": "aurora-silicon/mesa",
-      "branch": "aurora-wip",
-      "merge": "auto"
+      "branch": "rtb-1",
+      "merge": "manual"
     },
     "fex-emu": {
       "repository": "aurora-silicon/fex",
@@ -81,7 +81,7 @@
     "aurora-steam-native": {
       "repository": "aurora-silicon/aurora-steam-native",
       "branch": "main",
-      "merge": "auto"
+      "merge": "manual"
     }
   }
 }

@@ -14,7 +14,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 68%{?dist}.aurora
+Release: 70%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -209,6 +209,14 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Thu Dec 17 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-70
+- Restore Linux e5ad5200035c while a deep-sleep reset on the M4 Mac mini with
+  the 7.3.0-69 kernel is investigated (aurora-silicon/alarm-aurora#779).
+
+* Thu Dec 17 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-69
+- rtb-1 bcb9601: J773g HDMI works again; dcpext0 drives the HDMI port only
+  (aurora-silicon/linux#6670).
+
 * Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-68
 - Pin Linux e5ad5200035c to restore boot on the M2 Mac mini (linux#6602).
 

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
-%global commit a50b4a4c0409af57336935e3d7b46594c9d276a1
-# Label Stage 2 as the tagged release, so update-aura can order it above b21.2.
-%global release_tag v1.0.0b21.3
+%global commit a20f83509823f349ed27460166d2e54b02e7c40f
+# Label Stage 2 as the coming b22.1 maintenance release, so update-aura orders it above b21.3.
+%global release_tag v1.0.0b22.1
 # Isolate the Stage 1 build and its tools even when the release pins match.
 %global stage1_commit 4dbe902be7f3acf7f17b06449001354798955908
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
@@ -10,7 +10,7 @@
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b21
-Release: 5%{?dist}
+Release: 6%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
@@ -35,7 +35,7 @@ Requires: aurora-ctxr-execmem
 Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n aura-a50b4a4c0409af57336935e3d7b46594c9d276a1
+%autosetup -n aura-a20f83509823f349ed27460166d2e54b02e7c40f
 mkdir -p ../stage1-src
 tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
 rm -rf ../stage1-release
@@ -106,6 +106,15 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 %{_datadir}/aura/
 
 %changelog
+* Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b21-6
+- Build Stage 2 from a20f83509823 on release/v1.0.0b22.x (VERSION 1.0.0b22),
+  untagged until v1.0.0b22.1, for the Track B hardware rows. It carries the
+  Stage 2 SEP handoff through aura#909 (c0f172cd): measured boot with the SEP
+  CSR, the read-only xART handoff and a cold SEP start on M1. Label it
+  1.0.0b22.1 (release_tag), so it orders above the b21.3 build. The source
+  still has no monitor, so monitor_free stays 1. Stage 1, its tools and the
+  published Stage 1 binaries stay at v1.0.0b21.
+
 * Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b21-5
 - Build Stage 2 from the v1.0.0b21.3 tag (a50b4a4c0409, the aura#894 merge;
   same tree as the tested 0efe389f): the 27.2 GPU handoff for

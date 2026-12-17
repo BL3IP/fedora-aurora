@@ -495,6 +495,7 @@ class Update:
 
     def __init__(self, root=Path('/'), env=None, allow_downgrade=False):
         self.root = Path(root)
+        self.pin_notice_sent = False
         self.env = os.environ if env is None else env
         self.allow_downgrade = bool(allow_downgrade)
         self.action = self.env.get('AURORA_KERNEL_ACTION', 'refresh')
@@ -1284,7 +1285,9 @@ class Update:
                 or self.stage1_loaded() != {loaded_digest(image)}):
             raise Refused('invalid CTXR pin capability or wrong Stage 1 measurement')
         if capability is None:
-            print('update-aura: Stage 1 lacks CTXR pin support, skipping pin publication', file=sys.stderr)
+            if not self.pin_notice_sent:
+                print('update-aura: Stage 1 lacks CTXR pin support, skipping pin publication', file=sys.stderr)
+                self.pin_notice_sent = True
             return False
         return True
 
@@ -2017,6 +2020,8 @@ class Update:
                 sync_dir(backup.parent)
             replace_file(backup, previous)
             self.flush_esp()
+            if ctxr:
+                self.verify_ctxr_selection(details, payload, trial_boot=True)
             # Same-directory rename publishes exactly the verified trial file.
             os.replace(candidate, target)
             published = True
@@ -2034,11 +2039,17 @@ class Update:
                 os.replace(backup, target)
             if rotating:
                 os.replace(saved, backup)
+            elif ctxr and not published:
+                # The receipt records an absent backup. Before publication
+                # the new .prev is a duplicate, after it the restore above
+                # has already consumed .prev. Preserve unexpected files.
+                if self.file_hash(backup) == self.file_hash(target) == details['previous_sha256']:
+                    backup.unlink()
             try:
                 sync_dir(target.parent)
                 if published:
                     replace_file(candidate, payload)
-                    if not rotating:
+                    if not rotating and not ctxr:
                         replace_file(backup, previous)
             finally:
                 self.flush_esp()

@@ -101,7 +101,13 @@ image and older backup by renaming them before recreating the candidate. If
 the ESP is full or another write fails, the candidate may be missing. Preserve
 the receipt and attempt record for inspection. If interruption leaves a
 `.prev.saved` file, preserve it and the trial evidence for recovery. Further
-trials stop until the backup state has been reconciled.
+trials stop until the backup state has been reconciled. For an unpinned
+CTXR update, compare the live image, `.prev` and `.prev.saved` hashes against
+the receipt's `sha256`, `previous_sha256` and `backup_sha256` respectively.
+Only after confirming all three, absence of the trial marker and candidate,
+and a successful ordinary boot of the new image, archive the older
+`.prev.saved` off the ESP and run `update-aura --check`. If any check fails,
+preserve the files for recovery. Do not use pin recovery for this case.
 
 CTXR trials require Stage 1 to measure the selected image. If the
 `aurora,stage1-ctxr-pin` property is absent from `/chosen`, the updater logs

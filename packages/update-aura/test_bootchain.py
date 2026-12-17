@@ -886,6 +886,27 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(self.ctxr.with_suffix('.bin.prev').read_bytes(), b'GOOD-CTXR')
         self.assertFalse(self.marker.exists())
 
+    def test_ctxr_without_pin_restores_absent_backup_for_retry(self):
+        self.ctxr_setup()
+        self.capability.unlink()
+        self.apply()
+        self.ctxr_trial_boot()
+        payload = self.candidate.read_bytes()
+        backup = self.ctxr.with_suffix('.bin.prev')
+        for before_failure in (0, 1):
+            with self.subTest(successful_flushes=before_failure):
+                self.flush.side_effect = [None] * before_failure + [OSError('flush failed'), None]
+                with self.assertRaisesRegex(OSError, 'flush failed'):
+                    self.commit()
+                self.assertFalse(backup.exists())
+                self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR')
+                self.assertEqual(self.candidate.read_bytes(), payload)
+                self.assertTrue(self.marker.exists())
+        self.flush.side_effect = None
+        self.commit()
+        self.assertEqual(self.ctxr.read_bytes(), payload)
+        self.assertEqual(backup.read_bytes(), b'GOOD-CTXR')
+
     def test_ctxr_without_pin_still_checks_trial(self):
         self.ctxr_setup()
         self.capability.unlink()

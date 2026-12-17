@@ -18,8 +18,8 @@
 %global tarball_version %%(echo %{version} | tr '~' '.')
 
 Name:          mutter
-Version:       50.6
-Release:       12%{?dist}.aurora
+Version:       50.7
+Release:       1%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -248,6 +248,9 @@ Viewer for nested mutter instances.
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.7-1.aurora
+- Update to 50.7.
+
 * Fri Dec 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-12.aurora
 - Keep variable refresh rate on while the user's display mode has it, instead
   of only for fullscreen windows, and hold external desktops at the highest

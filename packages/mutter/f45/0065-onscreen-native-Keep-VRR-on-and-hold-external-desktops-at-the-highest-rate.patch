@@ -87,7 +87,7 @@ Signed-off-by: Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
 +  MtkRectangle presented_dst_rect;
    ClutterFrame *posted_frame;
    ClutterFrame *next_frame;
-   GSource *next_frame_ready_source;
+ 
 @@ -157,7 +159,8 @@
    gboolean needs_flush;
  

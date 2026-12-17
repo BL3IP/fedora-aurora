@@ -102,7 +102,12 @@ the ESP is full or another write fails, the candidate may be missing. Preserve
 the receipt and attempt record for inspection. If interruption leaves a
 `.prev.saved` file, preserve it and the trial evidence for recovery. Further
 trials stop until the backup state has been reconciled. For an unpinned
-CTXR update, compare the live image, `.prev` and `.prev.saved` hashes against
+CTXR update, a missing, unreadable or changed backup stops publication or
+rollback. Keep the current image, receipt, trial files and any rotated backup
+for inspection.
+
+After an interrupted unpinned rotation, compare the live image, `.prev`
+and `.prev.saved` hashes against
 the receipt's `sha256`, `previous_sha256` and `backup_sha256` respectively.
 Only after confirming all three, absence of the trial marker and candidate,
 and a successful ordinary boot of the new image, archive the older

@@ -907,6 +907,60 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(self.ctxr.read_bytes(), payload)
         self.assertEqual(backup.read_bytes(), b'GOOD-CTXR')
 
+    def test_unpinned_ctxr_never_restores_a_damaged_backup(self):
+        for older in (False, True):
+            for slot in (1, 2, 3):
+                for fault in ('damage', 'damage-and-raise', 'read-error'):
+                    with self.subTest(older=older, slot=slot, fault=fault):
+                        case = TrialTests()
+                        try:
+                            case.setUp()
+                            case.check_damaged_backup(older, slot, fault)
+                        finally:
+                            case.doCleanups()
+
+    def check_damaged_backup(self, older, slot, fault):
+        self.ctxr_setup()
+        self.capability.unlink()
+        backup = self.ctxr.with_suffix('.bin.prev')
+        saved = backup.with_suffix('.prev.saved')
+        if older:
+            backup.write_bytes(b'OLDER')
+        self.apply()
+        payload = self.candidate.read_bytes()
+        self.ctxr_trial_boot()
+        self.flush.reset_mock()
+        read = Path.read_bytes
+        unreadable = False
+
+        def inject():
+            nonlocal unreadable
+            if self.flush.call_count == slot:
+                if fault == 'read-error':
+                    unreadable = True
+                else:
+                    backup.write_bytes(b'BAD-CTXR')
+                    if fault == 'damage-and-raise':
+                        raise OSError('flush failed')
+
+        def read_once(path):
+            nonlocal unreadable
+            if path == backup and unreadable:
+                unreadable = False
+                raise OSError('backup read failed')
+            return read(path)
+
+        self.flush.side_effect = inject
+        with patch.object(Path, 'read_bytes', read_once):
+            with self.assertRaises((OSError, bootchain.Refused)):
+                self.commit()
+        self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR' if slot == 1 else payload)
+        self.assertEqual(backup.read_bytes(), b'GOOD-CTXR' if fault == 'read-error' else b'BAD-CTXR')
+        if older:
+            self.assertEqual(saved.read_bytes(), b'OLDER')
+        self.assertEqual(self.marker.exists(), slot != 3)
+        self.assertNotIn('result', json.loads(self.attempt(payload).read_bytes()))
+
     def test_ctxr_without_pin_still_checks_trial(self):
         self.ctxr_setup()
         self.capability.unlink()

@@ -33,6 +33,10 @@ class Refused(RuntimeError):
     pass
 
 
+class UnsafeBackup(Refused):
+    """Leave the live image and all recovery evidence in place."""
+
+
 NETLINK_KOBJECT_UEVENT = 15
 # How long the deferred-probe list must stay empty, with no uevent, before a
 # device that left it unbound is taken to have finished probing.
@@ -1326,6 +1330,15 @@ class Update:
             if len(measured) != 1 or measured[0] not in {hashlib.sha256(tree).digest() for tree in trees}:
                 raise Refused('missing, ambiguous or mismatched CTXR device tree measurement')
 
+    def verify_ctxr_backup(self, backup, saved, details):
+        try:
+            current = self.file_hash(backup)
+            rotated = self.file_hash(saved)
+        except (OSError, Refused) as error:
+            raise UnsafeBackup(f'cannot verify CTXR rollback files: {error}') from error
+        if current != details['previous_sha256'] or rotated != details['backup_sha256']:
+            raise UnsafeBackup('CTXR backup changed, preserve files for recovery')
+
     def prepare_ctxr(self, backup, details, attempt, payload, previous):
         supported = self.pin_capability(payload)
         self.verify_ctxr_selection(details, payload, trial_boot=True)
@@ -2021,6 +2034,7 @@ class Update:
             replace_file(backup, previous)
             self.flush_esp()
             if ctxr:
+                self.verify_ctxr_backup(backup, saved, details)
                 self.verify_ctxr_selection(details, payload, trial_boot=True)
             # Same-directory rename publishes exactly the verified trial file.
             os.replace(candidate, target)
@@ -2030,9 +2044,16 @@ class Update:
             if hashlib.sha256(target.read_bytes()).hexdigest() != details['sha256']:
                 raise Refused('committed Stage 2 read-back sha256 mismatch')
             if ctxr:
+                self.verify_ctxr_backup(backup, saved, details)
                 self.verify_ctxr_selection(details, payload, trial_boot=True)
             marker.unlink()
+        except UnsafeBackup:
+            # Even a transient read error leaves the rollback image uncertain.
+            raise
         except (OSError, Refused, subprocess.SubprocessError):
+            if ctxr:
+                # A failed flush can itself have damaged the fallback.
+                self.verify_ctxr_backup(backup, saved, details)
             # Restore both original names before allocating any more ESP space.
             # A failed restore must leave the older backup in .prev.saved.
             if published:
@@ -2056,6 +2077,8 @@ class Update:
             raise
         sync_dir(marker.parent)
         self.flush_esp()
+        if ctxr:
+            self.verify_ctxr_backup(backup, saved, details)
         if rotating:
             try:
                 saved.unlink()

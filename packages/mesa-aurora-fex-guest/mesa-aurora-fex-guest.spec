@@ -10,7 +10,7 @@
 #            --define 'host_release 0.12.aurora.borealis.<12-hex>%%{?dist}' ...
 # Both lines provide mesa-dri-drivers and mesa-vulkan-drivers at their own
 # version-release, which is what this package requires.
-%{!?commit:%global commit 26d1e3a686912781304878839d69cd0c9c89d060}
+%{!?commit:%global commit e26a82586e1941cfe989ddda8b6d3ea0165e42d3}
 %{!?host_version:%global host_version 27.0.0}
 %{!?host_release:%global host_release 8%{?dist}.aurora}
 %global debug_package %{nil}
@@ -221,7 +221,7 @@ fi
 
 %changelog
 * Thu Dec 17 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-8
-- Follow host Mesa at 26d1e3a68691.
+- Follow host Mesa at e26a82586e19.
 
 * Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-7
 - Follow host Mesa at 64e8a270a705.

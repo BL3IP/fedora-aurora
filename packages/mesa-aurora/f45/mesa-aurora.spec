@@ -1,4 +1,4 @@
-%global commit 26d1e3a686912781304878839d69cd0c9c89d060
+%global commit e26a82586e1941cfe989ddda8b6d3ea0165e42d3
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
@@ -261,9 +261,11 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 
 %changelog
 * Thu Dec 17 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-8
-- Track rtb-1 at 26d1e3a68691: 64e8a270a705 plus mesa#2930, which sizes
+- Track rtb-1 at e26a82586e19: 64e8a270a705 plus mesa#2930, which sizes
   multisample passes without attachments from their draws (mesa#2922; fixes
-  lost devices in vkd3d-proton rasterizer-ordered-view passes).
+  lost devices in vkd3d-proton rasterizer-ordered-view passes), and mesa#2934,
+  which drops dead control flow in the Honeykrisp preprocess loop (mesa#2913;
+  fixes vkCreate*Pipelines hangs on unroll-hinted do-while loops).
 
 * Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-7
 - Track rtb-1 at 64e8a270a705: 76276c815f2e plus mesa#2885, which disables

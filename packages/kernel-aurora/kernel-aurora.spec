@@ -1,4 +1,4 @@
-%global commit ab77c44f2842e88986fae6a4c532d04acd92f3e8
+%global commit c8ac7b988c5a487da6bf1caf6f09560b988ffa2d
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -209,9 +209,10 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
-* Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-71
-- Pin Linux ab77c44f2842 (linux#6705): rtb-1 41cb8c9f with the Secure Enclave
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-71
+- Pin Linux c8ac7b988c5a (linux#6705): rtb-1 41cb8c9f with the Secure Enclave
   attestation and Stage 2 SEP handoff support (linux#6536, linux#6653).
+- Preserve the initrd policy window and refuse hibernation with a live SEP handoff.
 
 * Thu Dec 17 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-70
 - Restore Linux e5ad5200035c while a deep-sleep reset on the M4 Mac mini with

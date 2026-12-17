@@ -9,6 +9,7 @@ Stage 2 is written only to the file this boot shows Stage 1 loads, and never
 with an aura older than the running Stage 2 (fedora-aurora#452).
 """
 import argparse
+from contextlib import contextmanager
 import errno
 import functools
 import glob
@@ -401,7 +402,8 @@ def sync_dir(path):
         os.close(fd)
 
 
-def replace_file(path, data):
+@contextmanager
+def staged_file(path, data):
     """Same-directory staging; exceptions never expose a partially written file."""
     fd, name = tempfile.mkstemp(prefix=f'.{path.name}.', dir=path.parent)
     staged = Path(name)
@@ -413,10 +415,15 @@ def replace_file(path, data):
             os.fsync(stream.fileno())
         if hashlib.sha256(staged.read_bytes()).digest() != hashlib.sha256(data).digest():
             raise Refused(f'failed read-back of {staged}')
-        os.replace(staged, path)
-        sync_dir(path.parent)
+        yield staged
     finally:
         staged.unlink(missing_ok=True)
+
+
+def replace_file(path, data):
+    with staged_file(path, data) as staged:
+        os.replace(staged, path)
+        sync_dir(path.parent)
 
 
 def grub_vercmp(a, b):
@@ -1297,9 +1304,13 @@ class Update:
 
     @staticmethod
     def file_hash(path):
-        if path.is_symlink() or (path.exists() and not path.is_file()):
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            return None
+        if not stat.S_ISREG(mode):
             raise Refused(f'unsafe CTXR file: {path}')
-        return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+        return hashlib.sha256(path.read_bytes()).hexdigest()
 
     def pin_move(self, source, dest):
         # Never overwrite a late owner. FAT does not support link(2).
@@ -2024,6 +2035,7 @@ class Update:
         if ctxr and self.prepare_ctxr(backup, details, attempt, payload, previous):
             return self.publish_ctxr(self.trial_paths(), details, attempt, payload, previous)
         rotating = backup.is_file()
+        backup_installed = False
         published = False
         if rotating:
             # Keep the old inode until commit. Rollback needs no space for another copy.
@@ -2031,7 +2043,11 @@ class Update:
         try:
             if rotating:
                 sync_dir(backup.parent)
-            replace_file(backup, previous)
+            with staged_file(backup, previous) as staged:
+                os.replace(staged, backup)
+                # A directory sync error can occur after a successful rename.
+                backup_installed = True
+                sync_dir(backup.parent)
             self.flush_esp()
             if ctxr:
                 self.verify_ctxr_backup(backup, saved, details)
@@ -2051,6 +2067,18 @@ class Update:
             # Even a transient read error leaves the rollback image uncertain.
             raise
         except (OSError, Refused, subprocess.SubprocessError):
+            if ctxr and not backup_installed:
+                # No new fallback was installed. Only undo our rotation if
+                # the live image and both backup names still match this phase.
+                if (self.file_hash(target) != details['previous_sha256']
+                        or self.file_hash(backup) is not None
+                        or self.file_hash(saved) != details['backup_sha256']):
+                    raise UnsafeBackup('CTXR rotation changed, preserve files for recovery')
+                if rotating:
+                    os.replace(saved, backup)
+                    sync_dir(backup.parent)
+                    self.flush_esp()
+                raise
             if ctxr:
                 # A failed flush can itself have damaged the fallback.
                 self.verify_ctxr_backup(backup, saved, details)

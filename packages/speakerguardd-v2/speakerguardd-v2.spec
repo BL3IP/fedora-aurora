@@ -1,6 +1,6 @@
-%global commit 2285f4a4ed1c79ec7755bdec553300640e7fd0a7
+%global commit 48c06504b94bc5c30bfde078b05efd4638cf7940
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261216
+%global snapdate 20261217
 %global selinuxtype targeted
 %global modulename speakerguardd
 # The crates this package ships; the rig and benchmark crates stay out.
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.82.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.83.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,6 +256,13 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.83.20261217git48c06504b94b
+- Track aurora-silicon/speakerguardd main at 48c06504b94b: supervisor treats a stale
+  heartbeat on an idle closed PCM as an idle release instead of a fault (#429,
+  for #416), provision queues session starts while the deferred switch test is
+  pending to avoid the 133 s boot timeout (#427), and gate adds the J274 (AID6)
+  qualification row (#426).
+
 * Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 1.0.0~alpha.2-0.82.20261216git2285f4a4ed1c
 - Track aurora-silicon/speakerguardd main at 2285f4a4ed1c: the lsm2 velocity
   water-fill stops after 64 passes instead of looping forever on a sample it

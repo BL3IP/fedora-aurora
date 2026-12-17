@@ -1,4 +1,4 @@
-%global commit bcb9601b22841fc35d6672bb6642351d2605dbf4
+%global commit e5ad5200035c3c17ee2f90e7a7be6af5b41b91c0
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -14,7 +14,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 69%{?dist}.aurora
+Release: 70%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -209,6 +209,10 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Thu Dec 17 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-70
+- Restore Linux e5ad5200035c while a deep-sleep reset on the M4 Mac mini with
+  the 7.3.0-69 kernel is investigated (aurora-silicon/alarm-aurora#779).
+
 * Thu Dec 17 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-69
 - rtb-1 bcb9601: J773g HDMI works again; dcpext0 drives the HDMI port only
   (aurora-silicon/linux#6670).

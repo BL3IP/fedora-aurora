@@ -3,7 +3,7 @@
 
 Name: aurora-sep
 Version: 1
-Release: 39%{?dist}
+Release: 40%{?dist}
 Summary: SEP trusted-key and fingerprint integration for Aurora
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -172,6 +172,19 @@ fi
 # The handoff is once per boot, so do not restart the loader on upgrade.
 %systemd_postun aurora-sep.timer aurora-sep.service aurora-sep-ready.service aurora-sep-identity-mirror.service aurora-touchid-setup.service aurora-sep-greeter-fingerprint.service
 
+%posttrans
+# The loader only attaches once. Repair a missing or stale mirror before
+# the first reboot with the new Stage 2, even if SEP already ran this boot.
+# The systemd file trigger can reload units after this scriptlet.
+if [ -d /run/systemd/system ]; then
+    for diag in /sys/bus/platform/devices/*.sep/diag/os_identity; do
+        [ -f "$diag" ] || continue
+        systemctl daemon-reload || exit 1
+        systemctl start aurora-sep-identity-mirror.service || exit 1
+        break
+    done
+fi
+
 %pre selinux
 %selinux_relabel_pre -s %{selinuxtype}
 
@@ -262,6 +275,10 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-40
+- aurora-sep-identity-mirror: read apple_sep.os-uuid-hi/-lo written with
+  dashes, which the kernel takes as the same parameters.
+
 * Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-39
 - aurora-sep-identity-mirror: after the driver attaches, mirror an explicit
   apple_sep.os_uuid_hi/lo identity to aurora/sep-os-identity on the system

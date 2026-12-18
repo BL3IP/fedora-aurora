@@ -101,6 +101,17 @@ chmod 755 %{buildroot}/usr/bin/update-m1n1
 %files
 /usr/bin/update-m1n1
 SPEC
+cat > /var/tmp/stage2-rpms/SPECS/aurora-stub-tools.spec <<'SPEC'
+Name: aurora-stub-tools
+Version: 0.1.0
+Release: 1.stage2
+Summary: Synthetic aurora-stub-tools dependency fixture
+License: MIT
+BuildArch: noarch
+%description
+Disposable Stage 2 transaction dependency fixture.
+%files
+SPEC
 for spec in /var/tmp/stage2-rpms/SPECS/*.spec; do
     rpmbuild -bb --define '_topdir /var/tmp/stage2-rpms' "$spec" >> "$proof/fixture-build.log" 2>&1
 done
@@ -118,7 +129,9 @@ rpms=/var/tmp/stage2-rpms/RPMS
 dnf install -y "$rpms"/noarch/update-m1n1-20261101-1.stage2.noarch.rpm > "$proof/install-vendor-updater.log" 2>&1
 # The first candidate install has no kernel yet; trigger refusal is expected.
 dnf install -y --allowerasing --setopt=allow_vendor_change=True \
-    out/rpms/update-aura-*.noarch.rpm "$rpms"/noarch/aura-*.rpm "$rpms"/noarch/uboot-aurora-*.rpm > "$proof/install-updater.log" 2>&1
+    out/rpms/update-aura-*.noarch.rpm "$rpms"/noarch/aura-*.rpm "$rpms"/noarch/uboot-aurora-*.rpm \
+    "$rpms"/noarch/aurora-stub-tools-*.rpm > "$proof/install-updater.log" 2>&1
+cmp /etc/profile.d/aurora-upgrade-offer.sh packages/update-aura/aurora-upgrade-offer.sh
 rpm -q --filetriggers update-aura > "$proof/rpm-triggers.log"
 dnf install -y "$rpms"/aarch64/kernel-aurora-core-7.3.0-1.stage2.aarch64.rpm > "$proof/kernel-add-1.log" 2>&1
 [[ $(readlink /boot/dtb) == dtb-7.3.0-1.stage2.aarch64 ]]

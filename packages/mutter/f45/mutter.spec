@@ -20,7 +20,7 @@
 
 Name:          mutter
 Version:       51.1
-Release:       33%{?dist}.aurora
+Release:       34%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -110,6 +110,9 @@ Patch64:       0064-backends-native-remove-unplugged-secondary-GPUs-and-release-
 
 # Aurora: VRR follows the user's setting only; external desktops are held at the highest rate
 Patch65:       0065-onscreen-native-Keep-VRR-on-and-hold-external-desktops-at-the-highest-rate.patch
+
+# Reschedule deferred hardware cursor updates after an in-flight page flip completes.
+Patch66:       0066-kms-impl-device-Reschedule-deferred-cursor-updates-after-page-flip.patch
 
 BuildRequires: cvt
 BuildRequires: desktop-file-utils
@@ -356,6 +359,10 @@ xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --nu
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-34.aurora
+- Reschedule deferred hardware cursor updates when an in-flight page flip
+  completes instead of stranding them until the next pointer event.
+
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-33.aurora
 - wlr-screencopy: process pending frames ahead of the next redraw instead of
   at default idle priority, so a stage that is always due for a redraw (slow

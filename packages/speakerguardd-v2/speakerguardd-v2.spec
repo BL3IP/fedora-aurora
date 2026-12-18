@@ -1,6 +1,6 @@
-%global commit 48c06504b94bc5c30bfde078b05efd4638cf7940
+%global commit c6a228dbda0bf34fb8344f11307c01bd80c0f31c
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261217
+%global snapdate 20261218
 %global selinuxtype targeted
 %global modulename speakerguardd
 # The crates this package ships; the rig and benchmark crates stay out.
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.83.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.84.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,6 +256,11 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.84.20261218gitc6a228dbda0b
+- Track aurora-silicon/speakerguardd main at c6a228dbda0b: make sgv2.hold.<m> the
+  priority-0 timer driver in sgv2.pregrant.<m> so the pre-grant/withdrawal
+  speaker chain never drags built-in mic capture to quantum 512 (#432, Fixes #431).
+
 * Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.83.20261217git48c06504b94b
 - Track aurora-silicon/speakerguardd main at 48c06504b94b: supervisor treats a stale
   heartbeat on an idle closed PCM as an idle release instead of a fault (#429,

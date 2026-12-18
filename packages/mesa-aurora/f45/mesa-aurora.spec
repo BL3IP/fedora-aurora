@@ -1,10 +1,10 @@
-%global commit e26a82586e1941cfe989ddda8b6d3ea0165e42d3
+%global commit bf3dbbe67b2d6cdf0fe826aace5b565f412405c0
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Epoch: 1
 Version: 27.0.0
-Release: 8%{?dist}.aurora
+Release: 9%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -260,6 +260,10 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Fri Dec 18 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-9
+- Track rtb-1 at bf3dbbe67b2d: mesa#2947 (AGX3C 8-slot ALU encoder ov[] buffers)
+  and mesa#2958 (G17G general varyings with unused VS exports; M5 text fix).
+
 * Thu Dec 17 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-8
 - Track rtb-1 at e26a82586e19: 64e8a270a705 plus mesa#2930, which sizes
   multisample passes without attachments from their draws (mesa#2922; fixes

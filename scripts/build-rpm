@@ -48,7 +48,9 @@ fi
 # vendor change on systems that don't have the policy yet.
 vendor=(--define "vendor Aurora Silicon")
 [[ $package == aurora-release || $package == aurora-repos ]] && vendor=()
-rpmbuild -ba --define "_topdir $top" --define "_smp_build_ncpus ${AURORA_BUILD_JOBS:-6}" --define "_smp_mflags -j${AURORA_BUILD_JOBS:-6}" "${vendor[@]}" "$top/SPECS/$package.spec"
+jobs="${AURORA_BUILD_JOBS:-$(nproc)}"
+echo "RPM build parallelism: $jobs jobs (nproc=$(nproc))"
+rpmbuild -ba --define "_topdir $top" --define "_smp_build_ncpus $jobs" --define "_smp_mflags -j$jobs" "${vendor[@]}" "$top/SPECS/$package.spec"
 mkdir -p "$root/out/rpms" "$root/out/srpms"
 find "$top/RPMS" -type f -name '*.rpm' -exec cp -p {} "$root/out/rpms/" \;
 find "$top/SRPMS" -type f -name '*.rpm' -exec cp -p {} "$root/out/srpms/" \;

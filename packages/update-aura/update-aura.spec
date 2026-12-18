@@ -72,10 +72,16 @@ install -Dm644 %{SOURCE15} %{buildroot}%{_sysconfdir}/profile.d/aurora-upgrade-o
 %pre
 # The old RPM's removal disables its units. Record their enablement before
 # the transaction, and apply the new-package preset only on a fresh install.
-rm -f /run/update-aura/enabled-units /run/update-aura/migrate-sysconfig
-if [ -f /etc/sysconfig/update-m1n1 ] && [ ! -f /etc/sysconfig/update-m1n1.rpmsave ]; then
+rm -f /run/update-aura/enabled-units /run/update-aura/migrate-sysconfig /run/update-aura/prior-rpmsave
+if [ -f /etc/sysconfig/update-m1n1 ]; then
     install -d -m 0700 /run/update-aura
-    : > /run/update-aura/migrate-sysconfig
+    if [ -e /etc/sysconfig/update-m1n1.rpmsave ] || [ -L /etc/sysconfig/update-m1n1.rpmsave ]; then
+        if mv -f /etc/sysconfig/update-m1n1.rpmsave /run/update-aura/prior-rpmsave; then
+            : > /run/update-aura/migrate-sysconfig
+        fi
+    else
+        : > /run/update-aura/migrate-sysconfig
+    fi
 fi
 if rpm -q --quiet update-m1n1; then
     install -d -m 0700 /run/update-aura
@@ -130,6 +136,13 @@ if [ -f /run/update-aura/migrate-sysconfig ]; then
         mv -f /etc/sysconfig/update-m1n1.rpmsave /etc/sysconfig/update-m1n1 || :
     fi
     rm -f /run/update-aura/migrate-sysconfig
+fi
+if [ -e /run/update-aura/prior-rpmsave ] || [ -L /run/update-aura/prior-rpmsave ]; then
+    if [ ! -e /etc/sysconfig/update-m1n1.rpmsave ] && [ ! -L /etc/sysconfig/update-m1n1.rpmsave ]; then
+        mv -f /run/update-aura/prior-rpmsave /etc/sysconfig/update-m1n1.rpmsave || :
+    else
+        rm -f /run/update-aura/prior-rpmsave
+    fi
 fi
 mkdir -p /var/lib/update-aura && touch /var/lib/update-aura/repair-pending || :
 if [ -d /run/systemd/system ]; then

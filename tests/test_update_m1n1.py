@@ -823,8 +823,20 @@ class Recipes(unittest.TestCase):
         spec = self.spec('update-aura')
         pre = spec.split('%pre\n', 1)[1].split('\n%post', 1)[0]
         posttrans = spec.split('%posttrans\n', 1)[1].split('\n%transfiletriggerin', 1)[0]
-        for customized in (False, True):
-            with self.subTest(customized=customized), tempfile.TemporaryDirectory() as temporary:
+        cases = [
+            # (active_present, customized, prior_rpmsave, expect_active, expect_rpmsave)
+            (True, False, False, None, None),
+            (True, True, False, 'M1N1_UPDATE_DISABLED=1\n', None),
+            (True, True, True, 'M1N1_UPDATE_DISABLED=1\n', 'OLD_BACKUP=1\n'),
+            (True, False, True, None, 'OLD_BACKUP=1\n'),
+            (False, False, True, None, 'OLD_BACKUP=1\n'),
+        ]
+        for active_present, customized, has_prior, expect_active, expect_rpmsave in cases:
+            with self.subTest(
+                active_present=active_present,
+                customized=customized,
+                has_prior=has_prior,
+            ), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 (root / 'etc/sysconfig').mkdir(parents=True)
                 (root / 'bin').mkdir()
@@ -835,30 +847,41 @@ class Recipes(unittest.TestCase):
                     tool.chmod(0o755)
                 legacy = root / 'etc/sysconfig/update-m1n1'
                 rpmsave = root / 'etc/sysconfig/update-m1n1.rpmsave'
-                legacy.write_text('M1N1_UPDATE_DISABLED=1\n')
+                if active_present:
+                    legacy.write_text('M1N1_UPDATE_DISABLED=1\n')
+                if has_prior:
+                    rpmsave.write_text('OLD_BACKUP=1\n')
                 env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}')
                 pre_s = pre.replace('/run/update-aura', str(root / 'run-update-aura')).replace(
                     '/etc/sysconfig/update-m1n1', str(legacy))
                 r = subprocess.run(['sh', '-ec', pre_s], env=env, capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 # Simulate RPM dropping the old %config(noreplace) file.
-                if customized:
-                    legacy.rename(rpmsave)
-                else:
-                    legacy.unlink()
+                if active_present:
+                    if customized:
+                        legacy.rename(rpmsave)
+                    else:
+                        legacy.unlink()
                 post_s = (
                     posttrans.replace('/run/systemd/system', str(root / 'no-systemd'))
                     .replace('/run/update-aura', str(root / 'run-update-aura'))
                     .replace('/etc/sysconfig/update-m1n1', str(legacy))
                     .replace('%{_libexecdir}', str(root / 'libexec'))
+                    .replace('%{_sysconfdir}', str(root / 'etc'))
                     .replace('/var/lib/update-aura', str(root / 'state'))
                 )
                 r = subprocess.run(['sh', '-ec', post_s], env=env, capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stderr)
-                self.assertEqual(legacy.exists(), customized)
-                self.assertFalse(rpmsave.exists())
-                if customized:
-                    self.assertEqual(legacy.read_text(), 'M1N1_UPDATE_DISABLED=1\n')
+                if expect_active is None:
+                    self.assertFalse(legacy.exists())
+                else:
+                    self.assertTrue(legacy.exists())
+                    self.assertEqual(legacy.read_text(), expect_active)
+                if expect_rpmsave is None:
+                    self.assertFalse(rpmsave.exists())
+                else:
+                    self.assertTrue(rpmsave.exists())
+                    self.assertEqual(rpmsave.read_text(), expect_rpmsave)
 
     def test_mount_system_esp_validates_uuid_and_accepts_aurora_dir(self):
         helper = (ROOT / 'packages/update-aura/mount-system-esp.sh').read_text()

@@ -983,6 +983,45 @@ class Recipes(unittest.TestCase):
             self.assertEqual(legacy.read_text(), 'MODIFIED_ACTIVE=1\n')
             self.assertEqual(rpmsave.read_text(), 'OLD_BACKUP=1\n')
 
+        # Stock (unmodified) legacy config with prior backup: RPM removes stock file without
+        # creating .rpmsave, %posttrans clears sysconfig-pending, then interruption occurs
+        # before prior-rpmsave is returned and an unrelated file occupies .rpmsave.
+        # On retry, %pre MUST NOT recreate sysconfig-pending (enabled-units already published),
+        # %posttrans MUST fail leaving the conflict untouched, and clearing the conflict +
+        # reinstalling restores prior-rpmsave while keeping active config absent!
+        with self.subTest(case='stock_config_late_backup_conflict_never_promoted'), tempfile.TemporaryDirectory() as temporary:
+            root = mk_root(temporary, legacy_rpm_installed=True)
+            legacy = root / 'etc/sysconfig/update-m1n1'
+            rpmsave = root / 'etc/sysconfig/update-m1n1.rpmsave'
+            mdir = root / 'etc/sysconfig/.update-m1n1.aurora-migrate'
+            legacy.write_text('STOCK_DEFAULT=1\n')
+            rpmsave.write_text('OLD_BACKUP=1\n')
+            env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}')
+            # Complete %pre (publishes sysconfig-pending and enabled-units).
+            self.assertEqual(subprocess.run(['sh', '-c', render(pre, root, legacy)], env=env).returncode, 0)
+            # RPM removes stock file cleanly (no .rpmsave); old package is now gone.
+            legacy.unlink()
+            (root / 'bin/rpm').write_text('#!/bin/sh\nexit 1\n')
+            # Simulate interruption after sysconfig-pending was cleared, before prior-rpmsave returned,
+            # with an unrelated regular file now occupying .rpmsave.
+            (mdir / 'sysconfig-pending').unlink()
+            rpmsave.write_text('UNRELATED_CONFLICT=1\n')
+            # Retry %pre + %posttrans: must NOT recreate sysconfig-pending, must fail, must NOT promote conflict.
+            self.assertEqual(subprocess.run(['sh', '-c', render(pre, root, legacy)], env=env).returncode, 0)
+            self.assertFalse((mdir / 'sysconfig-pending').exists())
+            r = subprocess.run(['sh', '-c', render(posttrans, root, legacy)], env=env, capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertFalse(legacy.exists())
+            self.assertEqual(rpmsave.read_text(), 'UNRELATED_CONFLICT=1\n')
+            self.assertEqual((mdir / 'prior-rpmsave').read_text(), 'OLD_BACKUP=1\n')
+            # Operator removes conflict and reinstalls: old backup returns, active stays absent.
+            rpmsave.unlink()
+            self.assertEqual(subprocess.run(['sh', '-c', render(pre, root, legacy)], env=env).returncode, 0)
+            self.assertEqual(subprocess.run(['sh', '-c', render(posttrans, root, legacy)], env=env).returncode, 0)
+            self.assertFalse(legacy.exists())
+            self.assertEqual(rpmsave.read_text(), 'OLD_BACKUP=1\n')
+            self.assertFalse(mdir.exists())
+
         # Failed staging move in %pre fails BEFORE RPM replaces update-m1n1.
         with self.subTest(case='failed_staging_fails_pre'), tempfile.TemporaryDirectory() as temporary:
             root = mk_root(temporary, legacy_rpm_installed=True)

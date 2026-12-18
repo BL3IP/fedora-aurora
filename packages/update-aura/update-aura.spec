@@ -80,9 +80,12 @@ migrate_prior="$migrate_dir/prior-rpmsave"
 migrate_units="$migrate_dir/enabled-units"
 
 if [ -e "$migrate_pending" ] || [ -e "$migrate_prior" ] || [ -L "$migrate_prior" ]; then
-    # Resume incomplete preparation if an earlier %pre was interrupted after
-    # staging prior-rpmsave and before creating sysconfig-pending.
-    if [ ! -f "$migrate_pending" ]; then
+    # Resume incomplete preparation ONLY if an earlier %pre was interrupted after
+    # staging prior-rpmsave and before publishing enabled-units (the final step).
+    # Once enabled-units exists, preparation already finished and sysconfig-pending
+    # must never be reconstructed (preventing a late backup conflict from being
+    # promoted to active config).
+    if [ ! -f "$migrate_pending" ] && [ ! -f "$migrate_units" ]; then
         if [ -f /etc/sysconfig/update-m1n1 ] || [ -f /etc/sysconfig/update-m1n1.rpmsave ]; then
             install -d -m 0700 "$migrate_dir" || exit 1
             : > "$migrate_pending" || exit 1

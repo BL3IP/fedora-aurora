@@ -185,7 +185,9 @@ refuses the update and keeps `/boot/dtb` unchanged.
 
 The candidate's aura (its `##aura_ver##` tag) must not be an older release than the running Stage 2:
 1.0.0b12 does not replace 1.0.0b13, and 1.0.0b13 does not replace 1.0.0b13.1. Builds of the same release
-have no known order and are not refused. To install an older aura on purpose, run
+have no known order and are not refused. If the running Stage 2 carries an unorderable aura version
+(such as `dev-<commit>`) that differs from the candidate, it is also held until
+`sudo update-aura --allow-downgrade` is given. To install an older aura on purpose, run
 `sudo update-aura --allow-downgrade` once. The Stage 1 check still applies.
 
 A trial that this updater armed and that never booted is withdrawn when it fails either check, so the

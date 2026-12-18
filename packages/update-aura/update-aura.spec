@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 25%{?dist}.aurora
+Release: 26%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -204,10 +204,17 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
-* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-25
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-26
 - Require aurora-stub-tools >= 0.1.0 so regular updates pull the one-shot
   upgrade tools, ship the read-only deferrable /etc/profile.d/aurora-upgrade-offer.sh
-  reminder, and print a non-forced upgrade offer in %%posttrans on eligible Macs.
+  reminder, print a non-forced upgrade offer in %%posttrans on eligible Macs,
+  and preserve any prior /etc/sysconfig/update-m1n1.rpmsave across legacy migration.
+
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-25
+- Hold Stage 2 updates when the running Aura Stage 2 carries an unorderable
+  version (such as dev-<commit>) that differs from the candidate, unless
+  --allow-downgrade is passed, while keeping stock Asahi m1n1 migrations
+  and exact-same-tag updates allowed.
 
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-24
 - Publish CTXR rollback pins only when Stage 1 advertises support.

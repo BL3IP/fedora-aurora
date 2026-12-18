@@ -1,4 +1,4 @@
-%global commit c36af27505399dea4dac07a96c70e69824b3a127
+%global commit fabc832758e90908f4fb75c1e1db389502d03e68
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -14,7 +14,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 71%{?dist}.aurora
+Release: 72%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -209,8 +209,9 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
-* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-71.aurora
-- Update linux rtb-1 pin to c36af2750539 (includes HDMI S2R fixes #6760/#6765).
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-72.aurora
+- Update linux rtb-1 pin to fabc832758e9 (includes HDMI S2R #6760/#6765,
+  J873g USB hub #6759, CLPC/PMP DT warnings #6794, ZA ptrace #6777, SME #6775).
 
 * Thu Dec 17 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-70
 - Restore Linux e5ad5200035c while a deep-sleep reset on the M4 Mac mini with

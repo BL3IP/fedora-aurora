@@ -2355,6 +2355,31 @@ class Update:
                 found.append(blob)
         return found
 
+    def protect_trial_default(self):
+        """Pass a managed running CTXR trial to the later GRUB plugin in this add only."""
+        staging = self.env.get('KERNEL_INSTALL_STAGING_AREA')
+        if not staging or not self.env.get('ESP_ROOT') or not self.ctxr_board():
+            return
+        trial = self.chosen('aurora,trial')
+        if not trial:
+            return
+        target, candidate, receipt, marker, relative = self.trial_paths()
+        if (not self.pin_target(target) or trial != relative
+                or self.marker(marker) != ('spent', relative)):
+            return
+        details = self.armed_trial(candidate, receipt, relative)
+        if not details or details.get('result') is not None:
+            return
+        running = self.path('/proc/sys/kernel/osrelease').read_text().strip()
+        if details.get('kernel') != running or self.version == running:
+            return
+        if self.grub_default() != (f'{self.machine_id()}-{running}', 'saved_entry'):
+            return
+        if self.stage1_loaded() != {loaded_digest(candidate.read_bytes())}:
+            return
+        with (Path(staging) / 'aurora-trial-kernel').open('x') as stream:
+            print(running, file=stream)
+
     def finish_add(self):
         """Whether kernel-install may finish adding a kernel whose Stage 2 update was refused.
 
@@ -2410,6 +2435,7 @@ class Update:
                   f'`sudo kernel-install add {self.version} /usr/lib/modules/{self.version}/vmlinuz`',
                   file=sys.stderr)
             return False
+        self.protect_trial_default()
         print(f'update-aura: WARNING: Stage 2 was not updated for kernel {self.version}. It is installed '
               f'anyway, since it boots the kept Stage 2 with DT ABI generation {generation} device trees: '
               f'{"; ".join(sources)}. Fix the problem above, then run `sudo update-aura` to compose '

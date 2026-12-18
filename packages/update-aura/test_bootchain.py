@@ -1374,6 +1374,39 @@ class TrialTests(unittest.TestCase):
         self.assertFalse(self.candidate.exists())
         self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR')
 
+    def test_compatible_add_protects_only_the_measured_running_trial(self):
+        self.ctxr_setup()
+        self.ctxr.write_bytes(b'OLD' + self.dtb('j700', 1) + gzip.compress(b'U-BOOT', mtime=0))
+        self.measure_ctxr(self.ctxr)
+        self.apply()
+        self.ctxr_trial_boot()
+        self.kernel('7.4', board='j700')
+        self.env.update(AURORA_KERNEL_ACTION='add', AURORA_KERNEL_VERSION='7.4')
+        self.env['KERNEL_INSTALL_MACHINE_ID'] = 'a' * 32
+        grubenv = self.put('/boot/grub2/grubenv', b'saved_entry=' + b'a' * 32 + b'-7.3\n')
+        staging = self.root / 'staging'
+        staging.mkdir()
+        self.env['KERNEL_INSTALL_STAGING_AREA'] = str(staging)
+        hold = staging / 'aurora-trial-kernel'
+        receipt = self.candidate.with_suffix('.next.json')
+        paths = (self.ctxr, self.marker, self.candidate, receipt, self.attempt(self.candidate.read_bytes()))
+        before = [p.read_bytes() for p in paths]
+        self.assertEqual(bootchain.main([], self.root, self.env), 0)
+        self.assertEqual(hold.read_text(), '7.3\n')
+        self.assertEqual([p.read_bytes() for p in paths], before)
+        hold.unlink()
+        grubenv.write_bytes(b'saved_entry=operator-choice\n')
+        self.assertTrue(bootchain.Update(self.root, self.env).finish_add())
+        self.assertFalse(hold.exists())
+        grubenv.write_bytes(b'saved_entry=' + b'a' * 32 + b'-7.3\n')
+        self.measure_ctxr(self.ctxr)
+        self.assertTrue(bootchain.Update(self.root, self.env).finish_add())
+        self.assertFalse(hold.exists())
+        self.measure_ctxr(self.candidate)
+        receipt.unlink()
+        self.assertTrue(bootchain.Update(self.root, self.env).finish_add())
+        self.assertFalse(hold.exists())
+
     def test_ctxr_trial_keeps_both_live_slots(self):
         self.ctxr_setup()
         self.apply()

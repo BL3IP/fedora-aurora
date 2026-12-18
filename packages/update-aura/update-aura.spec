@@ -20,6 +20,7 @@ Source12: kernel-install-repair
 Source13: mount-system-esp.sh
 Source14: aurora-kernel-install-repair.service
 Source15: aurora-upgrade-offer.sh
+Source16: 94-aurora-trial.install
 Provides: aurora-stage2-ctxr-slot = 1
 Provides: update-m1n1 = %{version}-%{release}
 Obsoletes: update-m1n1 < %{version}
@@ -55,6 +56,7 @@ install -Dm644 %{SOURCE1} %{buildroot}%{_libexecdir}/aurora/bootchain.py
 # precedence mechanism. Administrator masks and edits remain authoritative.
 install -Dm755 %{SOURCE2} %{buildroot}%{_sysconfdir}/kernel/install.d/10-devicetree.install
 install -Dm755 %{SOURCE3} %{buildroot}%{_kernel_install_dir}/15-update-aura.install
+install -Dm755 %{SOURCE16} %{buildroot}%{_kernel_install_dir}/94-aurora-trial.install
 install -Dm644 %{SOURCE4} %{buildroot}%{_sysconfdir}/sysconfig/update-aura
 install -Dm755 %{SOURCE7} %{buildroot}%{_libexecdir}/aurora/aurora-stage2-commit
 install -Dm755 %{SOURCE12} %{buildroot}%{_libexecdir}/aurora/kernel-install-repair
@@ -239,6 +241,7 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %{_datadir}/aurora/stage2-sign-hook
 %config(noreplace) %{_sysconfdir}/kernel/install.d/10-devicetree.install
 %{_kernel_install_dir}/15-update-aura.install
+%{_kernel_install_dir}/94-aurora-trial.install
 %config(noreplace) %{_sysconfdir}/sysconfig/update-aura
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 

@@ -197,6 +197,105 @@ class RepositoryTests(unittest.TestCase):
                         assembly.assemble(self.base, self.candidates, output, {source})
                 self.assertFalse(output.exists())
 
+    def test_srpms_output_carries_base_srpms_and_prunes_retired(self):
+        carried = 'NetworkManager-1.58.1-3.fc45.aurora1.src.rpm'
+        carried_nosrc = 'omarchy-ane-tools-0.5.14-1.fc45.nosrc.rpm'
+        retired = 'retired-package-1-1.fc45.src.rpm'
+        old_kernel = 'kernel-aurora-7.3.0-73.fc45.aurora.src.rpm'
+        new_kernel = 'kernel-aurora-7.3.0-74.fc45.aurora.src.rpm'
+
+        self.rpm(self.base, 'nm.rpm', 'NetworkManager', carried)
+        self.rpm(self.base, 'ane.rpm', 'omarchy-ane-tools', carried_nosrc)
+        self.rpm(self.base, 'retired.rpm', 'retired-package', retired)
+        self.rpm(self.base, 'kernel-73.rpm', 'kernel-aurora-core', old_kernel)
+        (self.base / carried).write_text('base nm srpm')
+        (self.base / carried_nosrc).write_text('base ane nosrc')
+        (self.base / retired).write_text('retired srpm')
+        (self.base / old_kernel).write_text('old kernel srpm')
+
+        cand_srpms = self.root / 'srpms'
+        cand_srpms.mkdir()
+        self.rpm(self.candidates, 'kernel-74.rpm', 'kernel-aurora-core', new_kernel)
+        (cand_srpms / new_kernel).write_text('new kernel srpm')
+
+        out_rpms = self.root / 'complete-rpms'
+        out_srpms = self.root / 'complete-srpms'
+        result = assembly.assemble(
+            self.base, self.candidates, out_rpms,
+            {carried, carried_nosrc, new_kernel},
+            srpms_output=out_srpms,
+        )
+        self.assertEqual(result, ['ane.rpm', 'kernel-74.rpm', 'nm.rpm'])
+        self.assertEqual(
+            sorted(p.name for p in out_srpms.iterdir()),
+            sorted([carried, carried_nosrc, new_kernel]),
+        )
+        self.assertEqual((out_srpms / carried).read_text(), 'base nm srpm')
+        self.assertEqual((out_srpms / carried_nosrc).read_text(), 'base ane nosrc')
+        self.assertEqual((out_srpms / new_kernel).read_text(), 'new kernel srpm')
+
+    def test_carried_srpm_allows_next_nonreproducible_rebuild_to_carry_forward(self):
+        nm_src = 'NetworkManager-1.58.1-3.fc45.aurora1.src.rpm'
+        k73_src = 'kernel-aurora-7.3.0-73.fc45.aurora.src.rpm'
+        k74_src = 'kernel-aurora-7.3.0-74.fc45.aurora.src.rpm'
+
+        self.rpm(self.base, 'nm-base.rpm', 'NetworkManager', nm_src)
+        self.rpm(self.base, 'k73.rpm', 'kernel-aurora-core', k73_src)
+        (self.base / nm_src).write_text('nm srpm')
+        (self.base / k73_src).write_text('k73 srpm')
+
+        # Publish 1: targeted kernel-only publish carries NM + NM's SRPM forward.
+        cand1_srpms = self.root / 'srpms'
+        cand1_srpms.mkdir()
+        self.rpm(self.candidates, 'k74.rpm', 'kernel-aurora-core', k74_src)
+        (cand1_srpms / k74_src).write_text('k74 srpm')
+        snap1_rpms = self.root / 'snap1-rpms'
+        snap1_srpms = self.root / 'snap1-srpms'
+        assembly.assemble(self.base, self.candidates, snap1_rpms, {nm_src, k74_src}, srpms_output=snap1_srpms)
+
+        # Simulate GitHub release download putting both RPMs and carried SRPMs in base-rpms.
+        snap1 = self.root / 'snap1-downloaded'
+        snap1.mkdir()
+        for src_dir in (snap1_rpms, snap1_srpms):
+            for item in src_dir.iterdir():
+                (snap1 / item.name).write_bytes(item.read_bytes())
+
+        # Publish 2: non-reproducible rebuild of NM at the same EVR carries forward cleanly.
+        cand2_root = self.root / 'cand2'
+        cand2_rpms = cand2_root / 'rpms'
+        cand2_srpms = cand2_root / 'srpms'
+        cand2_rpms.mkdir(parents=True)
+        cand2_srpms.mkdir(parents=True)
+        self.rpm(cand2_rpms, 'nm-rebuilt.rpm', 'NetworkManager', nm_src)
+        (cand2_rpms / 'nm-rebuilt.rpm').write_bytes(b'non-reproducible nm rebuild')
+        (cand2_srpms / nm_src).write_text('nm srpm')
+
+        snap2_rpms = self.root / 'snap2-rpms'
+        snap2_srpms = self.root / 'snap2-srpms'
+        patch.object(assembly, 'source_identity', return_value='same nm build').start()
+        result = assembly.assemble(snap1, cand2_rpms, snap2_rpms, {nm_src, k74_src}, srpms_output=snap2_srpms)
+        self.assertEqual(result, ['k74.rpm', 'nm-base.rpm'])
+        self.assertEqual(sorted(p.name for p in snap2_srpms.iterdir()), sorted([nm_src, k74_src]))
+
+    def test_identical_payload_rebuild_heals_missing_base_srpm(self):
+        source = 'mesa-aurora-27.0-5.fc45.aurora.src.rpm'
+        self.rpm(self.base, 'mesa-base.rpm', 'mesa-aurora', source)
+        self.rpm(self.candidates, 'mesa-rebuilt.rpm', 'mesa-aurora', source)
+        (self.base / 'mesa-base.rpm').write_bytes(b'identical payload bytes')
+        (self.candidates / 'mesa-rebuilt.rpm').write_bytes(b'identical payload bytes')
+        cand_srpms = self.root / 'srpms'
+        cand_srpms.mkdir()
+        (cand_srpms / source).write_text('healed srpm')
+        out_srpms = self.root / 'out-srpms'
+        result = assembly.assemble(self.base, self.candidates, self.root / 'result', {source}, srpms_output=out_srpms)
+        self.assertEqual(result, ['mesa-base.rpm'])
+        self.assertEqual((out_srpms / source).read_text(), 'healed srpm')
+
+    def test_publish_workflow_passes_srpms_output(self):
+        workflow = (ROOT / '.github/workflows/publish.yml').read_text()
+        self.assertIn('--srpms-output complete-srpms', workflow)
+        self.assertIn('mv complete-srpms candidate/srpms', workflow)
+
 
 class RequiredFirefoxTests(unittest.TestCase):
     """A snapshot carries Aurora's firefox and firefox-langpacks together, or fails."""

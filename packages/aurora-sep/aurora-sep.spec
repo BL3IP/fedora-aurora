@@ -3,7 +3,7 @@
 
 Name: aurora-sep
 Version: 1
-Release: 39%{?dist}
+Release: 40%{?dist}
 Summary: SEP trusted-key and fingerprint integration for Aurora
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -262,6 +262,10 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-40
+- aurora-sep-identity-mirror: read apple_sep.os-uuid-hi/-lo written with
+  dashes, which the kernel takes as the same parameters.
+
 * Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1-39
 - aurora-sep-identity-mirror: after the driver attaches, mirror an explicit
   apple_sep.os_uuid_hi/lo identity to aurora/sep-os-identity on the system

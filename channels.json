@@ -10,16 +10,26 @@
       "tag": "testing-f45-20261217.1"
     },
     "testing": {
-      "actor": "DjDeveloperr",
-      "commit": "d65b044f85eff2b5b6d6fc604b36a889b61c9c24",
-      "deployed_at": "2026-12-17T10:30:48Z",
+      "actor": "RyanTheTide",
+      "commit": "bd6dcb7cbf43a7982ba19e2aa343eeaf4ee7b467",
+      "deployed_at": "2026-12-18T02:07:09Z",
       "provenance": "verified",
-      "released_at": "2026-12-17T06:22:15Z",
-      "run_id": "50022143153",
-      "tag": "testing-20261217.1"
+      "released_at": "2026-12-17T22:28:24Z",
+      "run_id": "50198466234",
+      "tag": "testing-20261218.1"
     }
   },
   "history": [
+    {
+      "actor": "RyanTheTide",
+      "channel": "testing",
+      "commit": "bd6dcb7cbf43a7982ba19e2aa343eeaf4ee7b467",
+      "deployed_at": "2026-12-18T02:07:09Z",
+      "provenance": "verified",
+      "released_at": "2026-12-17T22:28:24Z",
+      "run_id": "50198466234",
+      "tag": "testing-20261218.1"
+    },
     {
       "actor": "github-actions[bot]",
       "channel": "45/testing",

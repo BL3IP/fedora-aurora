@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 26%{?dist}.aurora
+Release: 27%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -246,6 +246,11 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-27
+- Guard Stage 2 arming and direct updates against a missing, stale, or
+  saved-only SEP OS identity mirror on the Stage 1 ESP, verifying by read-back
+  after running aurora-sep-identity-mirror, and order Stage 2 services after
+  aurora-sep-identity-mirror.service.
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-26
 - Require aurora-stub-tools >= 0.1.0 so regular updates pull the one-shot
   upgrade tools, ship the read-only deferrable /etc/profile.d/aurora-upgrade-offer.sh

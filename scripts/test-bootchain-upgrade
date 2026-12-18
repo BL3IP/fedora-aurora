@@ -169,7 +169,20 @@ KERNEL_INSTALL_PLUGINS=/tmp/record-erase.install dnf remove -y bootchain-erase-p
 [[ $(rpm -q bootchain-erase-probe) == bootchain-erase-probe-1-2.noarch ]]
 cp /tmp/erased-kernels.log "$proof/erased-kernels.log"
 KERNEL_INSTALL_PLUGINS=/tmp/record-erase.install dnf remove -y bootchain-erase-probe > /dev/null 2>&1
-dnf install -y out/rpms/update-aura-*.noarch.rpm 2>&1 | tee "$proof/dnf-updater-upgrade.log"
+mkdir -p /tmp/stub-tools-fixture/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+cat > /tmp/stub-tools-fixture/SPECS/aurora-stub-tools.spec <<'SPEC'
+Name: aurora-stub-tools
+Version: 0.1.0
+Release: 1.probe
+Summary: Synthetic aurora-stub-tools dependency fixture
+License: MIT
+BuildArch: noarch
+%description
+Disposable upgrade-probe dependency fixture.
+%files
+SPEC
+rpmbuild -bb --define '_topdir /tmp/stub-tools-fixture' /tmp/stub-tools-fixture/SPECS/aurora-stub-tools.spec >> "$proof/erase-probe-build.log" 2>&1
+dnf install -y out/rpms/update-aura-*.noarch.rpm /tmp/stub-tools-fixture/RPMS/noarch/aurora-stub-tools-*.rpm 2>&1 | tee "$proof/dnf-updater-upgrade.log"
 rpm -q update-aura > "$proof/candidate-nevra.txt"
 [[ -f /etc/kernel/install.d/10-devicetree.install ]]
 before=$(sha256sum /boot/efi/m1n1/boot.bin)

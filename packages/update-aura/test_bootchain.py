@@ -1180,6 +1180,113 @@ class TrialTests(unittest.TestCase):
         receipt = json.loads(self.candidate.with_name('boot.bin.next.json').read_text())
         self.assertEqual(receipt['sha256'], hashlib.sha256(candidate).hexdigest())
 
+    def test_ordinary_commit_requires_matching_stage1_measurement(self):
+        # 1. Recording Stage 1 (b23) with stale, missing, or conflicting measurement refuses before touching ESP.
+        self.trial_setup()
+        self.put('/proc/device-tree/chosen/aura,stage1-version', b'1.0.0b23\0')
+        self.put('/proc/device-tree/chosen/aurora,measure-0',
+                 f'stage1;0;next-stage;0;0;0;{hashlib.sha256(b"GOOD-STAGE2").hexdigest()}\0'.encode())
+        self.apply()
+        self.marker.write_bytes(b'spent\nm1n1/boot.bin.next\n')
+        self.put('/proc/device-tree/chosen/aurora,trial', b'm1n1/boot.bin.next\0')
+        self.sane()
+        # Stale measurement (old GOOD-STAGE2 instead of candidate) -> refused, ESP untouched.
+        with self.assertRaisesRegex(bootchain.Refused, 'measurement'):
+            self.commit()
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        self.assertFalse(self.target.with_name('boot.bin.prev').exists())
+        self.assertEqual(self.marker.read_bytes(), b'spent\nm1n1/boot.bin.next\n')
+
+        # Missing measurement on recording Stage 1 -> refused, ESP untouched.
+        (self.root / 'proc/device-tree/chosen/aurora,measure-0').unlink()
+        with self.assertRaisesRegex(bootchain.Refused, 'measurement'):
+            self.commit()
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        self.assertEqual(self.marker.read_bytes(), b'spent\nm1n1/boot.bin.next\n')
+
+        # Conflicting measurements -> refused, ESP untouched.
+        cand_body = bootchain.loaded_digest(self.candidate.read_bytes())
+        self.put('/proc/device-tree/chosen/aurora,measure-0',
+                 f'stage1;0;next-stage;0;0;0;{cand_body}\0'.encode())
+        self.put('/proc/device-tree/chosen/aurora,measure-1',
+                 f'stage1;0;next-stage;0;0;0;{hashlib.sha256(b"GOOD-STAGE2").hexdigest()}\0'.encode())
+        with self.assertRaisesRegex(bootchain.Refused, 'measurement'):
+            self.commit()
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        (self.root / 'proc/device-tree/chosen/aurora,measure-1').unlink()
+
+        # Matching measurement -> commits cleanly.
+        self.commit()
+        self.assertNotEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        self.assertFalse(self.marker.exists())
+
+        # 2. Signed candidate (AURSIGT1 trailer): full signed receipt hash AND loaded_digest body match.
+        self.tearDown()
+        self.setUp()
+        self.trial_setup()
+        self.put('/proc/device-tree/chosen/aura,stage1-version', b'1.0.0b23\0')
+        self.put('/proc/device-tree/chosen/aurora,measure-0',
+                 f'stage1;0;next-stage;0;0;0;{hashlib.sha256(b"GOOD-STAGE2").hexdigest()}\0'.encode())
+        signer = self.put(
+            '/usr/bin/aurora-secboot',
+            f'#!{sys.executable}\nimport struct, sys\n'
+            'data = open(sys.argv[3], "rb").read()\n'
+            'body_len = len(data)\n'
+            'trailer = b"aura_sigPAYLOAD" + struct.pack("<Q", body_len) + b"AURSIGT1"\n'
+            'open(sys.argv[4], "wb").write(data + trailer)\n'.encode(),
+        )
+        signer.chmod(0o755)
+        self.apply()
+        signed_payload = self.candidate.read_bytes()
+        body_digest = bootchain.loaded_digest(signed_payload)
+        full_digest = hashlib.sha256(signed_payload).hexdigest()
+        self.assertNotEqual(body_digest, full_digest)
+        self.marker.write_bytes(b'spent\nm1n1/boot.bin.next\n')
+        self.put('/proc/device-tree/chosen/aurora,trial', b'm1n1/boot.bin.next\0')
+        self.put('/proc/device-tree/chosen/aurora,measure-0',
+                 f'stage1;0;next-stage;0;0;0;{body_digest}\0'.encode())
+        self.sane()
+        self.commit()
+        self.assertEqual(hashlib.sha256(self.target.read_bytes()).hexdigest(), full_digest)
+
+        # 3. Only known non-recording trial loaders (b4..b11) may commit without a measurement;
+        # absent, unparseable, dev-*, pre-b4, and >= b12 loaders MUST refuse without touching ESP.
+        for bad_ver in (None, b'unknown\0', b'dev-8785b07e4bf4\0', b'1.0.0b3\0', b'1.0.0b12\0'):
+            self.tearDown()
+            self.setUp()
+            self.trial_setup()
+            self.apply()
+            attempt_path = self.attempt(self.candidate.read_bytes())
+            attempt_before = attempt_path.read_bytes()
+            if bad_ver is None:
+                for p in ('aura,stage1-version', 'aurora,aura-stage1-version', 'asahi,m1n1-stage1-version'):
+                    f = self.root / 'proc/device-tree/chosen' / p
+                    if f.exists():
+                        f.unlink()
+            else:
+                self.put('/proc/device-tree/chosen/aura,stage1-version', bad_ver)
+            self.marker.write_bytes(b'spent\nm1n1/boot.bin.next\n')
+            self.put('/proc/device-tree/chosen/aurora,trial', b'm1n1/boot.bin.next\0')
+            self.sane()
+            with self.assertRaisesRegex(bootchain.Refused, 'measurement'):
+                self.commit()
+            self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+            self.assertFalse(self.target.with_name('boot.bin.prev').exists())
+            self.assertEqual(self.marker.read_bytes(), b'spent\nm1n1/boot.bin.next\n')
+            self.assertEqual(attempt_path.read_bytes(), attempt_before)
+
+        # Known non-recording trial loader control (1.0.0b8) still commits without measurement.
+        self.tearDown()
+        self.setUp()
+        self.trial_setup()
+        self.put('/proc/device-tree/chosen/aura,stage1-version', b'1.0.0b8\0')
+        self.apply()
+        self.marker.write_bytes(b'spent\nm1n1/boot.bin.next\n')
+        self.put('/proc/device-tree/chosen/aurora,trial', b'm1n1/boot.bin.next\0')
+        self.sane()
+        self.commit()
+        self.assertFalse(self.marker.exists())
+
     def test_only_empty_rpm_image_check_defers_until_first_kernel(self):
         def check(**env):
             return bootchain.main(['--check'], root=self.root, env=env)
@@ -1266,6 +1373,39 @@ class TrialTests(unittest.TestCase):
         self.assertFalse((self.root / 'boot/dtb-7.3').exists())
         self.assertFalse(self.candidate.exists())
         self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR')
+
+    def test_compatible_add_protects_only_the_measured_running_trial(self):
+        self.ctxr_setup()
+        self.ctxr.write_bytes(b'OLD' + self.dtb('j700', 1) + gzip.compress(b'U-BOOT', mtime=0))
+        self.measure_ctxr(self.ctxr)
+        self.apply()
+        self.ctxr_trial_boot()
+        self.kernel('7.4', board='j700')
+        self.env.update(AURORA_KERNEL_ACTION='add', AURORA_KERNEL_VERSION='7.4')
+        self.env['KERNEL_INSTALL_MACHINE_ID'] = 'a' * 32
+        grubenv = self.put('/boot/grub2/grubenv', b'saved_entry=' + b'a' * 32 + b'-7.3\n')
+        staging = self.root / 'staging'
+        staging.mkdir()
+        self.env['KERNEL_INSTALL_STAGING_AREA'] = str(staging)
+        hold = staging / 'aurora-trial-kernel'
+        receipt = self.candidate.with_suffix('.next.json')
+        paths = (self.ctxr, self.marker, self.candidate, receipt, self.attempt(self.candidate.read_bytes()))
+        before = [p.read_bytes() for p in paths]
+        self.assertEqual(bootchain.main([], self.root, self.env), 0)
+        self.assertEqual(hold.read_text(), '7.3\n')
+        self.assertEqual([p.read_bytes() for p in paths], before)
+        hold.unlink()
+        grubenv.write_bytes(b'saved_entry=operator-choice\n')
+        self.assertTrue(bootchain.Update(self.root, self.env).finish_add())
+        self.assertFalse(hold.exists())
+        grubenv.write_bytes(b'saved_entry=' + b'a' * 32 + b'-7.3\n')
+        self.measure_ctxr(self.ctxr)
+        self.assertTrue(bootchain.Update(self.root, self.env).finish_add())
+        self.assertFalse(hold.exists())
+        self.measure_ctxr(self.candidate)
+        receipt.unlink()
+        self.assertTrue(bootchain.Update(self.root, self.env).finish_add())
+        self.assertFalse(hold.exists())
 
     def test_ctxr_trial_keeps_both_live_slots(self):
         self.ctxr_setup()

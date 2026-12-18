@@ -1994,6 +1994,39 @@ class Update:
         print(f'aurora-stage2-guard: trial {relative} was not committed; rebooting to the configured Stage 2', flush=True)
         subprocess.run(['systemctl', '--no-block', 'reboot'], check=True)
 
+    def verify_trial_measurement(self, payload, relative):
+        """Require a recording Stage 1's next-stage measurement to match `payload`.
+
+        The updater receipt proves the candidate on disk is unchanged, not which
+        bytes Stage 1 actually booted. A Stage 1 from aura 1.0.0b12 on measures
+        the loaded body (loaded_digest(payload)): reject missing, unreadable,
+        conflicting, or stale measurements before touching the ESP. Older
+        non-recording Stage 1s (below RECORDING_STAGE1) keep the explicit legacy
+        exception when no measurement is present.
+        """
+        version, aura = self.stage1_version()
+        release = aura_release(version, aura)
+        digests = self.stage1_loaded()
+        if not digests:
+            if release is not None and TRIAL_STAGE1 <= release < RECORDING_STAGE1:
+                return
+            raise Refused(
+                f'Stage 1 {version or "(unknown)"} has no next-stage measurement '
+                f'for trial {relative}'
+            )
+        if len(digests) != 1 or '' in digests:
+            raise Refused(
+                f"this boot's Stage 1 next-stage measurement is unreadable or conflicting "
+                f'for trial {relative}'
+            )
+        digest, = digests
+        expected = loaded_digest(payload)
+        if digest != expected:
+            raise Refused(
+                f'Stage 1 measurement {digest[:12]} does not match trial candidate '
+                f'{relative} ({expected[:12]})'
+            )
+
     def commit(self):
         target, candidate, receipt, marker, relative = self.trial_paths()
         try:
@@ -2054,6 +2087,7 @@ class Update:
         if older:
             raise Refused('retained kernels now require an older DT ABI generation: ' + ', '.join(sorted(older)))
         self.sanity()
+        self.verify_trial_measurement(payload, relative)
         previous = target.read_bytes()
         backup, saved = self.backup_paths(target)
         ctxr = self.pin_target(target)
@@ -2321,6 +2355,31 @@ class Update:
                 found.append(blob)
         return found
 
+    def protect_trial_default(self):
+        """Pass a managed running CTXR trial to the later GRUB plugin in this add only."""
+        staging = self.env.get('KERNEL_INSTALL_STAGING_AREA')
+        if not staging or not self.env.get('ESP_ROOT') or not self.ctxr_board():
+            return
+        trial = self.chosen('aurora,trial')
+        if not trial:
+            return
+        target, candidate, receipt, marker, relative = self.trial_paths()
+        if (not self.pin_target(target) or trial != relative
+                or self.marker(marker) != ('spent', relative)):
+            return
+        details = self.armed_trial(candidate, receipt, relative)
+        if not details or details.get('result') is not None:
+            return
+        running = self.path('/proc/sys/kernel/osrelease').read_text().strip()
+        if details.get('kernel') != running or self.version == running:
+            return
+        if self.grub_default() != (f'{self.machine_id()}-{running}', 'saved_entry'):
+            return
+        if self.stage1_loaded() != {loaded_digest(candidate.read_bytes())}:
+            return
+        with (Path(staging) / 'aurora-trial-kernel').open('x') as stream:
+            print(running, file=stream)
+
     def finish_add(self):
         """Whether kernel-install may finish adding a kernel whose Stage 2 update was refused.
 
@@ -2376,6 +2435,7 @@ class Update:
                   f'`sudo kernel-install add {self.version} /usr/lib/modules/{self.version}/vmlinuz`',
                   file=sys.stderr)
             return False
+        self.protect_trial_default()
         print(f'update-aura: WARNING: Stage 2 was not updated for kernel {self.version}. It is installed '
               f'anyway, since it boots the kept Stage 2 with DT ABI generation {generation} device trees: '
               f'{"; ".join(sources)}. Fix the problem above, then run `sudo update-aura` to compose '

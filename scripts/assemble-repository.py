@@ -269,7 +269,7 @@ def carry_forward_sources(base, base_items, fresh, conflicts, candidate_srpms):
     return carried
 
 
-def assemble(base, candidates, output, expected, candidate_srpms=None):
+def assemble(base, candidates, output, expected, candidate_srpms=None, srpms_output=None):
     fresh = {}
     for path in sorted(candidates.glob('*.rpm')):
         if path.name.endswith(('.src.rpm', '.nosrc.rpm')):
@@ -313,9 +313,9 @@ def assemble(base, candidates, output, expected, candidate_srpms=None):
                 chosen_fresh[key] = base_entry
                 continue
         chosen_fresh[key] = (fresh_path, fresh_source)
+    cand_srpms = candidates.parent / 'srpms' if candidate_srpms is None else candidate_srpms
     if conflicts:
-        carried = carry_forward_sources(base, base_items, fresh, conflicts,
-                                        candidates.parent / 'srpms' if candidate_srpms is None else candidate_srpms)
+        carried = carry_forward_sources(base, base_items, fresh, conflicts, cand_srpms)
         conflicts = [row for row in conflicts if row[2] not in carried]
         if conflicts:
             raise UnbumpedPayloadReplacement(conflicts)
@@ -333,6 +333,14 @@ def assemble(base, candidates, output, expected, candidate_srpms=None):
     output.mkdir()
     for path, _ in selected.values():
         shutil.copyfile(path, output / path.name)
+    if srpms_output is not None:
+        srpms_output.mkdir()
+        base_sources = {source for path, source in selected.values() if base is not None and path.parent == base}
+        for source in sorted(actual):
+            srpm = (source_rpm(base, source) or source_rpm(cand_srpms, source)
+                    if source in base_sources else source_rpm(cand_srpms, source))
+            if srpm is not None:
+                shutil.copyfile(srpm, srpms_output / srpm.name)
     return sorted(path.name for path, _ in selected.values())
 
 
@@ -342,6 +350,8 @@ def main():
     parser.add_argument('--base', type=Path)
     parser.add_argument('--candidates', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--srpms-output', type=Path,
+                        help='copy the source RPM for every selected binary package (including carried-forward base sources)')
     parser.add_argument('--missing-output', type=Path,
                         help='on an incomplete set, write the package names that need a native build')
     args = parser.parse_args()
@@ -351,7 +361,8 @@ def main():
             parser.error("Base snapshot belongs to another Fedora release")
         verify_base(args.base, ROOT / 'keys/RPM-GPG-KEY-aurora', (ROOT / 'keys/fingerprint.txt').read_text().strip())
     try:
-        names = assemble(args.base, args.candidates, args.output, expected_sources(args.fedora_release))
+        names = assemble(args.base, args.candidates, args.output, expected_sources(args.fedora_release),
+                         srpms_output=args.srpms_output)
     except IncompleteSnapshot as error:
         if args.missing_output:
             args.missing_output.write_text(' '.join(sorted(n.rsplit('-', 2)[0] for n in error.missing)) + '\n')

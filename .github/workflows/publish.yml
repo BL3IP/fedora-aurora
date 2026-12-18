@@ -231,7 +231,7 @@ jobs:
           if docker run --rm --env FEDORA_RELEASE -v "$PWD:/src" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
               dnf install -y rpm-build python3 zstd >/dev/null
               python3 scripts/assemble-repository.py --fedora-release "$FEDORA_RELEASE" "$@" --candidates input-build/rpms --output complete-rpms \
-                --missing-output missing-packages.txt
+                --srpms-output complete-srpms --missing-output missing-packages.txt
             ' assemble "${options[@]}"; then
             status=complete
           elif [[ -s missing-packages.txt ]]; then
@@ -244,7 +244,7 @@ jobs:
           else
             exit 1
           fi
-          sudo chown -R "$(id -u):$(id -g)" complete-rpms
+          sudo chown -R "$(id -u):$(id -g)" complete-rpms complete-srpms
           if [[ -d base-rpms ]]; then
             docker run --rm --env FEDORA_RELEASE -v "$PWD:/src" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
                 dnf install -y rpm python3 >/dev/null
@@ -272,13 +272,8 @@ jobs:
           set -euo pipefail
           mkdir candidate
           mv complete-rpms candidate/
-          mkdir -p candidate/srpms candidate/manifests candidate/builds
-          # Copy the source RPMs that exist: most packages have a .src.rpm and
-          # no .nosrc.rpm, and a cp of an unmatched pattern fails.
-          shopt -s nullglob
-          srpms=(input-build/srpms/*.{src,nosrc}.rpm)
-          (( ${#srpms[@]} == 0 )) || cp -- "${srpms[@]}" candidate/srpms/
-          shopt -u nullglob
+          mv complete-srpms candidate/srpms
+          mkdir -p candidate/manifests candidate/builds
           cp input-build/manifests/*.json candidate/manifests/
           cp build-[0-9]*.json candidate/builds/
           tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cf candidate.tar -C candidate .

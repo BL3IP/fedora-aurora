@@ -2,7 +2,7 @@
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
-%global apfs_commit 0980efb318d140ba7904ba72ae38c1d6a6d9f1e9
+%global apfs_commit ceffd9e0f3ac4c07498fd773531749d392705839
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -225,7 +225,7 @@ fi
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-72.aurora
 - Update linux rtb-1 pin to fabc832758e9 (includes HDMI S2R #6760/#6765,
   J873g USB hub #6759, CLPC/PMP DT warnings #6794, ZA ptrace #6777, SME #6775).
-- Build apfs.ko from aurora-silicon/apfs 0980efb3 with the kernel, install it
+- Build apfs.ko from aurora-silicon/apfs ceffd9e0 with the kernel, install it
   in /usr/lib/modules/<release>/extra signed with the build's key, and refresh
   modules.dep so 'modprobe apfs' works on a stock install.
 

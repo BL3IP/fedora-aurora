@@ -1,25 +1,25 @@
 %global debug_package %{nil}
-%global commit a50b4a4c0409af57336935e3d7b46594c9d276a1
+%global commit 11f47bfdc777da4dbbc44524ffe83883099c4c5e
 # Label Stage 2 as the tagged release, so update-aura can order it above b21.2.
-%global release_tag v1.0.0b21.3
+%global release_tag v1.0.0b23
 # Isolate the Stage 1 build and its tools even when the release pins match.
-%global stage1_commit 4dbe902be7f3acf7f17b06449001354798955908
+%global stage1_commit 11f47bfdc777da4dbbc44524ffe83883099c4c5e
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
 # moves the kernel into the CTXR window, so it requires a kernel built with
 # CONFIG_ARM64_CTXR_EXECMEM, which kernel-aurora-core provides as aurora-ctxr-execmem.
 %global monitor_free 1
 Name: aura
-Version: 1.0.0~b21
-Release: 5%{?dist}
+Version: 1.0.0~b23
+Release: 1%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
 Source0: aura-%{commit}.tar.gz
 Source1: aura-stage1-%{stage1_commit}.tar.gz
-Source2: aura-1.0.0b21-stage1.zip
-%global stage1_raw_sha256 b10b4107eaca37b9c70f19d5a44bfd387c735b665aef5b9882fc8217b7dbef62
-%global stage1_macho_sha256 52059aa20ebf7238b2d898d428cedaec9505c5fd60af17bdfad99ae547cd83c3
-%global stage1_boot_macho_sha256 d30e176158fc5c0ff8a4a4bd38a7585f70ca67a63224d24388e57e8680a5a95d
+Source2: aura-1.0.0b23-stage1.zip
+%global stage1_raw_sha256 c127a22605d6e6d1173fbab5f17e7006d8ec7c826216a6377c8ec5753204b5fe
+%global stage1_macho_sha256 ee6b7a511ab14384f2b03c2991da1f6f3c57c4d46b5c857f2237e2e49d679cf3
+%global stage1_boot_macho_sha256 ba4e99ca191dae351fb81d3ac30743b3e04edc9e4bc032575d2ed1de9a03b7d2
 ExclusiveArch: aarch64
 BuildRequires: clang llvm lld rust rust-src cargo make python3
 Provides: m1n1 = 1.6.1
@@ -35,7 +35,7 @@ Requires: aurora-ctxr-execmem
 Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n aura-a50b4a4c0409af57336935e3d7b46594c9d276a1
+%autosetup -n aura-11f47bfdc777da4dbbc44524ffe83883099c4c5e
 mkdir -p ../stage1-src
 tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
 rm -rf ../stage1-release
@@ -106,6 +106,9 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 %{_datadir}/aura/
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b23-1
+- Update Aura Stage 1 (common + secure) and Stage 2 to v1.0.0b23 (11f47bfd).
+
 * Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b21-5
 - Build Stage 2 from the v1.0.0b21.3 tag (a50b4a4c0409, the aura#894 merge;
   same tree as the tested 0efe389f): the 27.2 GPU handoff for

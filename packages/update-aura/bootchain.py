@@ -9,6 +9,7 @@ Stage 2 is written only to the file this boot shows Stage 1 loads, and never
 with an aura older than the running Stage 2 (fedora-aurora#452).
 """
 import argparse
+from contextlib import contextmanager
 import errno
 import functools
 import glob
@@ -31,6 +32,10 @@ from datetime import datetime, timezone
 
 class Refused(RuntimeError):
     pass
+
+
+class UnsafeBackup(Refused):
+    """Leave the live image and all recovery evidence in place."""
 
 
 NETLINK_KOBJECT_UEVENT = 15
@@ -397,7 +402,8 @@ def sync_dir(path):
         os.close(fd)
 
 
-def replace_file(path, data):
+@contextmanager
+def staged_file(path, data):
     """Same-directory staging; exceptions never expose a partially written file."""
     fd, name = tempfile.mkstemp(prefix=f'.{path.name}.', dir=path.parent)
     staged = Path(name)
@@ -409,10 +415,15 @@ def replace_file(path, data):
             os.fsync(stream.fileno())
         if hashlib.sha256(staged.read_bytes()).digest() != hashlib.sha256(data).digest():
             raise Refused(f'failed read-back of {staged}')
-        os.replace(staged, path)
-        sync_dir(path.parent)
+        yield staged
     finally:
         staged.unlink(missing_ok=True)
+
+
+def replace_file(path, data):
+    with staged_file(path, data) as staged:
+        os.replace(staged, path)
+        sync_dir(path.parent)
 
 
 def grub_vercmp(a, b):
@@ -495,6 +506,7 @@ class Update:
 
     def __init__(self, root=Path('/'), env=None, allow_downgrade=False):
         self.root = Path(root)
+        self.pin_notice_sent = False
         self.env = os.environ if env is None else env
         self.allow_downgrade = bool(allow_downgrade)
         self.action = self.env.get('AURORA_KERNEL_ACTION', 'refresh')
@@ -1270,19 +1282,35 @@ class Update:
     def pin_target(self, target):
         return self.esp_relative(target) == 'm1n1/boot-ctxr.bin'
 
-    def pin_capability(self, image):
+    def pin_capability(self, image, *, required=False):
         prop = self.path('/proc/device-tree/chosen/aurora,stage1-ctxr-pin')
         version, aura = self.stage1_version()
-        if (not prop.is_file() or prop.read_bytes() != b'v1\0'
+        try:
+            capability = prop.read_bytes()
+        except FileNotFoundError:
+            if required or prop.is_symlink():
+                raise Refused('missing CTXR pin capability')
+            capability = None
+        if (capability not in (None, b'v1\0')
                 or (aura_release(version, aura) or ()) < RECORDING_STAGE1
                 or self.stage1_loaded() != {loaded_digest(image)}):
-            raise Refused('missing CTXR pin capability or wrong Stage 1 measurement')
+            raise Refused('invalid CTXR pin capability or wrong Stage 1 measurement')
+        if capability is None:
+            if not self.pin_notice_sent:
+                print('update-aura: Stage 1 lacks CTXR pin support, skipping pin publication', file=sys.stderr)
+                self.pin_notice_sent = True
+            return False
+        return True
 
     @staticmethod
     def file_hash(path):
-        if path.is_symlink() or (path.exists() and not path.is_file()):
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            return None
+        if not stat.S_ISREG(mode):
             raise Refused(f'unsafe CTXR file: {path}')
-        return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+        return hashlib.sha256(path.read_bytes()).hexdigest()
 
     def pin_move(self, source, dest):
         # Never overwrite a late owner. FAT does not support link(2).
@@ -1313,11 +1341,17 @@ class Update:
             if len(measured) != 1 or measured[0] not in {hashlib.sha256(tree).digest() for tree in trees}:
                 raise Refused('missing, ambiguous or mismatched CTXR device tree measurement')
 
-    def publish_ctxr(self, paths, details, attempt, payload, previous):
-        target, candidate, receipt, marker, relative = paths
-        backup, older = self.backup_paths(target)
-        pin, temp = target.parent / 'ctxr.pin', target.parent / 'ctxr.tmp'
-        self.pin_capability(payload)
+    def verify_ctxr_backup(self, backup, saved, details):
+        try:
+            current = self.file_hash(backup)
+            rotated = self.file_hash(saved)
+        except (OSError, Refused) as error:
+            raise UnsafeBackup(f'cannot verify CTXR rollback files: {error}') from error
+        if current != details['previous_sha256'] or rotated != details['backup_sha256']:
+            raise UnsafeBackup('CTXR backup changed, preserve files for recovery')
+
+    def prepare_ctxr(self, backup, details, attempt, payload, previous):
+        supported = self.pin_capability(payload)
         self.verify_ctxr_selection(details, payload, trial_boot=True)
         digest = hashlib.sha256(previous).digest()
         if (not previous or max(len(previous), len(payload)) > 16 * 1024 * 1024
@@ -1326,6 +1360,13 @@ class Update:
                 or attempt != self.attempts() / details['sha256']
                 or 'backup_sha256' not in details or self.file_hash(backup) != details['backup_sha256']):
             raise Refused('CTXR parent or backup changed')
+        return supported
+
+    def publish_ctxr(self, paths, details, attempt, payload, previous):
+        target, candidate, receipt, marker, relative = paths
+        backup, older = self.backup_paths(target)
+        pin, temp = target.parent / 'ctxr.pin', target.parent / 'ctxr.tmp'
+        digest = hashlib.sha256(previous).digest()
         with temp.open('xb', buffering=0) as stream:
             if stream.write(digest) != len(digest):
                 raise Refused('short CTXR pin write')
@@ -1420,7 +1461,7 @@ class Update:
         live, saved, rotated, trial = map(self.file_hash, (target, backup, older, candidate))
         if live != before and saved != before:
             raise Refused('CTXR rollback missing')
-        self.pin_capability((target if live == before else backup).read_bytes())
+        self.pin_capability((target if live == before else backup).read_bytes(), required=True)
         if recorded == dict(details, result='committed'):
             self.finish_ctxr(paths, details)
             return
@@ -1988,9 +2029,13 @@ class Update:
         self.sanity()
         previous = target.read_bytes()
         backup, saved = self.backup_paths(target)
-        if self.pin_target(target):
+        ctxr = self.pin_target(target)
+        # Without a pin-aware loader use the ordinary backup and rename
+        # transaction, retaining the CTXR measurement and receipt checks.
+        if ctxr and self.prepare_ctxr(backup, details, attempt, payload, previous):
             return self.publish_ctxr(self.trial_paths(), details, attempt, payload, previous)
         rotating = backup.is_file()
+        backup_installed = False
         published = False
         if rotating:
             # Keep the old inode until commit. Rollback needs no space for another copy.
@@ -1998,8 +2043,15 @@ class Update:
         try:
             if rotating:
                 sync_dir(backup.parent)
-            replace_file(backup, previous)
+            with staged_file(backup, previous) as staged:
+                os.replace(staged, backup)
+                # A directory sync error can occur after a successful rename.
+                backup_installed = True
+                sync_dir(backup.parent)
             self.flush_esp()
+            if ctxr:
+                self.verify_ctxr_backup(backup, saved, details)
+                self.verify_ctxr_selection(details, payload, trial_boot=True)
             # Same-directory rename publishes exactly the verified trial file.
             os.replace(candidate, target)
             published = True
@@ -2007,25 +2059,54 @@ class Update:
             self.flush_esp()
             if hashlib.sha256(target.read_bytes()).hexdigest() != details['sha256']:
                 raise Refused('committed Stage 2 read-back sha256 mismatch')
+            if ctxr:
+                self.verify_ctxr_backup(backup, saved, details)
+                self.verify_ctxr_selection(details, payload, trial_boot=True)
             marker.unlink()
+        except UnsafeBackup:
+            # Even a transient read error leaves the rollback image uncertain.
+            raise
         except (OSError, Refused, subprocess.SubprocessError):
+            if ctxr and not backup_installed:
+                # No new fallback was installed. Only undo our rotation if
+                # the live image and both backup names still match this phase.
+                if (self.file_hash(target) != details['previous_sha256']
+                        or self.file_hash(backup) is not None
+                        or self.file_hash(saved) != details['backup_sha256']):
+                    raise UnsafeBackup('CTXR rotation changed, preserve files for recovery')
+                if rotating:
+                    os.replace(saved, backup)
+                    sync_dir(backup.parent)
+                    self.flush_esp()
+                raise
+            if ctxr:
+                # A failed flush can itself have damaged the fallback.
+                self.verify_ctxr_backup(backup, saved, details)
             # Restore both original names before allocating any more ESP space.
             # A failed restore must leave the older backup in .prev.saved.
             if published:
                 os.replace(backup, target)
             if rotating:
                 os.replace(saved, backup)
+            elif ctxr and not published:
+                # The receipt records an absent backup. Before publication
+                # the new .prev is a duplicate, after it the restore above
+                # has already consumed .prev. Preserve unexpected files.
+                if self.file_hash(backup) == self.file_hash(target) == details['previous_sha256']:
+                    backup.unlink()
             try:
                 sync_dir(target.parent)
                 if published:
                     replace_file(candidate, payload)
-                    if not rotating:
+                    if not rotating and not ctxr:
                         replace_file(backup, previous)
             finally:
                 self.flush_esp()
             raise
         sync_dir(marker.parent)
         self.flush_esp()
+        if ctxr:
+            self.verify_ctxr_backup(backup, saved, details)
         if rotating:
             try:
                 saved.unlink()

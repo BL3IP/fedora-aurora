@@ -868,12 +868,251 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(self.ctxr.read_bytes(), signed)
         self.assertFalse(self.marker.exists())
 
-    def test_ctxr_protocol_required_before_arming(self):
+    def test_ctxr_without_pin_support(self):
         self.ctxr_setup()
         self.capability.unlink()
-        with self.assertRaisesRegex(bootchain.Refused, 'pin capability'):
+        with contextlib.redirect_stderr(io.StringIO()) as log:
+            self.assertEqual(bootchain.main(['--check'], self.root, self.env), 0)
             self.apply()
+            payload = self.candidate.read_bytes()
+            self.marker.write_bytes(b'spent\nm1n1/boot-ctxr.bin.next\n')
+            self.assertEqual(bootchain.main(['--retry'], self.root, self.env), 0)
+            self.ctxr_trial_boot()
+            with patch.object(bootchain.Update, 'publish_ctxr') as publish:
+                self.commit()
+                publish.assert_not_called()
+        self.assertIn('skipping pin publication', log.getvalue())
+        self.assertEqual(self.ctxr.read_bytes(), payload)
+        self.assertEqual(self.ctxr.with_suffix('.bin.prev').read_bytes(), b'GOOD-CTXR')
         self.assertFalse(self.marker.exists())
+
+    def test_ctxr_without_pin_restores_absent_backup_for_retry(self):
+        self.ctxr_setup()
+        self.capability.unlink()
+        self.apply()
+        self.ctxr_trial_boot()
+        payload = self.candidate.read_bytes()
+        backup = self.ctxr.with_suffix('.bin.prev')
+        for before_failure in (0, 1):
+            with self.subTest(successful_flushes=before_failure):
+                self.flush.side_effect = [None] * before_failure + [OSError('flush failed'), None]
+                with self.assertRaisesRegex(OSError, 'flush failed'):
+                    self.commit()
+                self.assertFalse(backup.exists())
+                self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR')
+                self.assertEqual(self.candidate.read_bytes(), payload)
+                self.assertTrue(self.marker.exists())
+        self.flush.side_effect = None
+        self.commit()
+        self.assertEqual(self.ctxr.read_bytes(), payload)
+        self.assertEqual(backup.read_bytes(), b'GOOD-CTXR')
+
+    def test_unpinned_ctxr_full_esp(self):
+        steps = ('create', 'write', 'file-sync', 'install', 'backup-sync', 'missing-at-sync',
+                 'flush-1', 'publish', 'publish-sync', 'flush-2', 'marker', 'marker-sync', 'flush-3',
+                 'ledger', 'changed-live', 'changed-backup', 'changed-saved')
+        for older in (False, True):
+            for step in steps + (('rotate', 'rotate-sync', 'cleanup') if older else ()):
+                with self.subTest(older=older, step=step):
+                    case = TrialTests()
+                    try:
+                        case.setUp()
+                        case.check_full_esp(older, step)
+                    finally:
+                        case.doCleanups()
+
+    def check_full_esp(self, older, step):
+        self.ctxr_setup()
+        self.capability.unlink()
+        backup = self.ctxr.with_suffix('.bin.prev')
+        saved = backup.with_suffix('.prev.saved')
+        if older:
+            backup.write_bytes(b'OLDER')
+        self.apply()
+        self.ctxr_trial_boot()
+        payload = self.candidate.read_bytes()
+        pending = self.attempt(payload).read_bytes()
+        self.flush.reset_mock()
+        fired = False
+
+        def fail(point):
+            nonlocal fired
+            if step == point and not fired:
+                fired = True
+                raise OSError(errno.ENOSPC, point)
+
+        replace, sync, unlink = os.replace, bootchain.sync_dir, Path.unlink
+
+        def rename(src, dst):
+            if dst == backup and not fired and step.startswith('changed-'):
+                paths = {'changed-live': self.ctxr, 'changed-backup': backup, 'changed-saved': saved}
+                paths[step].write_bytes(b'UNEXPECTED')
+                fail(step)
+            if dst == self.attempt(payload):
+                fail('ledger')
+            if dst in (saved, backup, self.ctxr):
+                fail({saved: 'rotate', backup: 'install', self.ctxr: 'publish'}[dst])
+            replace(src, dst)
+
+        def sync_directory(path):
+            if not self.marker.exists():
+                fail('marker-sync')
+            elif not self.candidate.exists():
+                fail('publish-sync')
+            elif backup.exists():
+                if step == 'missing-at-sync' and not fired:
+                    unlink(backup)
+                    fail(step)
+                fail('backup-sync')
+            else:
+                fail('rotate-sync')
+            sync(path)
+
+        def remove(path, *args, **kwargs):
+            if path == self.marker:
+                fail('marker')
+            if path == saved:
+                fail('cleanup')
+            unlink(path, *args, **kwargs)
+
+        self.flush.side_effect = lambda: fail(f'flush-{self.flush.call_count}')
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(os, 'replace', rename))
+            stack.enter_context(patch.object(bootchain, 'sync_dir', sync_directory))
+            stack.enter_context(patch.object(Path, 'unlink', remove))
+            for point, obj, name in [('create', tempfile, 'mkstemp'), ('file-sync', os, 'fsync')]:
+                if point == step:
+                    stack.enter_context(patch.object(obj, name, side_effect=lambda *a, **kw: fail(step)))
+            if step == 'write':
+                fdopen = os.fdopen
+
+                def full_stream(*args, **kwargs):
+                    stream = fdopen(*args, **kwargs)
+                    stream.write = lambda data: fail('write')
+                    return stream
+
+                stack.enter_context(patch.object(os, 'fdopen', full_stream))
+            if step in ('cleanup', 'ledger'):
+                self.commit()
+            elif step == 'missing-at-sync' or step.startswith('changed-'):
+                with self.assertRaises(bootchain.UnsafeBackup):
+                    self.commit()
+            else:
+                with self.assertRaises(OSError) as error:
+                    self.commit()
+                self.assertEqual(error.exception.errno, errno.ENOSPC)
+        self.assertTrue(fired)
+        if step in ('cleanup', 'ledger'):
+            self.assertFalse(self.marker.exists())
+            self.assertEqual(self.ctxr.read_bytes(), payload)
+            self.assertEqual(backup.read_bytes(), b'GOOD-CTXR')
+            if step == 'cleanup':
+                self.assertEqual(saved.read_bytes(), b'OLDER')
+            else:
+                self.assertEqual(self.attempt(payload).read_bytes(), pending)
+            return
+        self.assertEqual(self.attempt(payload).read_bytes(), pending)
+        if step.startswith('changed-'):
+            self.assertTrue(self.marker.exists())
+            self.assertEqual(self.candidate.read_bytes(), payload)
+            self.assertEqual(self.ctxr.read_bytes(), b'UNEXPECTED' if step == 'changed-live' else b'GOOD-CTXR')
+            self.assertEqual(backup.exists(), step == 'changed-backup')
+            if older or step == 'changed-saved':
+                self.assertEqual(saved.read_bytes(), b'UNEXPECTED' if step == 'changed-saved' else b'OLDER')
+            return
+        if step in ('marker-sync', 'flush-3'):
+            self.assertFalse(self.marker.exists())
+            self.assertEqual(self.ctxr.read_bytes(), payload)
+            self.assertEqual(backup.read_bytes(), b'GOOD-CTXR')
+        else:
+            self.assertTrue(self.marker.exists())
+            self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR')
+            self.assertEqual(self.candidate.read_bytes(), payload)
+        if step in ('missing-at-sync', 'marker-sync', 'flush-3'):
+            if older:
+                self.assertEqual(saved.read_bytes(), b'OLDER')
+            return
+        self.assertFalse(saved.exists())
+        self.assertEqual(backup.read_bytes() if backup.exists() else None, b'OLDER' if older else None)
+        self.flush.side_effect = None
+        self.commit()
+        self.assertEqual(self.ctxr.read_bytes(), payload)
+        self.assertEqual(backup.read_bytes(), b'GOOD-CTXR')
+        self.assertFalse(self.marker.exists())
+
+    def test_unpinned_ctxr_never_restores_a_damaged_backup(self):
+        for older in (False, True):
+            for slot in (1, 2, 3):
+                for fault in ('damage', 'damage-and-raise', 'read-error'):
+                    with self.subTest(older=older, slot=slot, fault=fault):
+                        case = TrialTests()
+                        try:
+                            case.setUp()
+                            case.check_damaged_backup(older, slot, fault)
+                        finally:
+                            case.doCleanups()
+
+    def check_damaged_backup(self, older, slot, fault):
+        self.ctxr_setup()
+        self.capability.unlink()
+        backup = self.ctxr.with_suffix('.bin.prev')
+        saved = backup.with_suffix('.prev.saved')
+        if older:
+            backup.write_bytes(b'OLDER')
+        self.apply()
+        payload = self.candidate.read_bytes()
+        self.ctxr_trial_boot()
+        self.flush.reset_mock()
+        read = Path.read_bytes
+        unreadable = False
+
+        def inject():
+            nonlocal unreadable
+            if self.flush.call_count == slot:
+                if fault == 'read-error':
+                    unreadable = True
+                else:
+                    backup.write_bytes(b'BAD-CTXR')
+                    if fault == 'damage-and-raise':
+                        raise OSError('flush failed')
+
+        def read_once(path):
+            nonlocal unreadable
+            if path == backup and unreadable:
+                unreadable = False
+                raise OSError('backup read failed')
+            return read(path)
+
+        self.flush.side_effect = inject
+        with patch.object(Path, 'read_bytes', read_once):
+            with self.assertRaises((OSError, bootchain.Refused)):
+                self.commit()
+        self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR' if slot == 1 else payload)
+        self.assertEqual(backup.read_bytes(), b'GOOD-CTXR' if fault == 'read-error' else b'BAD-CTXR')
+        if older:
+            self.assertEqual(saved.read_bytes(), b'OLDER')
+        self.assertEqual(self.marker.exists(), slot != 3)
+        self.assertNotIn('result', json.loads(self.attempt(payload).read_bytes()))
+
+    def test_ctxr_without_pin_still_checks_trial(self):
+        self.ctxr_setup()
+        self.capability.unlink()
+        self.apply()
+        self.ctxr_trial_boot()
+        self.measure_ctxr(self.ctxr)
+        with self.assertRaisesRegex(bootchain.Refused, 'measurement'):
+            self.commit()
+        self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR')
+        self.assertTrue(self.marker.exists())
+
+    def test_ctxr_malformed_pin_capability(self):
+        self.ctxr_setup()
+        for value in (b'', b'v1', b'v1\0\0', b'v2\0'):
+            with self.subTest(value=value):
+                self.capability.write_bytes(value)
+                with self.assertRaisesRegex(bootchain.Refused, 'pin capability'):
+                    self.apply()
+                self.assertFalse(self.marker.exists())
 
     def test_ctxr_pin_blocks_mutation_and_guard(self):
         self.ctxr_setup()
@@ -908,7 +1147,10 @@ class TrialTests(unittest.TestCase):
         args = ['--recover-ctxr']
         for options in (['--commit'], ['--allow-downgrade'], args):
             self.assertEqual(bootchain.main(args + options, self.root, self.env), 1)
+        self.capability.unlink()
+        self.assertEqual(bootchain.main(args, self.root, self.env), 1)
         self.assertTrue(pin.exists())
+        self.capability.write_bytes(b'v1\0')
         self.assertEqual(bootchain.main(args, self.root, self.env), 0)
         self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR')
         self.assertEqual(self.candidate.read_bytes(), payload)

@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 23%{?dist}.aurora
+Release: 24%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -175,6 +175,9 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/sysconfig/update-aura
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-24
+- Publish CTXR rollback pins only when Stage 1 advertises support.
+
 * Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 20261124-23
 - Name every kernel without device trees in one refusal, with the command
   that clears each (remove its package, kernel-install remove an unowned one,

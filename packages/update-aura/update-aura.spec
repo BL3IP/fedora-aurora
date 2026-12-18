@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 24%{?dist}.aurora
+Release: 25%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -19,6 +19,7 @@ Source11: aurora-stage2-guard.timer
 Source12: kernel-install-repair
 Source13: mount-system-esp.sh
 Source14: aurora-kernel-install-repair.service
+Source15: aurora-upgrade-offer.sh
 Provides: aurora-stage2-ctxr-slot = 1
 Provides: update-m1n1 = %{version}-%{release}
 Obsoletes: update-m1n1 < %{version}
@@ -27,6 +28,7 @@ BuildRequires: python3 dtc coreutils systemd-rpm-macros
 %{?systemd_requires}
 Requires: bash coreutils dtc gzip python3 util-linux
 Requires: aura uboot-aurora grubby
+Requires: aurora-stub-tools >= 0.1.0
 Requires(pre): rpm
 
 %description
@@ -65,6 +67,7 @@ install -Dm644 %{SOURCE9} %{buildroot}%{_presetdir}/90-aurora-stage2.preset
 # bootchain.py hands each Stage 2 to "aurora-secboot stage2 hook"; aurora-secboot stage1 build --enforce
 # looks for this marker before it builds a Stage 1 that refuses unsigned Stage 2s.
 install -Dm644 /dev/null %{buildroot}%{_datadir}/aurora/stage2-sign-hook
+install -Dm644 %{SOURCE15} %{buildroot}%{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %pre
 # The old RPM's removal disables its units. Record their enablement before
@@ -137,6 +140,39 @@ if [ -d /run/systemd/system ]; then
 else
     %{_libexecdir}/aurora/kernel-install-repair || :
 fi
+if [ ! -e /var/lib/aurora-stub/offer-deferred ]; then
+    os_fw=""
+    for f in /proc/device-tree/chosen/asahi,os-fw-version /proc/device-tree/chosen/os-fw-version; do
+        if [ -r "$f" ]; then
+            os_fw=$(tr -d '\0\r\n' < "$f" 2>/dev/null || :)
+            [ -n "$os_fw" ] && break
+        fi
+    done
+    if [ -n "$os_fw" ]; then
+        case "$os_fw" in
+            27.[2-9]*|2[8-9].*|[3-9][0-9].*)
+                s1=""
+                for f in /proc/device-tree/chosen/aurora,aura-stage1-version /proc/device-tree/chosen/aura-stage1-version; do
+                    if [ -r "$f" ]; then
+                        s1=$(tr -d '\0\r\n' < "$f" 2>/dev/null || :)
+                        [ -n "$s1" ] && break
+                    fi
+                done
+                case "$s1" in
+                    *1.0.0b2[3-9]*|*1.0.0b[3-9][0-9]*|*1.0.0-rc*|*1.0.0|*1.[1-9]*|*[2-9].*) ;;
+                    *)
+                        echo "Aurora Linux Stage 1 upgrade available (${s1:-unknown} -> Aura v1.0.0b23 beta pair)."
+                        echo "Nothing runs automatically. When ready, run: sudo aurora-stub upgrade-aura"
+                        ;;
+                esac
+                ;;
+            *)
+                echo "Aurora Linux boot upgrade available (macOS $os_fw -> 27.2 + Aura v1.0.0b23 beta Stage 1 & Stage 2)."
+                echo "Nothing runs automatically. When ready, run: sudo aurora-stub upgrade-stub"
+                ;;
+        esac
+    fi
+fi
 
 %transfiletriggerin -- /usr/lib/aurora-boot /etc/aura.conf /usr/lib/m1n1 /usr/lib64/m1n1 /usr/share/uboot/apple_m1 /etc/m1n1.conf
 AURORA_RPM_BOOT_INPUT=1 %{_sbindir}/update-aura
@@ -173,8 +209,14 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/kernel/install.d/10-devicetree.install
 %{_kernel_install_dir}/15-update-aura.install
 %config(noreplace) %{_sysconfdir}/sysconfig/update-aura
+%config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-25
+- Require aurora-stub-tools >= 0.1.0 so regular updates pull the one-shot
+  upgrade tools, ship the read-only deferrable /etc/profile.d/aurora-upgrade-offer.sh
+  reminder, and print a non-forced upgrade offer in %%posttrans on eligible Macs.
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-24
 - Publish CTXR rollback pins only when Stage 1 advertises support.
 

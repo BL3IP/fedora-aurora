@@ -828,7 +828,6 @@ class Recipes(unittest.TestCase):
         def render(script, root, legacy):
             return (
                 script.replace('/run/systemd/system', str(root / 'no-systemd'))
-                .replace('/run/update-aura', str(root / 'run-update-aura'))
                 .replace('/etc/sysconfig/.update-m1n1.aurora-migrate', str(root / 'etc/sysconfig/.update-m1n1.aurora-migrate'))
                 .replace('/etc/sysconfig/update-m1n1', str(legacy))
                 .replace('%{_libexecdir}', str(root / 'libexec'))
@@ -842,7 +841,12 @@ class Recipes(unittest.TestCase):
             (root / 'bin').mkdir()
             (root / 'libexec/aurora').mkdir(parents=True)
             (root / 'bin/rpm').write_text(f'#!/bin/sh\nexit {0 if legacy_rpm_installed else 1}\n')
-            (root / 'bin/systemctl').write_text('#!/bin/sh\nexit 0\n')
+            (root / 'bin/systemctl').write_text(
+                f'#!/bin/sh\n'
+                f'if [ "$1" = is-enabled ]; then echo enabled; exit 0; fi\n'
+                f'echo "$*" >> "{root / "systemctl.log"}"\n'
+                f'exit 0\n'
+            )
             (root / 'libexec/aurora/kernel-install-repair').write_text('#!/bin/sh\nexit 0\n')
             for tool in (root / 'bin/rpm', root / 'bin/systemctl', root / 'libexec/aurora/kernel-install-repair'):
                 tool.chmod(0o755)
@@ -873,7 +877,6 @@ class Recipes(unittest.TestCase):
                 if has_prior:
                     rpmsave.write_text('OLD_BACKUP=1\n')
                 env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}')
-                # Run without -e to match RPM scriptlet execution.
                 r = subprocess.run(['sh', '-c', render(pre, root, legacy)], env=env, capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 if legacy_rpm and active_present:
@@ -881,7 +884,7 @@ class Recipes(unittest.TestCase):
                         legacy.rename(rpmsave)
                     else:
                         legacy.unlink()
-                r = subprocess.run(['sh', '-ec', render(posttrans, root, legacy)], env=env, capture_output=True, text=True)
+                r = subprocess.run(['sh', '-c', render(posttrans, root, legacy)], env=env, capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 if expect_active is None:
                     self.assertFalse(legacy.exists())
@@ -891,67 +894,92 @@ class Recipes(unittest.TestCase):
                     self.assertFalse(rpmsave.exists())
                 else:
                     self.assertEqual(rpmsave.read_text(), expect_rpmsave)
+                self.assertFalse((root / 'etc/sysconfig/.update-m1n1.aurora-migrate').exists())
 
-        # Retry after interruption BEFORE old RPM removes file (including loss of /run).
-        with self.subTest(case='retry_before_old_removal_with_run_wiped'), tempfile.TemporaryDirectory() as temporary:
+        # Interrupt %pre right after staging prior-rpmsave, BEFORE creating sysconfig-pending.
+        with self.subTest(case='interrupt_pre_before_pending_then_retry'), tempfile.TemporaryDirectory() as temporary:
             root = mk_root(temporary, legacy_rpm_installed=True)
             legacy = root / 'etc/sysconfig/update-m1n1'
             rpmsave = root / 'etc/sysconfig/update-m1n1.rpmsave'
+            mdir = root / 'etc/sysconfig/.update-m1n1.aurora-migrate'
+            mdir.mkdir(mode=0o700)
             legacy.write_text('MODIFIED_ACTIVE=1\n')
-            rpmsave.write_text('OLD_BACKUP=1\n')
+            (mdir / 'prior-rpmsave').write_text('OLD_BACKUP=1\n')
             env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}')
-            self.assertEqual(subprocess.run(['sh', '-ec', render(pre, root, legacy)], env=env).returncode, 0)
-            # Simulate reboot wiping /run before retry.
-            shutil.rmtree(root / 'run-update-aura', ignore_errors=True)
-            # Retry %pre, then RPM removes old file, then %posttrans runs.
-            self.assertEqual(subprocess.run(['sh', '-ec', render(pre, root, legacy)], env=env).returncode, 0)
+            # Retry %pre resumes incomplete preparation (creates sysconfig-pending + enabled-units).
+            self.assertEqual(subprocess.run(['sh', '-c', render(pre, root, legacy)], env=env).returncode, 0)
+            self.assertTrue((mdir / 'sysconfig-pending').is_file())
+            self.assertTrue((mdir / 'enabled-units').is_file())
             legacy.rename(rpmsave)
-            self.assertEqual(subprocess.run(['sh', '-ec', render(posttrans, root, legacy)], env=env).returncode, 0)
+            self.assertEqual(subprocess.run(['sh', '-c', render(posttrans, root, legacy)], env=env).returncode, 0)
             self.assertEqual(legacy.read_text(), 'MODIFIED_ACTIVE=1\n')
             self.assertEqual(rpmsave.read_text(), 'OLD_BACKUP=1\n')
+            self.assertFalse(mdir.exists())
 
-        # Retry after interruption AFTER old RPM removes file (including loss of /run).
-        with self.subTest(case='retry_after_old_removal_with_run_wiped'), tempfile.TemporaryDirectory() as temporary:
-            root = mk_root(temporary, legacy_rpm_installed=True)
-            legacy = root / 'etc/sysconfig/update-m1n1'
-            rpmsave = root / 'etc/sysconfig/update-m1n1.rpmsave'
-            legacy.write_text('MODIFIED_ACTIVE=1\n')
-            rpmsave.write_text('OLD_BACKUP=1\n')
-            env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}')
-            self.assertEqual(subprocess.run(['sh', '-ec', render(pre, root, legacy)], env=env).returncode, 0)
-            legacy.rename(rpmsave)
-            # Simulate reboot wiping /run and old package now gone before retry.
-            shutil.rmtree(root / 'run-update-aura', ignore_errors=True)
-            (root / 'bin/rpm').write_text('#!/bin/sh\nexit 1\n')
-            self.assertEqual(subprocess.run(['sh', '-ec', render(pre, root, legacy)], env=env).returncode, 0)
-            self.assertEqual(subprocess.run(['sh', '-ec', render(posttrans, root, legacy)], env=env).returncode, 0)
-            self.assertEqual(legacy.read_text(), 'MODIFIED_ACTIVE=1\n')
-            self.assertEqual(rpmsave.read_text(), 'OLD_BACKUP=1\n')
+        # Active destination occupied by file, directory, or dangling symlink: %posttrans fails,
+        # preserves retry state (pending, prior-rpmsave, enabled-units), and reinstall recovers all!
+        for conflict_kind in ('file', 'dir', 'dangling_symlink'):
+            with self.subTest(case=f'active_conflict_{conflict_kind}'), tempfile.TemporaryDirectory() as temporary:
+                root = mk_root(temporary, legacy_rpm_installed=True)
+                legacy = root / 'etc/sysconfig/update-m1n1'
+                rpmsave = root / 'etc/sysconfig/update-m1n1.rpmsave'
+                mdir = root / 'etc/sysconfig/.update-m1n1.aurora-migrate'
+                legacy.write_text('MODIFIED_ACTIVE=1\n')
+                rpmsave.write_text('OLD_BACKUP=1\n')
+                env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}')
+                self.assertEqual(subprocess.run(['sh', '-c', render(pre, root, legacy)], env=env).returncode, 0)
+                legacy.rename(rpmsave)
+                # Place conflict at active destination before %posttrans.
+                if conflict_kind == 'file':
+                    legacy.write_text('CONFLICT_FILE\n')
+                elif conflict_kind == 'dir':
+                    legacy.mkdir()
+                else:
+                    legacy.symlink_to('/nonexistent/conflict')
+                # Old package is now gone; %posttrans MUST fail and keep all retry state intact.
+                (root / 'bin/rpm').write_text('#!/bin/sh\nexit 1\n')
+                r = subprocess.run(['sh', '-c', render(posttrans, root, legacy)], env=env, capture_output=True, text=True)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertTrue((mdir / 'sysconfig-pending').is_file())
+                self.assertEqual((mdir / 'prior-rpmsave').read_text(), 'OLD_BACKUP=1\n')
+                self.assertTrue((mdir / 'enabled-units').is_file())
+                self.assertEqual(rpmsave.read_text(), 'MODIFIED_ACTIVE=1\n')
+                # Operator clears conflict and reinstalls -> %pre preserves state, %posttrans recovers all!
+                if conflict_kind == 'dir':
+                    legacy.rmdir()
+                else:
+                    legacy.unlink()
+                (root / 'systemctl.log').unlink(missing_ok=True)
+                self.assertEqual(subprocess.run(['sh', '-c', render(pre, root, legacy)], env=env).returncode, 0)
+                self.assertEqual(subprocess.run(['sh', '-c', render(posttrans, root, legacy)], env=env).returncode, 0)
+                self.assertEqual(legacy.read_text(), 'MODIFIED_ACTIVE=1\n')
+                self.assertEqual(rpmsave.read_text(), 'OLD_BACKUP=1\n')
+                self.assertFalse(mdir.exists())
+                sc_log = (root / 'systemctl.log').read_text()
+                self.assertIn('--no-reload enable aurora-stage2-commit.service', sc_log)
+                self.assertIn('--no-reload enable aurora-stage2-guard.timer', sc_log)
 
-        # Failed restore in %posttrans keeps BOTH copies and pending state intact; retry recovers.
+        # Failed restore in %posttrans keeps BOTH copies and retry state intact; retry recovers.
         with self.subTest(case='failed_restore_preserves_both_copies'), tempfile.TemporaryDirectory() as temporary:
             root = mk_root(temporary, legacy_rpm_installed=True)
             legacy = root / 'etc/sysconfig/update-m1n1'
             rpmsave = root / 'etc/sysconfig/update-m1n1.rpmsave'
-            prior = root / 'etc/sysconfig/.update-m1n1.aurora-migrate.rpmsave'
-            pending = root / 'etc/sysconfig/.update-m1n1.aurora-migrate.pending'
+            mdir = root / 'etc/sysconfig/.update-m1n1.aurora-migrate'
             legacy.write_text('MODIFIED_ACTIVE=1\n')
             rpmsave.write_text('OLD_BACKUP=1\n')
             env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}')
-            self.assertEqual(subprocess.run(['sh', '-ec', render(pre, root, legacy)], env=env).returncode, 0)
+            self.assertEqual(subprocess.run(['sh', '-c', render(pre, root, legacy)], env=env).returncode, 0)
             legacy.rename(rpmsave)
-            # Inject a failing mv during %posttrans.
             (root / 'bin/mv').write_text('#!/bin/sh\nexit 1\n')
             (root / 'bin/mv').chmod(0o755)
-            self.assertEqual(subprocess.run(['sh', '-ec', render(posttrans, root, legacy)], env=env).returncode, 0)
-            self.assertTrue(pending.exists())
+            r = subprocess.run(['sh', '-c', render(posttrans, root, legacy)], env=env, capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertTrue((mdir / 'sysconfig-pending').is_file())
             self.assertEqual(rpmsave.read_text(), 'MODIFIED_ACTIVE=1\n')
-            self.assertEqual(prior.read_text(), 'OLD_BACKUP=1\n')
-            # Remove failing mv -> retry recovers both files cleanly.
+            self.assertEqual((mdir / 'prior-rpmsave').read_text(), 'OLD_BACKUP=1\n')
             (root / 'bin/mv').unlink()
-            self.assertEqual(subprocess.run(['sh', '-ec', render(posttrans, root, legacy)], env=env).returncode, 0)
-            self.assertFalse(pending.exists())
-            self.assertFalse(prior.exists())
+            self.assertEqual(subprocess.run(['sh', '-c', render(posttrans, root, legacy)], env=env).returncode, 0)
+            self.assertFalse(mdir.exists())
             self.assertEqual(legacy.read_text(), 'MODIFIED_ACTIVE=1\n')
             self.assertEqual(rpmsave.read_text(), 'OLD_BACKUP=1\n')
 
@@ -965,7 +993,6 @@ class Recipes(unittest.TestCase):
             (root / 'bin/mv').write_text('#!/bin/sh\nexit 1\n')
             (root / 'bin/mv').chmod(0o755)
             env = dict(os.environ, PATH=f'{root / "bin"}:{os.environ["PATH"]}')
-            # Run without -e to match RPM scriptlet execution.
             r = subprocess.run(['sh', '-c', render(pre, root, legacy)], env=env, capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0)
             self.assertEqual(legacy.read_text(), 'MODIFIED_ACTIVE=1\n')

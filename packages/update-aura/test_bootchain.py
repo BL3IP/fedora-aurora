@@ -1180,6 +1180,87 @@ class TrialTests(unittest.TestCase):
         receipt = json.loads(self.candidate.with_name('boot.bin.next.json').read_text())
         self.assertEqual(receipt['sha256'], hashlib.sha256(candidate).hexdigest())
 
+    def test_ordinary_commit_requires_matching_stage1_measurement(self):
+        # 1. Recording Stage 1 (b23) with stale, missing, or conflicting measurement refuses before touching ESP.
+        self.trial_setup()
+        self.put('/proc/device-tree/chosen/aura,stage1-version', b'1.0.0b23\0')
+        self.put('/proc/device-tree/chosen/aurora,measure-0',
+                 f'stage1;0;next-stage;0;0;0;{hashlib.sha256(b"GOOD-STAGE2").hexdigest()}\0'.encode())
+        self.apply()
+        self.marker.write_bytes(b'spent\nm1n1/boot.bin.next\n')
+        self.put('/proc/device-tree/chosen/aurora,trial', b'm1n1/boot.bin.next\0')
+        self.sane()
+        # Stale measurement (old GOOD-STAGE2 instead of candidate) -> refused, ESP untouched.
+        with self.assertRaisesRegex(bootchain.Refused, 'measurement'):
+            self.commit()
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        self.assertFalse(self.target.with_name('boot.bin.prev').exists())
+        self.assertEqual(self.marker.read_bytes(), b'spent\nm1n1/boot.bin.next\n')
+
+        # Missing measurement on recording Stage 1 -> refused, ESP untouched.
+        (self.root / 'proc/device-tree/chosen/aurora,measure-0').unlink()
+        with self.assertRaisesRegex(bootchain.Refused, 'measurement'):
+            self.commit()
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        self.assertEqual(self.marker.read_bytes(), b'spent\nm1n1/boot.bin.next\n')
+
+        # Conflicting measurements -> refused, ESP untouched.
+        cand_body = bootchain.loaded_digest(self.candidate.read_bytes())
+        self.put('/proc/device-tree/chosen/aurora,measure-0',
+                 f'stage1;0;next-stage;0;0;0;{cand_body}\0'.encode())
+        self.put('/proc/device-tree/chosen/aurora,measure-1',
+                 f'stage1;0;next-stage;0;0;0;{hashlib.sha256(b"GOOD-STAGE2").hexdigest()}\0'.encode())
+        with self.assertRaisesRegex(bootchain.Refused, 'measurement'):
+            self.commit()
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        (self.root / 'proc/device-tree/chosen/aurora,measure-1').unlink()
+
+        # Matching measurement -> commits cleanly.
+        self.commit()
+        self.assertNotEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        self.assertFalse(self.marker.exists())
+
+        # 2. Signed candidate (AURSIGT1 trailer): full signed receipt hash AND loaded_digest body match.
+        self.tearDown()
+        self.setUp()
+        self.trial_setup()
+        self.put('/proc/device-tree/chosen/aura,stage1-version', b'1.0.0b23\0')
+        self.put('/proc/device-tree/chosen/aurora,measure-0',
+                 f'stage1;0;next-stage;0;0;0;{hashlib.sha256(b"GOOD-STAGE2").hexdigest()}\0'.encode())
+        signer = self.put(
+            '/usr/bin/aurora-secboot',
+            f'#!{sys.executable}\nimport struct, sys\n'
+            'data = open(sys.argv[3], "rb").read()\n'
+            'body_len = len(data)\n'
+            'trailer = b"aura_sigPAYLOAD" + struct.pack("<Q", body_len) + b"AURSIGT1"\n'
+            'open(sys.argv[4], "wb").write(data + trailer)\n'.encode(),
+        )
+        signer.chmod(0o755)
+        self.apply()
+        signed_payload = self.candidate.read_bytes()
+        body_digest = bootchain.loaded_digest(signed_payload)
+        full_digest = hashlib.sha256(signed_payload).hexdigest()
+        self.assertNotEqual(body_digest, full_digest)
+        self.marker.write_bytes(b'spent\nm1n1/boot.bin.next\n')
+        self.put('/proc/device-tree/chosen/aurora,trial', b'm1n1/boot.bin.next\0')
+        self.put('/proc/device-tree/chosen/aurora,measure-0',
+                 f'stage1;0;next-stage;0;0;0;{body_digest}\0'.encode())
+        self.sane()
+        self.commit()
+        self.assertEqual(hashlib.sha256(self.target.read_bytes()).hexdigest(), full_digest)
+
+        # 3. Legacy non-recording Stage 1 (< 1.0.0b12) keeps explicit exception when no measurement is present.
+        self.tearDown()
+        self.setUp()
+        self.trial_setup()
+        self.put('/proc/device-tree/chosen/aura,stage1-version', b'1.0.0b8\0')
+        self.apply()
+        self.marker.write_bytes(b'spent\nm1n1/boot.bin.next\n')
+        self.put('/proc/device-tree/chosen/aurora,trial', b'm1n1/boot.bin.next\0')
+        self.sane()
+        self.commit()
+        self.assertFalse(self.marker.exists())
+
     def test_only_empty_rpm_image_check_defers_until_first_kernel(self):
         def check(**env):
             return bootchain.main(['--check'], root=self.root, env=env)

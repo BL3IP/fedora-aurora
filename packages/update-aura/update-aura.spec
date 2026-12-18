@@ -70,41 +70,56 @@ install -Dm644 /dev/null %{buildroot}%{_datadir}/aurora/stage2-sign-hook
 install -Dm644 %{SOURCE15} %{buildroot}%{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %pre
-# The old RPM's removal disables its units. Record their enablement before
-# the transaction, and apply the new-package preset only on a fresh install.
-rm -f /run/update-aura/enabled-units
-migrate_pending=/etc/sysconfig/.update-m1n1.aurora-migrate.pending
-migrate_prior=/etc/sysconfig/.update-m1n1.aurora-migrate.rpmsave
-if [ ! -e "$migrate_pending" ] && [ ! -e "$migrate_prior" ] && [ ! -L "$migrate_prior" ]; then
-    if rpm -q --quiet update-m1n1 && [ -f /etc/sysconfig/update-m1n1 ]; then
-        if [ -e /etc/sysconfig/update-m1n1.rpmsave ] || [ -L /etc/sysconfig/update-m1n1.rpmsave ]; then
-            mv /etc/sysconfig/update-m1n1.rpmsave "$migrate_prior" || exit 1
-        fi
-        if ! : > "$migrate_pending"; then
-            if [ -e "$migrate_prior" ] || [ -L "$migrate_prior" ]; then
-                mv "$migrate_prior" /etc/sysconfig/update-m1n1.rpmsave || :
-            fi
-            exit 1
+# The old RPM's removal disables its units and moves modified legacy sysconfig
+# to .rpmsave. Keep all migration state in one persistent directory on the same
+# filesystem so interruptions, reboots, and retries never lose backups or unit
+# enablement. Publish the enablement snapshot last.
+migrate_dir=/etc/sysconfig/.update-m1n1.aurora-migrate
+migrate_pending="$migrate_dir/sysconfig-pending"
+migrate_prior="$migrate_dir/prior-rpmsave"
+migrate_units="$migrate_dir/enabled-units"
+
+if [ -e "$migrate_pending" ] || [ -e "$migrate_prior" ] || [ -L "$migrate_prior" ]; then
+    # Resume incomplete preparation if an earlier %pre was interrupted after
+    # staging prior-rpmsave and before creating sysconfig-pending.
+    if [ ! -f "$migrate_pending" ]; then
+        if [ -f /etc/sysconfig/update-m1n1 ] || [ -f /etc/sysconfig/update-m1n1.rpmsave ]; then
+            install -d -m 0700 "$migrate_dir" || exit 1
+            : > "$migrate_pending" || exit 1
         fi
     fi
+elif rpm -q --quiet update-m1n1 && [ -f /etc/sysconfig/update-m1n1 ]; then
+    install -d -m 0700 "$migrate_dir" || exit 1
+    if [ -e /etc/sysconfig/update-m1n1.rpmsave ] || [ -L /etc/sysconfig/update-m1n1.rpmsave ]; then
+        mv /etc/sysconfig/update-m1n1.rpmsave "$migrate_prior" || exit 1
+    fi
+    if ! : > "$migrate_pending"; then
+        if [ -e "$migrate_prior" ] || [ -L "$migrate_prior" ]; then
+            mv "$migrate_prior" /etc/sysconfig/update-m1n1.rpmsave || :
+        fi
+        exit 1
+    fi
 fi
-if rpm -q --quiet update-m1n1; then
-    install -d -m 0700 /run/update-aura
-    : > /run/update-aura/enabled-units
+
+if [ ! -f "$migrate_units" ] && rpm -q --quiet update-m1n1; then
+    install -d -m 0700 "$migrate_dir" || exit 1
+    tmp_units="$migrate_dir/enabled-units.tmp"
+    : > "$tmp_units" || exit 1
     for unit in aurora-stage2-commit.service aurora-stage2-guard.timer; do
         case "$(systemctl is-enabled "$unit" 2>/dev/null)" in
             enabled)
-                echo "enable $unit" >> /run/update-aura/enabled-units ;;
+                echo "enable $unit" >> "$tmp_units" || exit 1 ;;
             enabled-runtime)
-                echo "runtime $unit" >> /run/update-aura/enabled-units ;;
+                echo "runtime $unit" >> "$tmp_units" || exit 1 ;;
             not-found|'')
-                echo "preset $unit" >> /run/update-aura/enabled-units ;;
+                echo "preset $unit" >> "$tmp_units" || exit 1 ;;
         esac
     done
+    mv "$tmp_units" "$migrate_units" || exit 1
 fi
 
 %post
-if [ ! -f /run/update-aura/enabled-units ]; then
+if [ ! -f /etc/sysconfig/.update-m1n1.aurora-migrate/enabled-units ]; then
 %systemd_post aurora-stage2-commit.service aurora-stage2-guard.timer
 fi
 %systemd_post aurora-kernel-install-repair.service
@@ -125,33 +140,53 @@ fi
 # it runs here, as before. The marker keeps it due until a run succeeds, and
 # the unit runs at boot while it's there.
 %posttrans
-if [ -f /run/update-aura/enabled-units ]; then
+migrate_dir=/etc/sysconfig/.update-m1n1.aurora-migrate
+migrate_pending="$migrate_dir/sysconfig-pending"
+migrate_prior="$migrate_dir/prior-rpmsave"
+migrate_units="$migrate_dir/enabled-units"
+migrate_rc=0
+
+if [ -f "$migrate_pending" ]; then
+    # Preserve an administrator-modified legacy sysconfig that RPM moved aside;
+    # an unmodified /etc/sysconfig/update-m1n1 was deleted cleanly without .rpmsave.
+    # On occupied destinations or failed moves, keep retry state intact and fail.
+    if [ -f /etc/sysconfig/update-m1n1.rpmsave ] && [ ! -L /etc/sysconfig/update-m1n1.rpmsave ]; then
+        if [ -e /etc/sysconfig/update-m1n1 ] || [ -L /etc/sysconfig/update-m1n1 ]; then
+            echo "update-aura: cannot restore /etc/sysconfig/update-m1n1.rpmsave: /etc/sysconfig/update-m1n1 is occupied" >&2
+            migrate_rc=1
+        elif mv /etc/sysconfig/update-m1n1.rpmsave /etc/sysconfig/update-m1n1; then
+            rm -f "$migrate_pending"
+        else
+            migrate_rc=1
+        fi
+    elif [ -e /etc/sysconfig/update-m1n1.rpmsave ] || [ -L /etc/sysconfig/update-m1n1.rpmsave ]; then
+        echo "update-aura: cannot restore non-regular /etc/sysconfig/update-m1n1.rpmsave" >&2
+        migrate_rc=1
+    else
+        rm -f "$migrate_pending"
+    fi
+fi
+if [ "$migrate_rc" -eq 0 ] && [ ! -f "$migrate_pending" ] && { [ -e "$migrate_prior" ] || [ -L "$migrate_prior" ]; }; then
+    if [ -e /etc/sysconfig/update-m1n1.rpmsave ] || [ -L /etc/sysconfig/update-m1n1.rpmsave ]; then
+        echo "update-aura: cannot restore prior backup to /etc/sysconfig/update-m1n1.rpmsave: destination is occupied" >&2
+        migrate_rc=1
+    elif ! mv "$migrate_prior" /etc/sysconfig/update-m1n1.rpmsave; then
+        migrate_rc=1
+    fi
+fi
+if [ -f "$migrate_units" ]; then
     while read -r action unit; do
         case "$action" in
             enable|preset) systemctl --no-reload "$action" "$unit" || : ;;
             runtime) systemctl --no-reload --runtime enable "$unit" || : ;;
         esac
-    done < /run/update-aura/enabled-units
-    rm -f /run/update-aura/enabled-units
-fi
-migrate_pending=/etc/sysconfig/.update-m1n1.aurora-migrate.pending
-migrate_prior=/etc/sysconfig/.update-m1n1.aurora-migrate.rpmsave
-if [ -f "$migrate_pending" ]; then
-    # Preserve an administrator-modified legacy sysconfig that RPM moved aside;
-    # an unmodified /etc/sysconfig/update-m1n1 was deleted cleanly without .rpmsave.
-    # Keep the pending marker and staged backup intact if restoration fails.
-    if [ ! -e /etc/sysconfig/update-m1n1 ] && [ ! -L /etc/sysconfig/update-m1n1 ] && [ -f /etc/sysconfig/update-m1n1.rpmsave ]; then
-        if mv /etc/sysconfig/update-m1n1.rpmsave /etc/sysconfig/update-m1n1; then
-            rm -f "$migrate_pending"
-        fi
-    else
-        rm -f "$migrate_pending"
+    done < "$migrate_units"
+    if [ "$migrate_rc" -eq 0 ]; then
+        rm -f "$migrate_units"
     fi
 fi
-if [ ! -f "$migrate_pending" ] && { [ -e "$migrate_prior" ] || [ -L "$migrate_prior" ]; }; then
-    if [ ! -e /etc/sysconfig/update-m1n1.rpmsave ] && [ ! -L /etc/sysconfig/update-m1n1.rpmsave ]; then
-        mv "$migrate_prior" /etc/sysconfig/update-m1n1.rpmsave || :
-    fi
+if [ "$migrate_rc" -eq 0 ] && [ -d "$migrate_dir" ]; then
+    rmdir "$migrate_dir" 2>/dev/null || :
 fi
 mkdir -p /var/lib/update-aura && touch /var/lib/update-aura/repair-pending || :
 if [ -d /run/systemd/system ]; then
@@ -165,6 +200,7 @@ fi
 if [ -r %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh ]; then
     (AURORA_OFFER_FORCE=1 . %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh) || :
 fi
+exit "$migrate_rc"
 
 %transfiletriggerin -- /usr/lib/aurora-boot /etc/aura.conf /usr/lib/m1n1 /usr/lib64/m1n1 /usr/share/uboot/apple_m1 /etc/m1n1.conf
 AURORA_RPM_BOOT_INPUT=1 %{_sbindir}/update-aura

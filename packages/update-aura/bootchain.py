@@ -1994,6 +1994,39 @@ class Update:
         print(f'aurora-stage2-guard: trial {relative} was not committed; rebooting to the configured Stage 2', flush=True)
         subprocess.run(['systemctl', '--no-block', 'reboot'], check=True)
 
+    def verify_trial_measurement(self, payload, relative):
+        """Require a recording Stage 1's next-stage measurement to match `payload`.
+
+        The updater receipt proves the candidate on disk is unchanged, not which
+        bytes Stage 1 actually booted. A Stage 1 from aura 1.0.0b12 on measures
+        the loaded body (loaded_digest(payload)): reject missing, unreadable,
+        conflicting, or stale measurements before touching the ESP. Older
+        non-recording Stage 1s (below RECORDING_STAGE1) keep the explicit legacy
+        exception when no measurement is present.
+        """
+        version, aura = self.stage1_version()
+        release = aura_release(version, aura)
+        digests = self.stage1_loaded()
+        if not digests:
+            if release is not None and release >= RECORDING_STAGE1:
+                raise Refused(
+                    f'Stage 1 {version} records the Stage 2 it loads, but this boot has no '
+                    f'next-stage measurement for trial {relative}'
+                )
+            return
+        if len(digests) != 1 or '' in digests:
+            raise Refused(
+                f"this boot's Stage 1 next-stage measurement is unreadable or conflicting "
+                f'for trial {relative}'
+            )
+        digest, = digests
+        expected = loaded_digest(payload)
+        if digest != expected:
+            raise Refused(
+                f'Stage 1 measurement {digest[:12]} does not match trial candidate '
+                f'{relative} ({expected[:12]})'
+            )
+
     def commit(self):
         target, candidate, receipt, marker, relative = self.trial_paths()
         try:
@@ -2054,6 +2087,7 @@ class Update:
         if older:
             raise Refused('retained kernels now require an older DT ABI generation: ' + ', '.join(sorted(older)))
         self.sanity()
+        self.verify_trial_measurement(payload, relative)
         previous = target.read_bytes()
         backup, saved = self.backup_paths(target)
         ctxr = self.pin_target(target)

@@ -1,7 +1,7 @@
 %global commit e3cd2ed8b5f059b7c815fe4814878168666b9e39
 Name: aurora-audio
 Version: 4.1
-Release: 31%{?dist}
+Release: 32%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -149,6 +149,10 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-32
+- Extend 99-aurora-speaker-irq.conf to disable timer scheduling on wired
+  headphone playback PCM 0 (MCA Macs, J616, J813, J873; mirrors debian-aurora#204).
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-31
 - Refresh aurora-audio pin to aurora-silicon/asahi-audio e3cd2ed8b5 (asahi-audio#71: override libpipewire-module-rt via module.rt.args instead of duplicate context.modules entry, fixing asahi-audio#70).
 

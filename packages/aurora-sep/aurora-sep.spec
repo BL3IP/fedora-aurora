@@ -172,6 +172,19 @@ fi
 # The handoff is once per boot, so do not restart the loader on upgrade.
 %systemd_postun aurora-sep.timer aurora-sep.service aurora-sep-ready.service aurora-sep-identity-mirror.service aurora-touchid-setup.service aurora-sep-greeter-fingerprint.service
 
+%posttrans
+# The loader only attaches once. Repair a missing or stale mirror before
+# the first reboot with the new Stage 2, even if SEP already ran this boot.
+# The systemd file trigger can reload units after this scriptlet.
+if [ -d /run/systemd/system ]; then
+    for diag in /sys/bus/platform/devices/*.sep/diag/os_identity; do
+        [ -f "$diag" ] || continue
+        systemctl daemon-reload || exit 1
+        systemctl start aurora-sep-identity-mirror.service || exit 1
+        break
+    done
+fi
+
 %pre selinux
 %selinux_relabel_pre -s %{selinuxtype}
 

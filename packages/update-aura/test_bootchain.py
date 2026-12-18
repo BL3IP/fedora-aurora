@@ -3169,6 +3169,67 @@ class Stage1PathTests(unittest.TestCase):
         self.assertIsNone(bootchain.aura_tag(b'##m1n1_ver##v1.4.21\0'))
         self.assertIsNone(bootchain.aura_tag(b'##aura_ver##bad tag\0'))
 
+    def test_unorderable_running_aura_is_held_without_confirmation(self):
+        # An unorderable running Stage 2 (such as a dev-<sha> build) cannot be
+        # ordered against a different candidate and must hold until confirmed.
+        for running_aura in (True, False):
+            for candidate in ('1.0.0b20-gfaaeed17', '1.0.0b23', 'dev-111111111111', None):
+                with self.subTest(running_aura=running_aura, candidate=candidate):
+                    self.assertTrue(bootchain.aura_is_older(candidate, 'dev-8785b07e4bf4', running_aura=running_aura))
+            with self.subTest(running_aura=running_aura, same=True):
+                self.assertFalse(bootchain.aura_is_older('dev-8785b07e4bf4', 'dev-8785b07e4bf4', running_aura=running_aura))
+            with self.subTest(running_aura=running_aura, strict=True):
+                self.assertFalse(bootchain.aura_is_older('1.0.0b20-gfaaeed17', 'dev-8785b07e4bf4',
+                                                         running_aura=running_aura, hold_unorderable=False))
+        # Stock Asahi m1n1 semver on the legacy property and absent running version stay allowed.
+        for legacy in ('v1.4.21', '1.6.1', 'v1.4.21-10-gabcdef01', ''):
+            self.assertFalse(bootchain.aura_is_older('1.0.0b23', legacy, running_aura=False), legacy)
+
+    def test_unorderable_running_stage2_holds_trial_and_allows_explicit_override(self):
+        for prop in ('aurora,aura-stage2-version', 'asahi,m1n1-stage2-version'):
+            with self.subTest(prop=prop):
+                self.setUp()
+                self.setup()
+                self.loaded(self.target.read_bytes())
+                self.put(f'/proc/device-tree/chosen/{prop}', b'dev-8785b07e4bf4\0')
+                self.put('/usr/lib64/m1n1/m1n1.bin', b'AURA##aura_ver##1.0.0b20-gfaaeed17\0')
+                self.assert_kept(self.esp(), 'running Stage 2 dev-8785b07e4bf4 cannot be ordered')
+                # Environment variable cannot bypass the hold; only explicit --allow-downgrade does.
+                _, err = self.hook(AURORA_STAGE2_ALLOW_DOWNGRADE='1')
+                self.assertFalse(self.marker.exists())
+                self.assertIn('--allow-downgrade', err)
+                self.hook(allow_downgrade=True)
+                self.assertTrue(self.marker.read_bytes().startswith(b'armed\n'))
+
+    def test_unorderable_running_stage2_allows_same_aura_tag_for_input_updates(self):
+        self.setup()
+        self.loaded(self.target.read_bytes())
+        self.put('/proc/device-tree/chosen/aurora,aura-stage2-version', b'dev-8785b07e4bf4\0')
+        self.PACKAGED = b'AURA##aura_ver##dev-8785b07e4bf4\0'
+        self.put('/usr/lib64/m1n1/m1n1.bin', self.PACKAGED)
+        self.hook()
+        self.assert_armed()
+
+    def test_unorderable_running_stage2_holds_direct_replacement_and_withdraws_armed_trial(self):
+        # Direct replacement (non-trial Stage 1) also holds without --allow-downgrade.
+        self.setup('1.0.0b3')
+        self.loaded(self.target.read_bytes())
+        self.put('/proc/device-tree/chosen/aurora,aura-stage2-version', b'dev-8785b07e4bf4\0')
+        self.put('/usr/lib64/m1n1/m1n1.bin', b'AURA##aura_ver##1.0.0b20-gfaaeed17\0')
+        self.assert_kept(self.esp(), 'running Stage 2 dev-8785b07e4bf4 cannot be ordered')
+        # An armed trial with a different aura is withdrawn when an unorderable Stage 2 is running.
+        self.setUp()
+        self.setup()
+        self.loaded(self.target.read_bytes())
+        self.PACKAGED = b'AURA##aura_ver##1.0.0b20-gfaaeed17\0'
+        self.put('/usr/lib64/m1n1/m1n1.bin', self.PACKAGED)
+        self.hook()
+        self.assert_armed()
+        self.put('/proc/device-tree/chosen/aurora,aura-stage2-version', b'dev-8785b07e4bf4\0')
+        _, err = self.hook()
+        self.assertFalse(self.marker.exists())
+        self.assertIn('running Stage 2 dev-8785b07e4bf4 cannot be ordered', err)
+
 
 class DtbNodesTests(unittest.TestCase):
     @staticmethod

@@ -87,8 +87,21 @@ def aura_release(version, aura=False):
     return (*base, count or 0)
 
 
-def aura_is_older(candidate, running, running_aura=False):
-    """True when `candidate` is strictly older than `running`.
+def _unorderable_running_aura(running, running_aura=False):
+    """True when `running` names an Aura Stage 2 whose release order is unknown."""
+    if not running:
+        return False
+    if _aura_parts(running, aura=running_aura) is not None:
+        return False
+    # A plain semver on asahi,m1n1-stage2-version (e.g. v1.4.21, 1.6.1) is stock Asahi m1n1,
+    # not an unorderable Aura build.
+    if not running_aura and AURA_TAG.fullmatch(running):
+        return False
+    return True
+
+
+def aura_is_older(candidate, running, running_aura=False, *, hold_unorderable=True):
+    """True when `candidate` is strictly older than `running`, or `running` cannot be ordered.
 
     Compares the base release first. Within one base release, commit counts
     (-<N>-g<commit>) order counted post-tag builds against each other and above
@@ -96,10 +109,20 @@ def aura_is_older(candidate, running, running_aura=False):
     such as one built from an extracted source archive without git history) has
     unknown commit distance and is not treated as older than a counted build of
     the same base release.
+
+    When `hold_unorderable` is true and `running` names an Aura Stage 2 whose
+    version cannot be ordered (such as a `dev-<sha>` build) and differs from
+    `candidate`, return True so callers do not downgrade without confirmation.
+    An absent running version or a stock Asahi m1n1 version on the legacy
+    property (such as `v1.4.21`) is not treated as an unorderable Aura build.
     """
     old = _aura_parts(running, aura=running_aura)
+    if old is None:
+        if hold_unorderable and _unorderable_running_aura(running, running_aura=running_aura):
+            return candidate != running
+        return False
     new = _aura_parts(candidate or '', aura=True)
-    if old is None or new is None:
+    if new is None:
         return False
     old_base, old_count, old_uncounted = old
     new_base, new_count, new_uncounted = new
@@ -1114,12 +1137,16 @@ class Update:
         return f'Stage 1 loads {where}, not {relative}'
 
     def downgrade_hold(self, payload, target=None):
-        """Why `payload` would take the running Stage 2 back to an older aura or U-Boot, or None."""
+        """Why `payload` would take the running Stage 2 back to an older or unorderable aura or U-Boot, or None."""
         if self.allow_downgrade:
             return None
         running, aura = self.stage2_version()
         built = aura_tag(payload)
         if aura_is_older(built, running, running_aura=aura):
+            if _aura_parts(running, aura=aura) is None:
+                return (f"the running Stage 2 {running} cannot be ordered against the candidate's aura "
+                        f"{built or 'unknown'} "
+                        "(run 'sudo update-aura --allow-downgrade' once to allow it)")
             return (f"the candidate's aura {built} is older than the running Stage 2 {running} "
                     "(run 'sudo update-aura --allow-downgrade' once to allow it)")
         return self.uboot_downgrade_hold(payload, target)

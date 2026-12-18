@@ -72,15 +72,20 @@ install -Dm644 %{SOURCE15} %{buildroot}%{_sysconfdir}/profile.d/aurora-upgrade-o
 %pre
 # The old RPM's removal disables its units. Record their enablement before
 # the transaction, and apply the new-package preset only on a fresh install.
-rm -f /run/update-aura/enabled-units /run/update-aura/migrate-sysconfig /run/update-aura/prior-rpmsave
-if [ -f /etc/sysconfig/update-m1n1 ]; then
-    install -d -m 0700 /run/update-aura
-    if [ -e /etc/sysconfig/update-m1n1.rpmsave ] || [ -L /etc/sysconfig/update-m1n1.rpmsave ]; then
-        if mv -f /etc/sysconfig/update-m1n1.rpmsave /run/update-aura/prior-rpmsave; then
-            : > /run/update-aura/migrate-sysconfig
+rm -f /run/update-aura/enabled-units
+migrate_pending=/etc/sysconfig/.update-m1n1.aurora-migrate.pending
+migrate_prior=/etc/sysconfig/.update-m1n1.aurora-migrate.rpmsave
+if [ ! -e "$migrate_pending" ] && [ ! -e "$migrate_prior" ] && [ ! -L "$migrate_prior" ]; then
+    if rpm -q --quiet update-m1n1 && [ -f /etc/sysconfig/update-m1n1 ]; then
+        if [ -e /etc/sysconfig/update-m1n1.rpmsave ] || [ -L /etc/sysconfig/update-m1n1.rpmsave ]; then
+            mv /etc/sysconfig/update-m1n1.rpmsave "$migrate_prior" || exit 1
         fi
-    else
-        : > /run/update-aura/migrate-sysconfig
+        if ! : > "$migrate_pending"; then
+            if [ -e "$migrate_prior" ] || [ -L "$migrate_prior" ]; then
+                mv "$migrate_prior" /etc/sysconfig/update-m1n1.rpmsave || :
+            fi
+            exit 1
+        fi
     fi
 fi
 if rpm -q --quiet update-m1n1; then
@@ -129,19 +134,23 @@ if [ -f /run/update-aura/enabled-units ]; then
     done < /run/update-aura/enabled-units
     rm -f /run/update-aura/enabled-units
 fi
-if [ -f /run/update-aura/migrate-sysconfig ]; then
+migrate_pending=/etc/sysconfig/.update-m1n1.aurora-migrate.pending
+migrate_prior=/etc/sysconfig/.update-m1n1.aurora-migrate.rpmsave
+if [ -f "$migrate_pending" ]; then
     # Preserve an administrator-modified legacy sysconfig that RPM moved aside;
     # an unmodified /etc/sysconfig/update-m1n1 was deleted cleanly without .rpmsave.
-    if [ ! -f /etc/sysconfig/update-m1n1 ] && [ -f /etc/sysconfig/update-m1n1.rpmsave ]; then
-        mv -f /etc/sysconfig/update-m1n1.rpmsave /etc/sysconfig/update-m1n1 || :
-    fi
-    rm -f /run/update-aura/migrate-sysconfig
-fi
-if [ -e /run/update-aura/prior-rpmsave ] || [ -L /run/update-aura/prior-rpmsave ]; then
-    if [ ! -e /etc/sysconfig/update-m1n1.rpmsave ] && [ ! -L /etc/sysconfig/update-m1n1.rpmsave ]; then
-        mv -f /run/update-aura/prior-rpmsave /etc/sysconfig/update-m1n1.rpmsave || :
+    # Keep the pending marker and staged backup intact if restoration fails.
+    if [ ! -e /etc/sysconfig/update-m1n1 ] && [ ! -L /etc/sysconfig/update-m1n1 ] && [ -f /etc/sysconfig/update-m1n1.rpmsave ]; then
+        if mv /etc/sysconfig/update-m1n1.rpmsave /etc/sysconfig/update-m1n1; then
+            rm -f "$migrate_pending"
+        fi
     else
-        rm -f /run/update-aura/prior-rpmsave
+        rm -f "$migrate_pending"
+    fi
+fi
+if [ ! -f "$migrate_pending" ] && { [ -e "$migrate_prior" ] || [ -L "$migrate_prior" ]; }; then
+    if [ ! -e /etc/sysconfig/update-m1n1.rpmsave ] && [ ! -L /etc/sysconfig/update-m1n1.rpmsave ]; then
+        mv "$migrate_prior" /etc/sysconfig/update-m1n1.rpmsave || :
     fi
 fi
 mkdir -p /var/lib/update-aura && touch /var/lib/update-aura/repair-pending || :

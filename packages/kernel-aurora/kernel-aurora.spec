@@ -1,4 +1,4 @@
-%global commit b06c27f1b913f0993baccfb5a29d00a80d2e64f1
+%global commit 87d21ba70286a32ecef3ab0d64bebcfa9a997ac1
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 73%{?dist}.aurora
+Release: 74%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -222,6 +222,11 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Fri Dec 18 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-74
+- Pin linux rtb-1 at 87d21ba70286: linux#6805 (ADT wake-reasons and sleep-ssps),
+  linux#6827 (J813 WoWLAN s2idle MSI wake forwarding), and linux#6817 (Neo
+  external display H17P scanout / retirement), on top of b06c27f1 (SME off + apfs.ko).
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-73.aurora
 - Update linux rtb-1 pin to b06c27f1b913 (#6809 reverts #6775: SME stays
   off by default on Apple CPUs without SVE; opt in with id_aa64pfr1.sme=2).

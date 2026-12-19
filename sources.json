@@ -229,12 +229,12 @@
   },
   "kinfocenter": {
     "repository": "https://invent.kde.org/plasma/kinfocenter",
-    "commit": "08eff78fdd0f89fa9a21c6d7f33f4ff0021e68a7",
-    "version": "6.8.2",
-    "source_url": "https://download.kde.org/stable/plasma/6.8.2/kinfocenter-6.8.2.tar.xz",
-    "archive_root": "kinfocenter-6.8.2",
-    "archive_file": "kinfocenter-6.8.2.tar.xz",
-    "sha256": "2782ff66388124529a5dc4ecff28b4c69f2dec4c7658a35c205932cd64e06716"
+    "commit": "d3896473584bce73b3de3db8d4aab691342b8a80",
+    "version": "6.8.4",
+    "source_url": "https://download.kde.org/stable/plasma/6.8.4/kinfocenter-6.8.4.tar.xz",
+    "archive_root": "kinfocenter-6.8.4",
+    "archive_file": "kinfocenter-6.8.4.tar.xz",
+    "sha256": "42a806cf7c70a0c8c205d9a77664596f554c4003027a2718d2939057b51198a0"
   },
   "mesa-aurora-fex-guest": {
     "repository": "https://github.com/aurora-silicon/mesa",
@@ -683,12 +683,12 @@
   },
   "kwin": {
     "repository": "https://invent.kde.org/plasma/kwin",
-    "commit": "f130ab33c8e6f3b9d728aade87836086ae9a8ed4",
-    "version": "6.8.2",
-    "source_url": "https://download.kde.org/stable/plasma/6.8.2/kwin-6.8.2.tar.xz",
-    "archive_root": "kwin-6.8.2",
-    "archive_file": "kwin-6.8.2.tar.xz",
-    "sha256": "ea5e68d957c7d70abed97222a592d4445fda29129e20942658badd224ee138b4"
+    "commit": "0fc378024a1bc85c6105a347cba626e2e9051bb6",
+    "version": "6.8.4",
+    "source_url": "https://download.kde.org/stable/plasma/6.8.4/kwin-6.8.4.tar.xz",
+    "archive_root": "kwin-6.8.4",
+    "archive_file": "kwin-6.8.4.tar.xz",
+    "sha256": "f5aab060c861f0961b747585da631d7bd781052d5096335af2afbec535daad2b"
   },
   "aurora-diag": {
     "repository": "https://github.com/aurora-silicon/aurora-diag",

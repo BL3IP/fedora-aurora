@@ -237,11 +237,19 @@ class ReleaseTests(unittest.TestCase):
                         self.assertNotRegex(text, floor)
                         old = ('0', version, previous.replace('.fc45', '.fc44'))
                         self.assertGreaterEqual(evr.vercmp_evr(candidate, old), 0)
+                        if name == 'kwin':
+                            self.assertGreater(evr.vercmp_evr(candidate, ('0', '6.8.4', '3.fc44')), 0)
+                        elif name == 'kinfocenter':
+                            self.assertGreater(evr.vercmp_evr(candidate, ('0', '6.8.4', '1.fc44')), 0)
                         continue
                     self.assertRegex(text, floor)
                     self.assertGreater(evr.vercmp_evr(candidate, ('0', version, previous)), 0)
                     if name == 'gstreamer1-plugins-good':
                         self.assertGreater(evr.vercmp_evr(candidate, ('0', '1.28.9', '2.fc45')), 0)
+                    elif name == 'kwin':
+                        self.assertGreater(evr.vercmp_evr(candidate, ('0', '6.8.4', '3.fc45')), 0)
+                    elif name == 'kinfocenter':
+                        self.assertGreater(evr.vercmp_evr(candidate, ('0', '6.8.4', '2.fc45')), 0)
 
     def test_kernel_requires_the_avd_firmware_that_fits_the_t8122_sram_window(self):
         # linux#2586 maps the T8122 (M3) CM3 SRAM at +0x90000, which only the

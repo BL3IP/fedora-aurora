@@ -232,3 +232,159 @@ class BuildImportTests(unittest.TestCase):
         self.commit('changed Flatpak builder')
         with self.assertRaisesRegex(ValueError, 'build tooling changed'):
             self.run_import()
+
+    def test_parallel_provenance_verification_caches_jobs_and_fails_atomically(self):
+        import threading
+        recipe = self.repo / 'packages/second/second.spec'
+        recipe.parent.mkdir(parents=True)
+        recipe.write_text('Name: second\n')
+        out = self.artifacts / 'rpm-second/out'
+        records = []
+        for kind, filename in [('rpms', 'second-1-1.aarch64.rpm'), ('srpms', 'second-1-1.src.rpm')]:
+            target = out / kind / filename
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b'second native fixture')
+            records.append({'filename': filename, 'bytes': target.stat().st_size, 'sha256': module.digest(target)})
+        (out / 'manifests').mkdir()
+        (out / 'manifests/second.json').write_text(json.dumps({
+            'package': 'second', 'succeeded': True, 'architecture': 'aarch64',
+            'recipe_inputs': {'second.spec': module.digest(recipe)}, 'artifacts': records,
+        }))
+        self.commit('add second package')
+        self.metadata.update(
+            id=42, head_sha=self.git('rev-parse', 'HEAD'), head_branch='main',
+            status='completed', workflow_id=module.rpm_provenance.WORKFLOW_ID,
+        )
+        # Update example receipt for the same commit (its recipe_inputs didn't change).
+        provenance = module.rpm_provenance
+        jobs_payload = [{'jobs': [
+            {'id': 73, 'run_id': 42, 'run_attempt': 2, 'name': 'rpm (44, example)',
+             'status': 'completed', 'conclusion': 'success',
+             'runner_group_name': 'aurora-gcp-arm64', 'labels': ['aurora-gcp-arm64']},
+            {'id': 74, 'run_id': 42, 'run_attempt': 2, 'name': 'rpm (44, second)',
+             'status': 'completed', 'conclusion': 'success',
+             'runner_group_name': 'aurora-gcp-arm64', 'labels': ['aurora-gcp-arm64']},
+        ]}]
+        uri = 'https://github.com/aurora-silicon/fedora-aurora/actions/runs/42/attempts/2'
+        verified_lock = threading.Lock()
+        verified_names = []
+
+        def fake_verify(path, repository, commit, invocations):
+            with verified_lock:
+                verified_names.append(path.name)
+            return uri
+
+        with patch.object(provenance, 'attests', return_value=True), \
+                patch.object(provenance.lib, 'gh_api', return_value=jobs_payload) as gh_api, \
+                patch.object(provenance, 'verify_rpm', side_effect=fake_verify):
+            count = module.import_build(self.repo, self.metadata, self.artifacts, self.root / 'output',
+                                        'aurora-silicon/fedora-aurora', verify_provenance=True, verify_workers=4)
+        self.assertEqual(count, 2)
+        # The paginated jobs endpoint is queried once per run, not once per package.
+        self.assertEqual(gh_api.call_count, 1)
+        self.assertEqual(sorted(verified_names), [
+            'example-1-1.aarch64.rpm', 'example-1-1.src.rpm',
+            'second-1-1.aarch64.rpm', 'second-1-1.src.rpm',
+        ])
+        for pkg, job_id in (('example', 73), ('second', 74)):
+            published = json.loads((self.root / f'output/manifests/{pkg}.json').read_text())
+            self.assertEqual(list(published['gcp_provenance']['rpms'].keys()),
+                             [r['filename'] for r in published['artifacts']])
+            self.assertTrue(all(v['job_id'] == job_id for v in published['gcp_provenance']['rpms'].values()))
+
+        # A failing attestation in any worker aborts before writing anything to output.
+        def failing_verify(path, repository, commit, invocations):
+            if path.name.startswith('second-'):
+                raise ValueError('bad attestation')
+            return uri
+
+        failing_out = self.root / 'output-fail'
+        with patch.object(provenance, 'attests', return_value=True), \
+                patch.object(provenance.lib, 'gh_api', return_value=jobs_payload), \
+                patch.object(provenance, 'verify_rpm', side_effect=failing_verify):
+            with self.assertRaisesRegex(ValueError, 'bad attestation'):
+                module.import_build(self.repo, self.metadata, self.artifacts, failing_out,
+                                    'aurora-silicon/fedora-aurora', verify_provenance=True, verify_workers=4)
+        self.assertFalse(failing_out.exists())
+
+    def test_parallel_collect_cleans_up_archives_and_validates_digests(self):
+        import io
+        import zipfile
+        collect_spec = importlib.util.spec_from_file_location('collect_builds', ROOT / 'scripts/collect-builds.py')
+        collector = importlib.util.module_from_spec(collect_spec)
+        collect_spec.loader.exec_module(collector)
+
+        payloads = {}
+        digests = {}
+        for idx, pkg in enumerate(('alpha', 'beta'), start=101):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, 'w') as zf:
+                zf.writestr(f'out/manifests/{pkg}.json', json.dumps({'package': pkg}))
+            raw = buf.getvalue()
+            payloads[idx] = raw
+            digests[idx] = 'sha256:' + hashlib.sha256(raw).hexdigest()
+
+        plan = {
+            'schema': 1, 'action': 'publish', 'fedora': 44, 'head': 'a' * 40,
+            'runs': [{'run': 99, 'packages': ['alpha', 'beta']}],
+            'packages': {
+                'alpha': {'artifact': 101, 'digest': digests[101]},
+                'beta': {'artifact': 102, 'digest': digests[102]},
+            },
+        }
+        downloads = self.root / 'downloads'
+        downloads.mkdir()
+
+        def fake_api(endpoint, paginate=False):
+            if endpoint.endswith('/actions/runs/99'):
+                return {'id': 99, 'head_sha': 'a' * 40}
+            aid = int(endpoint.rsplit('/', 1)[1])
+            pkg = 'alpha' if aid == 101 else 'beta'
+            return {'id': aid, 'name': f'rpm-{pkg}', 'expired': False,
+                    'digest': digests[aid], 'workflow_run': {'id': 99}}
+
+        def fake_run(cmd, stdout=None, check=False):
+            aid = int(cmd[2].split('/artifacts/')[1].split('/')[0])
+            stdout.write(payloads[aid])
+
+        def fake_import(root, metadata, artifacts, output, repository, **kwargs):
+            self.assertTrue((artifacts / 'rpm-alpha/out/manifests/alpha.json').is_file())
+            self.assertTrue((artifacts / 'rpm-beta/out/manifests/beta.json').is_file())
+            return 2
+
+        with patch.object(collector.lib, 'git', return_value='a' * 40), \
+                patch.object(collector.lib, 'gh_api', side_effect=fake_api), \
+                patch.object(collector.subprocess, 'run', side_effect=fake_run), \
+                patch.object(collector.importer, 'import_build', side_effect=fake_import):
+            builds = collector.collect(plan, 'aurora-silicon/fedora-aurora', self.root / 'out',
+                                       downloads, fedora=44, workers=2)
+        self.assertEqual(len(builds), 1)
+        self.assertEqual(list(downloads.glob('*.zip')), [])
+
+        # Digest mismatch on one worker fails and leaves no stray .zip archive behind.
+        def bad_run(cmd, stdout=None, check=False):
+            aid = int(cmd[2].split('/artifacts/')[1].split('/')[0])
+            stdout.write(b'corrupted' if aid == 102 else payloads[aid])
+
+        with patch.object(collector.lib, 'git', return_value='a' * 40), \
+                patch.object(collector.lib, 'gh_api', side_effect=fake_api), \
+                patch.object(collector.subprocess, 'run', side_effect=bad_run):
+            with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+                collector.collect(plan, 'aurora-silicon/fedora-aurora', self.root / 'out2',
+                                  downloads, fedora=44, workers=2)
+        self.assertEqual(list(downloads.glob('*.zip')), [])
+
+    def test_auto_chain_rollout_is_opt_in_and_guards_non_testing_runs(self):
+        chain = (ROOT / '.github/workflows/auto-chain-rollout.yml').read_text()
+        publish = (ROOT / '.github/workflows/publish.yml').read_text()
+        images = (ROOT / '.github/workflows/images.yml').read_text()
+        self.assertEqual(chain.count("vars.AUTO_BUILD_IMAGES == 'true'"), 2)
+        self.assertIn('deploy / record', chain)
+        self.assertIn('deploy / images', chain)
+        self.assertIn('Publish the immutable Fedora ${{ inputs.fedora-release || \'44\' }} snapshot', publish)
+        self.assertIn('Publish the immutable Fedora (?<rel>44|45) snapshot', chain)
+        self.assertIn("Build the ${{ inputs.channel || 'testing' }} image using verified Fedora and Aurora repositories", images)
+        self.assertIn('Build the testing image using verified Fedora and Aurora repositories', chain)
+        self.assertIn('name: Attest Edge image proof', images)
+        self.assertIn('Attest Edge image proof', chain)
+        self.assertIn('edge_proof != skipped', chain)

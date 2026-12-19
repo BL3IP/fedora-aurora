@@ -5,7 +5,7 @@
 # usage: test-vendor-change <aurora-repos source dir>
 set -euo pipefail
 policies=${1:?aurora-repos source directory required}
-dnf install -y -q rpm-build createrepo_c >/dev/null
+dnf install -y -q --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build createrepo_c >/dev/null
 release=$(rpm --eval '%{fedora}')
 [[ $release == 44 || $release == 45 ]]
 # Check the shipped URL in the same real libdnf5 configuration used below.

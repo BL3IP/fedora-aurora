@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Accept native CI artifacts only when their build inputs match merged recipes."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -16,6 +17,7 @@ import rpm_provenance
 SHARED = fedoralib.SHARED
 # Recipes whose payload is x86 code for FEX guests are built on x86_64.
 X86_BUILDER = '# aurora-builder: x86_64'
+VERIFY_WORKERS = 8
 
 
 def digest(path):
@@ -28,7 +30,7 @@ def git(root, *args):
 
 
 def import_build(root, metadata, artifacts, output, repository, matching_only=False, packages=None, fedora=44,
-                 verify_provenance=False):
+                 verify_provenance=False, verify_workers=VERIFY_WORKERS):
     fedora = fedoralib.release(fedora)
     commit = metadata.get('head_sha', '')
     if (metadata.get('conclusion') != 'success' or metadata.get('head_repository', {}).get('full_name') != repository
@@ -48,8 +50,17 @@ def import_build(root, metadata, artifacts, output, repository, matching_only=Fa
                        if p.parents[2].name == fedoralib.artifact(p.stem, fedora))
     if not manifests:
         raise ValueError('The build has no package receipts')
+    jobs_cache = {}
+
+    def cached_api(endpoint, paginate=False):
+        key = (endpoint, paginate)
+        if key not in jobs_cache:
+            jobs_cache[key] = rpm_provenance.lib.gh_api(endpoint, paginate=paginate)
+        return jobs_cache[key]
+
     selected = []
-    accepted_receipts = []
+    staged = []
+    verify_tasks = []
     for receipt in manifests:
         data = json.loads(receipt.read_text())
         name = data.get('package', '')
@@ -78,8 +89,11 @@ def import_build(root, metadata, artifacts, output, repository, matching_only=Fa
         packaged = receipt.parents[1]
         inventory = data.get('artifacts', [])
         recorded = set()
-        evidence = {}
-        invocations = rpm_provenance.gcp_build_invocations(metadata, repository, name, fedora) if attested else {}
+        invocations = (
+            rpm_provenance.gcp_build_invocations(metadata, repository, name, fedora, api=cached_api)
+            if attested else {}
+        )
+        package_index = len(staged)
         for record in inventory:
             filename = record['filename']
             if Path(filename).name != filename or not filename.endswith('.rpm') or filename in recorded:
@@ -92,14 +106,45 @@ def import_build(root, metadata, artifacts, output, repository, matching_only=Fa
             if path.is_symlink() or not path.is_file() or path.stat().st_size != record['bytes'] or digest(path) != record['sha256']:
                 raise ValueError(f'CI artifact checksum mismatch: {filename}')
             if attested:
-                invocation = rpm_provenance.verify_rpm(path, repository, commit, invocations)
-                if invocation:
-                    evidence[filename] = {'sha256': record['sha256'], 'invocation_uri': invocation,
-                                          'job_id': invocations[invocation]}
+                verify_tasks.append((package_index, filename, path, record['sha256'], invocations))
             selected.append((path, output / kind / filename))
         actual = {p.name for kind in ('rpms', 'srpms') for p in (packaged / kind).glob('*.rpm')}
         if recorded != actual or not any(not n.endswith(('.src.rpm', '.nosrc.rpm')) for n in recorded) or not any(n.endswith(('.src.rpm', '.nosrc.rpm')) for n in recorded):
             raise ValueError('Incomplete CI artifact inventory')
+        staged.append((receipt, name, data))
+    if not staged:
+        raise ValueError('No native packages match the current merged inputs')
+    verified_by_package = [{} for _ in staged]
+    if verify_tasks:
+        max_workers = max(1, min(verify_workers, len(verify_tasks)))
+        if max_workers == 1:
+            results = [
+                rpm_provenance.verify_rpm(path, repository, commit, invocations)
+                for _, _, path, _, invocations in verify_tasks
+            ]
+        else:
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                futures = [
+                    pool.submit(rpm_provenance.verify_rpm, path, repository, commit, invocations)
+                    for _, _, path, _, invocations in verify_tasks
+                ]
+                results = []
+                for future in futures:
+                    try:
+                        results.append(future.result())
+                    except BaseException:
+                        for pending in futures:
+                            pending.cancel()
+                        raise
+        for (package_index, filename, _, sha256, invocations), invocation in zip(verify_tasks, results):
+            if invocation:
+                verified_by_package[package_index][filename] = {
+                    'sha256': sha256,
+                    'invocation_uri': invocation,
+                    'job_id': invocations[invocation],
+                }
+    accepted_receipts = []
+    for (receipt, name, data), evidence in zip(staged, verified_by_package):
         contents = receipt.read_bytes()
         if verify_provenance:
             # Only the Testing collector can vouch for a verified invocation.
@@ -111,8 +156,6 @@ def import_build(root, metadata, artifacts, output, repository, matching_only=Fa
                                           'run_id': metadata['id'], 'rpms': evidence}
             contents = (json.dumps(data, indent=2) + '\n').encode()
         accepted_receipts.append((receipt.name, contents))
-    if not accepted_receipts:
-        raise ValueError('No native packages match the current merged inputs')
     for source, target in selected:
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():

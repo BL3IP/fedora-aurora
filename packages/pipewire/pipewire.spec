@@ -1,6 +1,6 @@
 %global majorversion 1
 %global minorversion 6
-%global microversion 11
+%global microversion 12
 
 %global apiversion   0.3
 %global spaversion   0.2
@@ -71,10 +71,10 @@
 Name:           pipewire
 Summary:        Media Sharing Server
 Version:        %{majorversion}.%{minorversion}.%{microversion}
-# Fedora's release plus a suffix, so this sorts above the Fedora 1.6.9 build
-# it replaces (1.fc44 < 1.fc44.aurora5). Hold it with a versionlock: a newer
+# Fedora's release plus a suffix, so this sorts above the Fedora 1.6.12 build
+# it replaces (1.fc44 < 1.fc44.aurora1). Hold it with a versionlock: a newer
 # Fedora PipeWire would replace it and drop these patches.
-Release:        %{baserelease}%{?snapdate:.%{snapdate}git%{shortcommit}}%{?dist}.aurora6
+Release:        %{baserelease}%{?snapdate:.%{snapdate}git%{shortcommit}}%{?dist}.aurora1
 Vendor:         Aurora Silicon
 # PipeWire is generally MIT but includes plugins using libraries under other licenses.
 # See the module specific License for details.
@@ -87,7 +87,7 @@ Source0:        https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/%{ver
 %endif
 Source1:        pipewire.sysusers
 
-# Aurora patches on PipeWire 1.6.9.
+# Aurora patches on PipeWire 1.6.12.
 # AirPlay (RAOP) sender fixes:
 # A HomePod's 403 reply has no CSeq; it was dropped and the sink hung.
 Patch1000:      1000-module-raop-match-an-RTSP-reply-without-CSeq-to-the-.patch
@@ -1009,6 +1009,10 @@ systemctl --no-reload preset --global pipewire.socket >/dev/null 2>&1 || :
 %{_datadir}/pipewire/pipewire.conf.d/50-raop.conf
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 1.6.12-1.aurora1
+- Rebase onto Fedora's pipewire-1.6.12-1 (fixes CVE-2026-133004), retaining
+  all Aurora RAOP, filter-graph, ALSA, and impl-node patches (Patch1000-1016)
+
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.6.11-1.aurora6
 - impl-node: keep an async node's buffer slot parity when it moves to
   another driver, so the first quantum of a stream that starts the speaker

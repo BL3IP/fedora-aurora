@@ -134,7 +134,7 @@ jobs:
           git archive f4cde0d16e318007d2ba9ebd277a0d05064c1134 packages/fex-emu | tar -x -C "$RUNNER_TEMP/old"
           docker build -t aurora-fex-systemd:${{ matrix.release }} - <<'DOCKER'
           FROM registry.fedoraproject.org/fedora:${{ matrix.release }}
-          RUN dnf install -y systemd util-linux rpm-build createrepo_c python3 systemd-rpm-macros && dnf clean all
+          RUN dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 systemd util-linux rpm-build createrepo_c python3 systemd-rpm-macros && dnf clean all
           CMD ["/sbin/init"]
           DOCKER
           trap 'docker logs fex-guest > "$RUNNER_TEMP/proof/systemd.log" 2>&1; docker rm -f fex-guest' EXIT
@@ -175,7 +175,7 @@ jobs:
           git archive 329148458f3634528dadd5cd368c1c171235900d packages/fex-emu | tar -x -C "$RUNNER_TEMP/old"
           docker build -t aurora-fex-binfmt:${{ matrix.release }} - <<'DOCKER'
           FROM registry.fedoraproject.org/fedora:${{ matrix.release }}
-          RUN dnf install -y systemd util-linux rpm-build createrepo_c python3 systemd-rpm-macros gcc && dnf clean all
+          RUN dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 systemd util-linux rpm-build createrepo_c python3 systemd-rpm-macros gcc && dnf clean all
           CMD ["/sbin/init"]
           DOCKER
           trap 'docker logs fex-binfmt > "$RUNNER_TEMP/proof/systemd.log" 2>&1; docker rm -f fex-binfmt' EXIT
@@ -251,7 +251,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/proof"
           docker run --rm --platform linux/arm64 -v "$RUNNER_TEMP/candidates:/candidates" \
             registry.fedoraproject.org/fedora:44 bash -euxo pipefail -c '
-              dnf install -y createrepo_c
+              dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 createrepo_c
               createrepo_c /candidates/rpms
             '
           for baseline in 9 10 fedora; do
@@ -262,7 +262,7 @@ jobs:
               -v "$RUNNER_TEMP/baselines:/baselines:ro" \
               -v "$RUNNER_TEMP/proof/result-$baseline:/proof" \
               registry.fedoraproject.org/fedora:44 bash -euxo pipefail -c '
-                dnf install -y rpm-build ostree python3 binutils dnf5-plugins
+                dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build ostree python3 binutils dnf5-plugins
                 rpm --import /src/keys/RPM-GPG-KEY-aurora
                 for rpm in /baselines/{9,10}/*.rpm; do rpmkeys --checksig "$rpm"; done
                 old=/baselines/$1
@@ -275,7 +275,7 @@ jobs:
           set -euo pipefail
           docker build -t aurora-fex-systemd - <<'DOCKER'
           FROM registry.fedoraproject.org/fedora:44
-          RUN dnf install -y systemd util-linux dnf5-plugins rpm-build && dnf clean all
+          RUN dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 systemd util-linux dnf5-plugins rpm-build && dnf clean all
           CMD ["/sbin/init"]
           DOCKER
           trap 'docker logs fex-overlay > "$RUNNER_TEMP/proof/systemd.log" 2>&1; docker rm -f fex-overlay' EXIT

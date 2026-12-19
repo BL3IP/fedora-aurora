@@ -1,0 +1,116 @@
+name: Auto-chain testing rollout
+# Opt-in (repository variable AUTO_BUILD_IMAGES=true) chaining on main:
+#   publish.yml (testing deployed) -> 3x images.yml -> publish-payload.yml
+# Leaves dry-runs, unchanged publishes, legacy AUTO_IMAGES dispatches, and
+# non-testing (Edge / Stable) image runs untouched.
+on:
+  workflow_run:
+    workflows:
+      - Publish signed testing repository
+      - Native Fedora Aurora images
+    types: [completed]
+    branches: [main]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  dispatch-images:
+    if: >-
+      vars.AUTO_BUILD_IMAGES == 'true' &&
+      github.event.workflow_run.name == 'Publish signed testing repository' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch testing image builds for the newly deployed feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          TARGET_RELEASE: ${{ vars.AUTO_BUILD_IMAGES_FEDORA_RELEASE || '45' }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100")
+          record=$(jq -r '[.jobs[] | select(.name == "deploy / record") | .conclusion][0] // ""' <<< "$jobs")
+          if [[ $record != success ]]; then
+            echo "Skipping image dispatch: deploy / record conclusion is '${record:-missing}'." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          legacy_images=$(jq -r '[.jobs[] | select(.name == "deploy / images") | .conclusion][0] // ""' <<< "$jobs")
+          if [[ $legacy_images == success ]]; then
+            echo "Skipping image dispatch: deploy-snapshot.yml already dispatched images." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          published=$(jq -r '
+            [.jobs[] | select(.name == "release") | .steps[]? | .name
+             | capture("^Publish the immutable Fedora (?<rel>44|45) snapshot$").rel][0] // ""
+          ' <<< "$jobs")
+          if [[ -z $published ]]; then
+            echo "Skipping image dispatch: could not determine published Fedora release." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ $TARGET_RELEASE != all && $published != "$TARGET_RELEASE" ]]; then
+            echo "Skipping image dispatch: published Fedora $published does not match target release '$TARGET_RELEASE'." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for profile in fedora-minimal fedora-kde fedora-gnome; do
+            gh workflow run images.yml --repo "$GITHUB_REPOSITORY" --ref main \
+              -f profile="$profile" -f channel=testing -f fedora-release="$published"
+          done
+          echo "Dispatched Fedora $published testing images (fedora-minimal, fedora-kde, fedora-gnome) after publish run $RUN_ID." >> "$GITHUB_STEP_SUMMARY"
+
+  dispatch-payload:
+    if: >-
+      vars.AUTO_BUILD_IMAGES == 'true' &&
+      github.event.workflow_run.name == 'Native Fedora Aurora images' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch signed installer payload publication for completed testing image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100")
+          testing_build=$(jq -r '
+            [.jobs[] | select(.name == "image") | .steps[]?
+             | select(.name == "Build the testing image using verified Fedora and Aurora repositories")
+             | .conclusion][0] // ""
+          ' <<< "$jobs")
+          edge_proof=$(jq -r '
+            [.jobs[] | select(.name == "image") | .steps[]?
+             | select(.name == "Attest Edge image proof")
+             | .conclusion][0] // ""
+          ' <<< "$jobs")
+          if [[ $testing_build != success || $edge_proof != skipped ]]; then
+            echo "Skipping payload dispatch: run $RUN_ID is not a testing image (testing_build='${testing_build:-missing}', edge_proof='${edge_proof:-missing}')." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          profiles=()
+          while IFS= read -r name; do
+            [[ -n $name ]] && profiles+=("$name")
+          done < <(
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --paginate \
+              --jq '.artifacts[] | select(.expired == false) | .name | select(endswith("-candidate")) | sub("-candidate$"; "")'
+          )
+          if (( ${#profiles[@]} != 1 )); then
+            echo "Skipping payload dispatch: expected 1 candidate artifact, found ${#profiles[@]}." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          profile=${profiles[0]}
+          case $profile in
+            fedora-minimal|fedora-kde|fedora-gnome) ;;
+            *)
+              echo "Skipping payload dispatch: unexpected profile '$profile'." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+          esac
+          gh workflow run publish-payload.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f profile="$profile" -f image-run="$RUN_ID"
+          echo "Dispatched publish-payload.yml for $profile (image run $RUN_ID)." >> "$GITHUB_STEP_SUMMARY"

@@ -6,11 +6,13 @@
 # usage: test-repo-trust <aurora-repos source dir>
 set -euo pipefail
 source=${1:?aurora-repos source directory required}
-dnf install -y -q rpm-build rpm-sign createrepo_c gnupg2 util-linux-script \
+dnf install -y -q --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 \
+  rpm-build rpm-sign createrepo_c gnupg2 util-linux-script \
   dnf5-plugins PackageKit dbus-daemon polkit >/dev/null
 # aurora-repos requires the dnf5 with auto_import_local_keys; a container
 # image can be older than its release's updates.
-dnf upgrade -y -q 'libdnf5 >= 5.4.7' dnf5 >/dev/null
+dnf upgrade -y -q --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 \
+  'libdnf5 >= 5.4.7' dnf5 >/dev/null
 dnf5 --dump-main-config 2> /dev/null | grep '^auto_import_local_keys' > /dev/null ||
   { echo "FAIL: dnf5 $(rpm -q --qf '%{VERSION}' libdnf5) has no auto_import_local_keys" >&2; exit 1; }
 

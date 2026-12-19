@@ -10,7 +10,7 @@
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source "$root/scripts/testlib.sh"
-dnf install -y rpm-build createrepo_c dnf5-plugins python3 >/dev/null
+dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build createrepo_c dnf5-plugins python3 >/dev/null
 fedora=$(rpm --eval '%{fedora}')
 dist=$(rpm --eval '%{dist}')
 top=$(mktemp -d)

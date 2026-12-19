@@ -1,4 +1,4 @@
-%global commit 87d21ba70286a32ecef3ab0d64bebcfa9a997ac1
+%global commit eaa4888ea110be7d054c0d8c04de44b90971fc0d
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 74%{?dist}.aurora
+Release: 75%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -222,6 +222,11 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-75.aurora
+- Pin linux rtb-1 at eaa4888ea110: linux#6949 (T8152 M6 Mac mini: accept the
+  Stage 2 SEP DART handoff, backport of #6911), linux#6802 (IOMFB surfaces on
+  all boards), linux#6823 (T6050 ISP to ANE link) and linux#6813 (rtb-1 DT
+  checks), on top of 87d21ba7.
 * Fri Dec 18 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-74
 - Pin linux rtb-1 at 87d21ba70286: linux#6805 (ADT wake-reasons and sleep-ssps),
   linux#6827 (J813 WoWLAN s2idle MSI wake forwarding), and linux#6817 (Neo

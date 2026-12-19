@@ -25,6 +25,10 @@ replacements = {
         'sha256': digest(destination / 'winepulse.so'),
     },
     'files/lib/wine/aarch64-unix/ntdll.so': {'source': 'ntdll.so', 'sha256': ntdll_sha},
+    'files/lib/wine/aarch64-unix/win32u.so': {
+        'source': 'win32u.so',
+        'sha256': digest(destination / 'win32u.so'),
+    },
     'files/lib/wine/aarch64-unix/libarm64ecfex.so': {
         'source': 'fex/aarch64-unix/libarm64ecfex.so',
         'sha256': digest(destination / 'fex/aarch64-unix/libarm64ecfex.so'),

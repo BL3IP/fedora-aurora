@@ -39,6 +39,7 @@ class ProtonPreparation(unittest.TestCase):
                                       ('LICENSE.OFL', b'OFL license text\n', 0o644),
                                       ('files/lib/wine/aarch64-unix/ntdll.so', b'original fixture', 0o644),
                                       ('files/lib/wine/aarch64-unix/winepulse.so', b'original pulse', 0o644),
+                                      ('files/lib/wine/aarch64-unix/win32u.so', b'original win32u', 0o644),
                                       ('files/lib/wine/aarch64-unix/libarm64ecfex.so', b'orig ec unix', 0o644),
                                       ('files/lib/wine/aarch64-unix/libwow64fex.so', b'orig wow unix', 0o644),
                                       ('files/lib/wine/aarch64-windows/libarm64ecfex.dll', b'orig ec dll', 0o644),
@@ -62,7 +63,7 @@ class ProtonPreparation(unittest.TestCase):
         self.env.pop('STEAM_EXTRA_COMPAT_TOOLS_PATHS', None)
         self.env.pop('AURORA_STEAM_PROTON', None)
 
-    def revision(self, name, with_fex=True, with_pulse=True, with_vkd3d=True):
+    def revision(self, name, with_fex=True, with_pulse=True, with_win32u=True, with_vkd3d=True):
         path = self.packaged / name
         path.mkdir()
         shutil.copyfile(ROOT / 'packages/aurora-proton/prepare-proton.py', path / 'prepare-proton.py')
@@ -90,6 +91,10 @@ class ProtonPreparation(unittest.TestCase):
                 (path / 'winepulse.so').write_bytes(b'patched pulse')
                 replacements['files/lib/wine/aarch64-unix/winepulse.so'] = {
                     'source': 'winepulse.so', 'sha256': bootstrap.digest(path / 'winepulse.so')}
+            if with_win32u:
+                (path / 'win32u.so').write_bytes(b'patched win32u')
+                replacements['files/lib/wine/aarch64-unix/win32u.so'] = {
+                    'source': 'win32u.so', 'sha256': bootstrap.digest(path / 'win32u.so')}
             if with_vkd3d:
                 (path / 'vkd3d-proton/aarch64-windows').mkdir(parents=True)
                 for dll, content in (('d3d12.dll', b'patched d3d12'), ('d3d12core.dll', b'patched d3d12core')):
@@ -124,6 +129,7 @@ class ProtonPreparation(unittest.TestCase):
         self.assertEqual(settings.read_text(), 'user_settings = {"PROTON_LOG": "1"}\n')
         self.assertFalse((self.source / 'user_settings.py').exists())
         self.assertEqual((target / 'files/lib/wine/aarch64-unix/ntdll.so').read_bytes(), b'patched fixture')
+        self.assertEqual((target / 'files/lib/wine/aarch64-unix/win32u.so').read_bytes(), b'patched win32u')
         self.assertEqual((target / 'files/lib/wine/aarch64-unix/libarm64ecfex.so').read_bytes(), b'patched ec unix')
         self.assertEqual((target / 'files/lib/wine/aarch64-unix/libwow64fex.so').read_bytes(), b'patched wow unix')
         self.assertEqual((target / 'files/lib/wine/aarch64-windows/libarm64ecfex.dll').read_bytes(), b'patched ec dll')
@@ -153,6 +159,13 @@ class ProtonPreparation(unittest.TestCase):
                 bootstrap.prepare(self.source, self.home / 'data', self.home / 'cache', self.archive)
             extract.assert_not_called()
 
+    def test_tampered_packaged_win32u_is_rejected_before_extraction(self):
+        (self.source / 'win32u.so').write_bytes(b'tampered')
+        with mock.patch.object(bootstrap, 'extract') as extract:
+            with self.assertRaisesRegex(ValueError, 'win32u.so'):
+                bootstrap.prepare(self.source, self.home / 'data', self.home / 'cache', self.archive)
+            extract.assert_not_called()
+
     def test_tampered_packaged_fex_dll_is_rejected_before_extraction(self):
         (self.source / 'fex/aarch64-windows/libarm64ecfex.dll').write_bytes(b'tampered dll')
         with mock.patch.object(bootstrap, 'extract') as extract:
@@ -177,6 +190,7 @@ class ProtonPreparation(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         target = Path(result.stdout.strip())
         self.assertEqual((target / 'files/lib/wine/aarch64-unix/ntdll.so').read_bytes(), b'patched fixture')
+        self.assertEqual((target / 'files/lib/wine/aarch64-unix/win32u.so').read_bytes(), b'original win32u')
         self.assertEqual((target / 'files/lib/wine/aarch64-windows/libarm64ecfex.dll').read_bytes(), b'orig ec dll')
 
     def test_distro_revision_change_keeps_old_copy_and_uses_new_payload(self):

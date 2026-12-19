@@ -1,7 +1,7 @@
-%global commit b9b9d159792cb99e6d3ba6d6c8797a0371bedd8c
+%global commit 811207d80275505c82d15e937822433f01c00ad0
 Name: aurora-bless
 Version: 0.4.4
-Release: 13%{?dist}
+Release: 14%{?dist}
 Summary: Apple Silicon startup volume selector with Neo NVRAM support
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-bless
@@ -147,6 +147,11 @@ install -Dm644 aurora-wifisync/etc/udev/rules.d/96-aurora-wifisync.rules %{build
 %{_udevrulesdir}/90-aurora-panel-nits.rules
 
 %changelog
+* Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.4.4-14
+- Update to 811207d8: aurora-wifisync gives the networks imported from macOS
+  a lower autoconnect priority than the networks set up on Linux (-10, and
+  -5 for the network macOS was last on), including profiles written before.
+
 * Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 0.4.4-13
 - Pin aurora-bless to b9b9d159792c for RTB-1.
 

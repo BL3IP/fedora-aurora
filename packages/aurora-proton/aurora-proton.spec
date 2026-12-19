@@ -10,7 +10,7 @@
 %global upstream_version 11-9
 %global fex_commit d1e30b9a90442f36cf687978000d1bd865f16bc5
 %global vkd3d_commit bfdb811c6d7ccd8c6151f19532654b063a6631f2
-%global steam_native_commit e5b26cafd889a5eb194009a03f7cdcff3719dfcc
+%global steam_native_commit 88e471cfc831c27dc06ca9f73c0de86962de9392
 %global vkd3d_patches borealis-queues mutable-null-types borealis-pass-continuations skip-wbi-markers desc-gather direct-fence-wait fence-worker-skip-observed-wait latency-critical-threads borealis-device-local-suballoc borealis-ssbo-32bit-bab borealis-push-cbv borealis-pass-continuation-subsets borealis-hoist-static-cbv borealis-copy-desc-vtables query-reset-hoist-readonly borealis-general-depth-stencil borealis-readback-transfer-dst rov-sample-interlock
 %global ge_vkd3d_patches 0001-vkd3d-bound-present-waits-during-swapchain-drain.patch
 %global llvm_mingw_ver 20261117
@@ -19,9 +19,9 @@
 %global proton_dir %{_datadir}/aurora-proton/%{revision}
 Name: aurora-proton
 Version: 11.9
-Release: 7%{?dist}
+Release: 8%{?dist}
 Summary: Native ARM64 Proton Wine modules, FEX Wine pair and Borealis vkd3d-proton with verified first-launch GE preparation
-# Shipped: Wine's ntdll.so, winepulse.so and patches (LGPL-2.1-or-later), Aurora FEX
+# Shipped: Wine's ntdll.so, winepulse.so, win32u.so and patches (LGPL-2.1-or-later), Aurora FEX
 # Wine DLLs and Unix libraries (MIT/Apache-2.0/BSL-1.0/BSD-3-Clause/GPL-2.0-only),
 # vkd3d-proton's d3d12.dll and d3d12core.dll (LGPL-2.1-or-later, with dxil-spirv
 # and dxbc-spirv, MIT), prepare-proton.py, arm64x.py, write-manifest.py and the
@@ -60,7 +60,7 @@ Source110: xxHash-e626a72bc2321cd320e953a0ccf1584cad60f363.tar.gz
 # patches carried in aurora-steam-native (proton/vkd3d-*.patch). Vulkan-Headers
 # ee2ec5fd (Source106) is shared with FEX above.
 Source200: vkd3d-proton-bfdb811c6d7ccd8c6151f19532654b063a6631f2.tar.gz
-Source201: aurora-steam-native-e5b26cafd889a5eb194009a03f7cdcff3719dfcc.tar.gz
+Source201: aurora-steam-native-88e471cfc831c27dc06ca9f73c0de86962de9392.tar.gz
 Source202: SPIRV-Headers-f88a2d766840fc825af1fc065977953ba1fa4a91.tar.gz
 Source203: dxil-spirv-a781dce9b5f2dd076f419d7f98dcc2dcf5f011d5.tar.gz
 Source204: SPIRV-Headers-c63848ecf2200425511319fd8bf2c17b751e501e.tar.gz
@@ -74,6 +74,7 @@ AutoReqProv: no
 BuildRequires: gcc gcc-c++ make clang lld llvm autoconf bison flex perl python3
 BuildRequires: cmake meson ninja-build glslang xz
 BuildRequires: pulseaudio-libs-devel systemd-devel alsa-lib-devel
+BuildRequires: freetype-devel fontconfig-devel dbus-devel libglvnd-devel vulkan-loader-devel
 BuildRequires: pkgconf-pkg-config patchelf util-linux patch gawk tar gzip binutils
 Requires: bash coreutils python3 glibc ca-certificates
 # WinePulse uses host libraries even when it matches GE's ABI. With
@@ -94,7 +95,8 @@ Recommends: libnotify
 
 %description
 Aurora's rebuilt native AArch64 Wine ntdll (handling SME-only SVE signal
-records), WinePulse (standard layouts up to 7.1), matching Aurora FEX Wine
+records), WinePulse (standard layouts up to 7.1), win32u (guarding Vulkan VR
+extension parsers against NULL getenv results), matching Aurora FEX Wine
 libraries (libarm64ecfex.{dll,so} and libwow64fex.{dll,so}) built purely from
 the pinned FEX fork sources aligned with the host fex-emu package, and ARM64X
 vkd3d-proton DLLs (d3d12.dll and d3d12core.dll) built with Aurora's Borealis
@@ -157,9 +159,13 @@ for p in %{ge_vkd3d_patches}; do
 done
 
 %build
-bash %{SOURCE7} "$PWD/aurora-wine-build" %{SOURCE1} %{SOURCE2} %{SOURCE3} %{SOURCE4} %{SOURCE5} %{SOURCE6} %{PATCH0} %{PATCH1}
+bash %{SOURCE7} "$PWD/aurora-wine-build" %{SOURCE1} %{SOURCE2} %{SOURCE3} %{SOURCE4} %{SOURCE5} %{SOURCE6} %{PATCH0} %{PATCH1} "$PWD/aurora-steam-native/proton/wine-win32u-vulkan-vr-ext-null-guard.patch"
 python3 %{SOURCE8} files/lib/wine/aarch64-unix/ntdll.so aurora-wine-build/ge/wine/build/dlls/ntdll/ntdll.so
 python3 %{SOURCE8} files/lib/wine/aarch64-unix/winepulse.so aurora-wine-build/ge/wine/build/dlls/winepulse.drv/winepulse.so
+python3 %{SOURCE8} files/lib/wine/aarch64-unix/win32u.so aurora-wine-build/ge/wine/build/dlls/win32u/win32u.so
+for soname in libfreetype.so.6 libfontconfig.so.1 libdbus-1.so.3 libEGL.so.1 libvulkan.so.1 liblsteamclient_overlay_bridge.so.1; do
+  grep -aFq "$soname" aurora-wine-build/ge/wine/build/dlls/win32u/win32u.so
+done
 
 bash %{SOURCE13} "$PWD/aurora-fex-wine-build" "$PWD/aurora-fex-src" "%{fex_commit}" "$PWD/aurora-llvm-mingw"
 PATH="$PWD/aurora-llvm-mingw/bin:$PATH" python3 %{SOURCE8} --fex-wine \
@@ -180,6 +186,7 @@ PATH="$PWD/aurora-llvm-mingw/bin:$PATH" python3 %{SOURCE8} \
 install -dm755 %{buildroot}%{proton_dir} %{buildroot}%{proton_dir}/fex/aarch64-unix %{buildroot}%{proton_dir}/fex/aarch64-windows %{buildroot}%{proton_dir}/vkd3d-proton/aarch64-windows
 install -m755 aurora-wine-build/ge/wine/build/dlls/ntdll/ntdll.so %{buildroot}%{proton_dir}/ntdll.so
 install -m755 aurora-wine-build/ge/wine/build/dlls/winepulse.drv/winepulse.so %{buildroot}%{proton_dir}/winepulse.so
+install -m755 aurora-wine-build/ge/wine/build/dlls/win32u/win32u.so %{buildroot}%{proton_dir}/win32u.so
 install -m755 aurora-fex-wine-build/install/usr/lib/wine/aarch64-unix/libarm64ecfex.so %{buildroot}%{proton_dir}/fex/aarch64-unix/libarm64ecfex.so
 install -m755 aurora-fex-wine-build/install/usr/lib/wine/aarch64-unix/libwow64fex.so %{buildroot}%{proton_dir}/fex/aarch64-unix/libwow64fex.so
 install -m755 aurora-fex-wine-build/install/usr/lib/wine/aarch64-windows/libarm64ecfex.dll %{buildroot}%{proton_dir}/fex/aarch64-windows/libarm64ecfex.dll
@@ -193,7 +200,7 @@ VKD3D_COMMIT="%{vkd3d_commit}" \
 STEAM_NATIVE_COMMIT="%{steam_native_commit}" \
 VKD3D_PATCHES="%{vkd3d_patches}" \
 GE_VKD3D_PATCHES="%{ge_vkd3d_patches}" \
-VKD3D_INPUTS="vkd3d-proton-bfdb811c6d7ccd8c6151f19532654b063a6631f2.tar.gz aurora-steam-native-e5b26cafd889a5eb194009a03f7cdcff3719dfcc.tar.gz SPIRV-Headers-f88a2d766840fc825af1fc065977953ba1fa4a91.tar.gz dxil-spirv-a781dce9b5f2dd076f419d7f98dcc2dcf5f011d5.tar.gz SPIRV-Headers-c63848ecf2200425511319fd8bf2c17b751e501e.tar.gz dxbc-spirv-d82d9eaa6cab5c7277a6839f328e1b4d2f146894.tar.gz SPIRV-Headers-c8ad050fcb29e42a2f57d9f59e97488f465c436d.tar.gz" \
+VKD3D_INPUTS="vkd3d-proton-bfdb811c6d7ccd8c6151f19532654b063a6631f2.tar.gz aurora-steam-native-88e471cfc831c27dc06ca9f73c0de86962de9392.tar.gz SPIRV-Headers-f88a2d766840fc825af1fc065977953ba1fa4a91.tar.gz dxil-spirv-a781dce9b5f2dd076f419d7f98dcc2dcf5f011d5.tar.gz SPIRV-Headers-c63848ecf2200425511319fd8bf2c17b751e501e.tar.gz dxbc-spirv-d82d9eaa6cab5c7277a6839f328e1b4d2f146894.tar.gz SPIRV-Headers-c8ad050fcb29e42a2f57d9f59e97488f465c436d.tar.gz" \
 python3 %{SOURCE11} %{buildroot}%{proton_dir} %{SOURCE0} %{_sourcedir} arm64x.json "%{fex_commit}" "%{llvm_mingw_archive}" \
   cpp-optparse-9f94388a339fcbb0bc95c17768eb786c85988f6e.tar.gz \
   drm-headers-3e49836995c1dcb3df709440ad2f270b569c6a5f.tar.gz \
@@ -217,10 +224,15 @@ install -Dm644 aurora-vkd3d-src/subprojects/dxil-spirv/subprojects/dxbc-spirv/LI
 install -Dm644 %{SOURCE10} %{buildroot}%{_docdir}/%{name}/README.md
 install -Dm644 %{PATCH0} %{buildroot}%{_docdir}/%{name}/wine-sve-guard.patch
 install -Dm644 %{PATCH1} %{buildroot}%{_docdir}/%{name}/wine-pulse-cap-8ch.patch
+install -Dm644 aurora-steam-native/proton/wine-win32u-vulkan-vr-ext-null-guard.patch %{buildroot}%{_docdir}/%{name}/wine-win32u-vulkan-vr-ext-null-guard.patch
 
 %check
 python3 %{SOURCE8} files/lib/wine/aarch64-unix/ntdll.so %{buildroot}%{proton_dir}/ntdll.so
 python3 %{SOURCE8} files/lib/wine/aarch64-unix/winepulse.so %{buildroot}%{proton_dir}/winepulse.so
+python3 %{SOURCE8} files/lib/wine/aarch64-unix/win32u.so %{buildroot}%{proton_dir}/win32u.so
+for soname in libfreetype.so.6 libfontconfig.so.1 libdbus-1.so.3 libEGL.so.1 libvulkan.so.1 liblsteamclient_overlay_bridge.so.1; do
+  grep -aFq "$soname" %{buildroot}%{proton_dir}/win32u.so
+done
 PATH="$PWD/aurora-llvm-mingw/bin:$PATH" python3 %{SOURCE8} --fex-wine \
   files/lib/wine %{buildroot}%{proton_dir}/fex
 PATH="$PWD/aurora-llvm-mingw/bin:$PATH" python3 %{SOURCE8} \
@@ -236,6 +248,14 @@ test -x proton
 %{_docdir}/%{name}/
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 11.9-8
+- Build, verify and package Wine win32u.so with
+  proton/wine-win32u-vulkan-vr-ext-null-guard.patch from aurora-steam-native
+  88e471cfc8 (PR #59: guard win32u Vulkan VR extension parsers against NULL
+  getenv results, fixing BeamNG.drive -gfx vk crashes).
+- Enable FreeType, Fontconfig, D-Bus, EGL and Vulkan Wine configure checks so
+  rebuilt win32u.so retains all GE-Proton11-9 runtime dlopen SONAMEs and ABI.
+
 * Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 11.9-7
 - Build and package ARM64X vkd3d-proton (d3d12.dll and d3d12core.dll) from
   upstream bfdb811c with all 18 Aurora Borealis patches from

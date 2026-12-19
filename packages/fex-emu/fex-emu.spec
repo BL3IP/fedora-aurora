@@ -4,7 +4,7 @@
 # fex-emu.spec (f44, FEX 2604); the sysroot, its macros and the toolchain files
 # are Fedora's. The fork's submodules are pinned as extra sources in
 # sources.json at the gitlinks of %%{commit}.
-%global commit 5c4878c282216b257dfb6abf541c895973fe99b8
+%global commit d1e30b9a90442f36cf687978000d1bd865f16bc5
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 %global fex_describe FEX-%{version}-aurora-g%{shortcommit}
 %global steamtool %{_datadir}/steam/compatibilitytools.d/fex-aurora
@@ -19,7 +19,7 @@
 
 Name:       fex-emu
 Version:    2610
-Release: 15%{?dist}.aurora
+Release: 16%{?dist}.aurora
 Summary:    Fast usermode x86 and x86-64 emulator for ARM64
 
 # FEX itself is MIT, see below for the bundled libraries
@@ -234,6 +234,7 @@ sed -i "s,%%CPPINC%%,$CPPINC,g" toolchain_*.cmake
 # which crashes with SIGILL on Apple CPUs when CI builds on Neoverse.
 %cmake -G Ninja \
     -DCMAKE_BUILD_TYPE=release \
+    -DUSE_LINKER=lld \
     -DENABLE_OFFLINE_TELEMETRY=OFF \
     -DENABLE_CCACHE=OFF \
     -DTUNE_CPU=none \
@@ -255,7 +256,7 @@ sed -i "s,%%CPPINC%%,$CPPINC,g" toolchain_*.cmake
 cmake -S . -B steam-build -G Ninja \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_C_FLAGS="%{build_cflags}" -DCMAKE_CXX_FLAGS="%{build_cxxflags}" \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DUSE_LINKER=lld \
     -DBUILD_STEAM_SUPPORT=ON -DBUILD_THUNKS=OFF -DBUILD_TESTING=OFF -DBUILD_FEXCONFIG=OFF \
     -DENABLE_OFFLINE_TELEMETRY=OFF -DENABLE_CCACHE=OFF -DTUNE_CPU=none \
     -DOVERRIDE_VERSION=%{fex_describe} -DOVERRIDE_HASH=%{commit}
@@ -382,6 +383,9 @@ fi
 %endif
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 2610-16
+- Refresh fex-emu pin to aurora-silicon/fex d1e30b9a90 (PRs #100-#106).
+
 * Mon Dec 14 2026 DjDeveloperr <hey@djdev.me> - 2610-15
 - Refresh fex-emu pin to aurora-silicon/fex 5c4878c282 (includes #99 ARM64EC perf).
 

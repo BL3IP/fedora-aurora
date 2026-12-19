@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Record the pinned GE archive and packaged native Wine and FEX Wine libraries for prepare-proton.py."""
+"""Record the pinned GE archive and packaged native Wine, FEX Wine and vkd3d-proton libraries for prepare-proton.py."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -41,6 +42,11 @@ replacements = {
         'sha256': digest(destination / 'fex/aarch64-windows/libwow64fex.dll'),
     },
 }
+for dll in ('d3d12.dll', 'd3d12core.dll'):
+    replacements['files/lib/wine/vkd3d-proton/aarch64-windows/' + dll] = {
+        'source': 'vkd3d-proton/aarch64-windows/' + dll,
+        'sha256': digest(destination / 'vkd3d-proton/aarch64-windows' / dll),
+    }
 
 manifest = {
     'schema': 2,
@@ -50,6 +56,17 @@ manifest = {
     'wine_commit': '981e2f0b9007fd70a6e0ed6119cb18f4164e26f9',
     'staging_commit': '6cc805ea57132eeaf44764e9213823c9b8d0d300',
     'fex_commit': fex_commit,
+    'vkd3d_proton_commit': os.environ['VKD3D_COMMIT'],
+    'vkd3d_patches': {
+        'repository': 'https://github.com/aurora-silicon/aurora-steam-native',
+        'commit': os.environ['STEAM_NATIVE_COMMIT'],
+        'order': [f'proton/vkd3d-{name}.patch' for name in os.environ['VKD3D_PATCHES'].split()],
+    },
+    'ge_vkd3d_patches': {
+        'repository': 'https://github.com/GloriousEggroll/proton-ge-custom',
+        'commit': '01bfbf67b35418fdd705f2be09e0bfb43eece24b',
+        'order': ['patches/vkd3d-proton/' + name for name in os.environ['GE_VKD3D_PATCHES'].split()],
+    },
     'archive_name': 'GE-Proton11-9-aarch64.tar.gz',
     'archive_root': 'GE-Proton11-9-aarch64',
     'archive_url': 'https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-9/GE-Proton11-9-aarch64.tar.gz',
@@ -75,5 +92,6 @@ inputs = [
     f'fex-emu-{fex_commit}.tar.gz',
     *fex_submodules,
 ]
+inputs += [name for name in os.environ['VKD3D_INPUTS'].split() if name not in inputs]
 manifest['build_inputs'] = {name: digest(sources / name) for name in inputs}
 (destination / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

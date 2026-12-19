@@ -1,11 +1,11 @@
 # Aurora's Steam: the aurora-steam-native launcher for Valve's native ARM64
 # Linux client, plus `steam` so that `dnf install steam` installs it. Valve's
 # client is downloaded per user on the first start; nothing from Valve ships.
-%global commit 5f0eff14ef8038a1807f3fc5814623f54cbe5006
+%global commit e5b26cafd889a5eb194009a03f7cdcff3719dfcc
 %global lib %{_libexecdir}/aurora-steam-native
 Name: aurora-steam-native
 Version: 0
-Release: 10.git5f0eff1%{?dist}
+Release: 11.gite5b26ca%{?dist}
 Summary: Valve's native ARM64 Steam client in a 4 KiB page process tree
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-steam-native
@@ -82,7 +82,10 @@ sed 's|@PROTON@|%{_datadir}/aurora-proton/current|g' %{SOURCE7} > prepare-proton
 install -Dm755 install-steam-arm64.py %{buildroot}%{lib}/install-steam-arm64.py
 install -Dm755 bin/steam-native4k %{buildroot}%{lib}/bin/steam-native4k
 install -Dm755 bin/aurora-play %{buildroot}%{lib}/bin/aurora-play
+install -Dm755 bin/aurora-fex-vk %{buildroot}%{lib}/bin/aurora-fex-vk
+install -Dm755 bin/aurora-core-pin %{buildroot}%{lib}/bin/aurora-core-pin
 install -Dm755 libexec/steam-native4k-launch-loop.sh %{buildroot}%{lib}/libexec/steam-native4k-launch-loop.sh
+install -Dm755 libexec/aurora-core-pinner %{buildroot}%{lib}/libexec/aurora-core-pinner
 # The installer copies these next to itself when it sets up a user.
 install -Dm644 share/applications/steam-native-arm64.desktop %{buildroot}%{lib}/share/applications/steam-native-arm64.desktop
 install -Dm644 share/applications/org.aurorasilicon.Play.desktop %{buildroot}%{lib}/share/applications/org.aurorasilicon.Play.desktop
@@ -90,6 +93,8 @@ install -Dm644 share/icons/hicolor/scalable/apps/org.aurorasilicon.Play.svg %{bu
 install -Dm755 steam %{buildroot}%{_bindir}/steam
 mkdir -p %{buildroot}%{_bindir}
 install -Dm755 aurora-play %{buildroot}%{_bindir}/aurora-play
+ln -s ../libexec/aurora-steam-native/bin/aurora-fex-vk %{buildroot}%{_bindir}/aurora-fex-vk
+ln -s ../libexec/aurora-steam-native/bin/aurora-core-pin %{buildroot}%{_bindir}/aurora-core-pin
 install -Dm644 %{SOURCE4} %{buildroot}%{lib}/proton-env
 install -Dm755 prepare-proton %{buildroot}%{lib}/prepare-proton
 install -Dm644 %{SOURCE2} %{buildroot}%{_datadir}/applications/steam.desktop
@@ -107,17 +112,23 @@ done
 bash -n %{buildroot}%{lib}/proton-env
 grep -q '^userpages=${AURORA_USERPAGES_LAUNCHER:-%{_bindir}/userpages}$' %{buildroot}%{_bindir}/steam
 grep -q '^lib=%{lib}$' %{buildroot}%{_bindir}/steam
-for t in tests/test-steam-native4k-launch-env.py tests/test-offline-installer.py tests/test-aurora-play-settings.py; do
+for t in tests/test-steam-native4k-launch-env.py tests/test-offline-installer.py tests/test-aurora-play-settings.py tests/test-aurora-core-pinner.py tests/test-aurora-fex-vk.py; do
   python3 -I "$t"
 done
+test -x %{buildroot}%{_bindir}/aurora-fex-vk
+test -x %{buildroot}%{_bindir}/aurora-core-pin
+%{buildroot}%{_bindir}/aurora-fex-vk --help >/dev/null
+%{buildroot}%{_bindir}/aurora-core-pin --help >/dev/null
 python3 %{SOURCE5} bin/aurora-play
 python3 %{SOURCE6} install-steam-arm64.py
 
 %files
 %license LICENSES/MIT.txt
-%doc README.md
+%doc README.md docs/fex-vulkan-thunks.md docs/heterogeneous-core-pinner.md
 %{lib}/
 %{_bindir}/aurora-play
+%{_bindir}/aurora-fex-vk
+%{_bindir}/aurora-core-pin
 %{_datadir}/applications/org.aurorasilicon.Play.desktop
 %{_datadir}/icons/hicolor/scalable/apps/org.aurorasilicon.Play.svg
 
@@ -126,6 +137,13 @@ python3 %{SOURCE6} install-steam-arm64.py
 %{_datadir}/applications/steam.desktop
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 0-11.gite5b26ca
+- Refresh aurora-steam-native pin to aurora-silicon/aurora-steam-native e5b26cafd8
+  (PRs #53-#57: aurora-fex-vk, aurora-core-pin/aurora-core-pinner, Apple Silicon
+  UMA/SLR4/Proton launch defaults, and updated Borealis vkd3d-desc-gather patch).
+- Install aurora-fex-vk, aurora-core-pin, and aurora-core-pinner, expose
+  aurora-fex-vk and aurora-core-pin on PATH, and run their upstream test suites in %%check.
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0-10.git5f0eff1
 - Refresh aurora-steam-native pin to aurora-silicon/aurora-steam-native 5f0eff14ef (stable linuxarm64 default and sdk64 check).
 

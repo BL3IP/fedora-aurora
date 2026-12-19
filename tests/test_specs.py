@@ -1834,6 +1834,14 @@ class SpecTests(unittest.TestCase):
             self.assertRegex(spec, rf'(?m)^Requires: {requirement}$')
         # Fedora installs the launcher on PATH, not where the upstream default looks.
         self.assertIn("s,@USERPAGES@,%{_bindir}/userpages,", spec)
+        main_files = spec.split('%files\n', 1)[1].split('%files -n steam', 1)[0]
+        for tool in ('aurora-fex-vk', 'aurora-core-pin'):
+            self.assertIn(f'install -Dm755 bin/{tool} %{{buildroot}}%{{lib}}/bin/{tool}\n', spec)
+            self.assertIn(f'%{{_bindir}}/{tool}\n', main_files)
+        self.assertIn('install -Dm755 libexec/aurora-core-pinner %{buildroot}%{lib}/libexec/aurora-core-pinner\n', spec)
+        check_section = spec.split('%check\n', 1)[1].split('%files\n', 1)[0]
+        for test_script in ('tests/test-aurora-core-pinner.py', 'tests/test-aurora-fex-vk.py'):
+            self.assertIn(test_script, check_section)
         wrapper = (d / 'steam').read_text()
         self.assertIn('userpages=${AURORA_USERPAGES_LAUNCHER:-@USERPAGES@}\nexport AURORA_USERPAGES_LAUNCHER=$userpages\n', wrapper)
         self.assertIn('"$userpages" 4k true', wrapper)

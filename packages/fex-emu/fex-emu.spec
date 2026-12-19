@@ -234,6 +234,7 @@ sed -i "s,%%CPPINC%%,$CPPINC,g" toolchain_*.cmake
 # which crashes with SIGILL on Apple CPUs when CI builds on Neoverse.
 %cmake -G Ninja \
     -DCMAKE_BUILD_TYPE=release \
+    -DUSE_LINKER=lld \
     -DENABLE_OFFLINE_TELEMETRY=OFF \
     -DENABLE_CCACHE=OFF \
     -DTUNE_CPU=none \
@@ -255,7 +256,7 @@ sed -i "s,%%CPPINC%%,$CPPINC,g" toolchain_*.cmake
 cmake -S . -B steam-build -G Ninja \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_C_FLAGS="%{build_cflags}" -DCMAKE_CXX_FLAGS="%{build_cxxflags}" \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DUSE_LINKER=lld \
     -DBUILD_STEAM_SUPPORT=ON -DBUILD_THUNKS=OFF -DBUILD_TESTING=OFF -DBUILD_FEXCONFIG=OFF \
     -DENABLE_OFFLINE_TELEMETRY=OFF -DENABLE_CCACHE=OFF -DTUNE_CPU=none \
     -DOVERRIDE_VERSION=%{fex_describe} -DOVERRIDE_HASH=%{commit}

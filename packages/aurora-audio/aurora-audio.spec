@@ -1,7 +1,7 @@
-%global commit 37328c6c581c2dbab096ef785ec05c5f38361d08
+%global commit e3cd2ed8b5f059b7c815fe4814878168666b9e39
 Name: aurora-audio
 Version: 4.1
-Release: 30%{?dist}
+Release: 33%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -13,6 +13,7 @@ Source5: aurora-speaker-stack.8
 Source6: README.md
 Source7: gen-legacy-speakers.py
 Source8: 0002-legacy-speakers-restore-plan-a-boards.patch
+Source9: 65-pulse-hide-hidden-nodes.conf
 # speakerguardd v2 drives every Mac's speakers from the Mac's own tuning:
 # aurora-audio installs no speaker graph, speaker FIR or raw speaker volume
 # lock. The opt-in aurora-audio-legacy-speakers carries them, cut from the
@@ -120,6 +121,7 @@ rm -rf check-root
 make install DESTDIR=%{buildroot} PREFIX=%{_prefix}
 install -Dm755 %{SOURCE1} %{buildroot}%{_prefix}/lib/dracut/modules.d/90aurora-audio/module-setup.sh
 install -Dm644 %{SOURCE3} %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/99-aurora-speaker-irq.conf
+install -Dm644 %{SOURCE9} %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/65-pulse-hide-hidden-nodes.conf
 install -Dm755 %{SOURCE4} %{buildroot}%{_bindir}/aurora-speaker-stack
 install -Dm644 %{SOURCE5} %{buildroot}%{_mandir}/man8/aurora-speaker-stack.8
 cp -p %{SOURCE6} README.aurora-audio.md
@@ -149,6 +151,19 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Fri Dec 18 2026 Isaac Duarte <isaac.duarte@live.com> - 4.1-33
+- Ship 65-pulse-hide-hidden-nodes.conf in wireplumber.conf.d to hide
+  node.hidden=true PipeWire nodes from unrestricted pipewire-pulse clients,
+  avoiding 30s winepulse.drv timeouts on suspended virtual filter sinks while
+  preserving sandboxed (Flatpak/Portal/Snap) and native PipeWire client access.
+
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-32
+- Extend 99-aurora-speaker-irq.conf to disable timer scheduling on wired
+  headphone playback PCM 0 (MCA Macs, J616, J813, J873; mirrors debian-aurora#204).
+
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-31
+- Refresh aurora-audio pin to aurora-silicon/asahi-audio e3cd2ed8b5 (asahi-audio#71: override libpipewire-module-rt via module.rt.args instead of duplicate context.modules entry, fixing asahi-audio#70).
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-30
 - Refresh aurora-audio pin to aurora-silicon/asahi-audio 37328c6c58 (asahi-audio#69 K-series and iMac WirePlumber rules) and rebase 0001-install-no-speaker-graphs.patch (0 fuzz).
 

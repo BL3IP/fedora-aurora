@@ -108,6 +108,9 @@ Patch64:       0064-backends-native-remove-unplugged-secondary-GPUs-and-release-
 # Aurora: VRR follows the user's setting only; external desktops are held at the highest rate
 Patch65:       0065-onscreen-native-Keep-VRR-on-and-hold-external-desktops-at-the-highest-rate.patch
 
+# Reschedule deferred hardware cursor updates after an in-flight page flip completes.
+Patch66:       0066-kms-impl-device-Reschedule-deferred-cursor-updates-after-page-flip.patch
+
 BuildRequires: cvt
 BuildRequires: desktop-file-utils
 BuildRequires: mesa-libEGL-devel
@@ -353,8 +356,13 @@ xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --nu
 %{_libexecdir}/mutter-devkit
 
 %changelog
-* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-1.aurora
-- Update to 51.2. Drop the upstream touch and backlight fixes and refresh patch context.
+* Sat Dec 19 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-1.aurora
+- Update to 51.2. Drop the upstream touch and backlight fixes, refresh patch
+  context, and keep the deferred cursor reschedule patch.
+
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-34.aurora
+- Reschedule deferred hardware cursor updates when an in-flight page flip
+  completes instead of stranding them until the next pointer event.
 
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-33.aurora
 - wlr-screencopy: process pending frames ahead of the next redraw instead of

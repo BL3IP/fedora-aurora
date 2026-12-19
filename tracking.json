@@ -82,6 +82,11 @@
       "repository": "aurora-silicon/aurora-steam-native",
       "branch": "main",
       "merge": "manual"
+    },
+    "aurora-stub-tools": {
+      "repository": "aurora-silicon/apfs",
+      "branch": "main",
+      "merge": "manual"
     }
   }
 }

@@ -64,6 +64,9 @@ Patch:         0010-backends-native-remove-unplugged-secondary-GPUs-and-release-
 # Aurora: VRR follows the user's setting only; external desktops are held at the highest rate
 Patch:         0011-onscreen-native-Keep-VRR-on-and-hold-external-desktops-at-the-highest-rate.patch
 
+# Reschedule deferred hardware cursor updates after an in-flight page flip completes.
+Patch:         0012-kms-impl-device-Reschedule-deferred-cursor-updates-after-page-flip.patch
+
 
 BuildRequires: cvt
 BuildRequires: desktop-file-utils
@@ -248,8 +251,12 @@ Viewer for nested mutter instances.
 %{_libexecdir}/mutter-devkit
 
 %changelog
-* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.7-1.aurora
-- Update to 50.7.
+* Sat Dec 19 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.7-1.aurora
+- Update to 50.7, keeping the deferred cursor reschedule patch.
+
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-13.aurora
+- Reschedule deferred hardware cursor updates when an in-flight page flip
+  completes instead of stranding them until the next pointer event.
 
 * Fri Dec 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-12.aurora
 - Keep variable refresh rate on while the user's display mode has it, instead

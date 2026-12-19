@@ -17,7 +17,7 @@ if (( ! ${#packages[@]} )); then
   echo "No RPMs in $rpms" >&2
   exit 1
 fi
-dnf install -y createrepo_c dnf5-plugins >/dev/null
+dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 createrepo_c dnf5-plugins >/dev/null
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # The index goes beside the set, not into it: the set is signed and published as it is.
@@ -26,6 +26,7 @@ createrepo_c --quiet --outputdir "$work/repo" "$rpms"
 # The candidate takes aurora.repo's priority, as on the fleet.
 status=0
 LC_ALL=C dnf5 --setopt=disable_excludes='*' \
+  --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 \
   --repofrompath=aurora-candidate,"$work/repo" --setopt=aurora-candidate.priority=1 \
   repoclosure --check=aurora-candidate > "$work/closure.log" 2>&1 || status=$?
 cat "$work/closure.log"

@@ -7,6 +7,7 @@ whose workflow records provenance must carry a valid attestation for every
 RPM. Accepted outputs land in --output as import-rpm-build.py lays them out.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import importlib.util
 import json
 from pathlib import Path
@@ -25,6 +26,8 @@ _spec = importlib.util.spec_from_file_location('importer', ROOT / 'scripts/impor
 importer = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(importer)
 
+COLLECT_WORKERS = 6
+
 
 def unpack(archive, destination):
     with zipfile.ZipFile(archive) as entries:
@@ -38,7 +41,24 @@ def unpack(archive, destination):
         entries.extractall(destination)
 
 
-def collect(plan, repository, output, downloads, fedora=44):
+def _download_package(name, item, run, repository, downloads, artifacts, fedora):
+    artifact = lib.gh_api(f'repos/{repository}/actions/artifacts/{item["artifact"]}')
+    if (artifact.get('workflow_run', {}).get('id') != int(run) or artifact['name'] != fedoralib.artifact(name, fedora)
+            or artifact['expired'] or artifact['digest'] != item['digest']):
+        raise ValueError(f'{name}: artifact {item["artifact"]} is not the planned output of run {run}')
+    archive = downloads / f'{artifact["id"]}.zip'
+    try:
+        with archive.open('wb') as stream:
+            subprocess.run(['gh', 'api', f'repos/{repository}/actions/artifacts/{artifact["id"]}/zip'],
+                           stdout=stream, check=True)
+        if 'sha256:' + lib.sha256_file(archive) != artifact['digest']:
+            raise ValueError(f'{name}: artifact digest mismatch')
+        unpack(archive, artifacts / fedoralib.artifact(name, fedora))
+    finally:
+        archive.unlink(missing_ok=True)
+
+
+def collect(plan, repository, output, downloads, fedora=44, workers=COLLECT_WORKERS):
     fedora = fedoralib.release(fedora)
     if plan.get("fedora", 44) != fedora:
         raise ValueError("Build plan belongs to another Fedora release")
@@ -52,20 +72,26 @@ def collect(plan, repository, output, downloads, fedora=44):
         metadata = lib.gh_api(f'repos/{repository}/actions/runs/{run}')
         (downloads / f'build-{run}.json').write_text(json.dumps(metadata))
         artifacts = downloads / run
-        for name in group['packages']:
-            item = plan['packages'][name]
-            artifact = lib.gh_api(f'repos/{repository}/actions/artifacts/{item["artifact"]}')
-            if (artifact.get('workflow_run', {}).get('id') != int(run) or artifact['name'] != fedoralib.artifact(name, fedora)
-                    or artifact['expired'] or artifact['digest'] != item['digest']):
-                raise ValueError(f'{name}: artifact {item["artifact"]} is not the planned output of run {run}')
-            archive = downloads / f'{artifact["id"]}.zip'
-            with archive.open('wb') as stream:
-                subprocess.run(['gh', 'api', f'repos/{repository}/actions/artifacts/{artifact["id"]}/zip'],
-                               stdout=stream, check=True)
-            if 'sha256:' + lib.sha256_file(archive) != artifact['digest']:
-                raise ValueError(f'{name}: artifact digest mismatch')
-            unpack(archive, artifacts / fedoralib.artifact(name, fedora))
-            archive.unlink()
+        artifacts.mkdir(parents=True, exist_ok=True)
+        names = list(group['packages'])
+        max_workers = max(1, min(workers, len(names)))
+        if max_workers == 1:
+            for name in names:
+                _download_package(name, plan['packages'][name], run, repository, downloads, artifacts, fedora)
+        else:
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                futures = [
+                    pool.submit(_download_package, name, plan['packages'][name], run, repository, downloads,
+                                artifacts, fedora)
+                    for name in names
+                ]
+                for future in futures:
+                    try:
+                        future.result()
+                    except BaseException:
+                        for pending in futures:
+                            pending.cancel()
+                        raise
         count = importer.import_build(ROOT, metadata, artifacts, output, repository, matching_only=False,
                                       packages=set(group['packages']), fedora=fedora, verify_provenance=True)
         if count != len(group['packages']):

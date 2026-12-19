@@ -92,11 +92,12 @@ else:
     else:
         result = sorted({p.split("/")[1] for p in paths
                          if p.startswith("packages/") and p.split("/")[1] in names})
-# A pull request builds what it changed, plus every recipe that BuildRequires
-# one of those packages' outputs; a push to main and a manual run without a
-# list build the complete Fedora 45 set that publication needs ("full"), and a
-# manual run with a list builds just that list for both releases.
-if event_name == "pull_request" and set(result) != set(names):
+# Pull requests and pushes to main build what changed, plus every recipe that
+# BuildRequires one of those packages' outputs; both Fedora 44 and Fedora 45
+# publish incrementally against their newest testing snapshot. A manual run
+# without a list (or a shared-tooling change / missing main build baseline)
+# selects the complete non-heavy set ("full").
+if event_name in ("push", "pull_request") and not requested and set(result) != set(names):
     import re
     output = {}
     for name in names:
@@ -123,7 +124,7 @@ if event_name == "pull_request" and set(result) != set(names):
     result = sorted(selected)
 if not requested:
     result = [n for n in result if n not in heavy]
-full = (not requested and event_name != "pull_request") or set(result) >= set(names) - heavy
+full = (not requested and event_name not in ("push", "pull_request")) or set(result) >= set(names) - heavy
 
 print("full=" + ("true" if full else "false"))
 # Recipes that ship x86 code (for FEX guests) declare an x86_64 builder.

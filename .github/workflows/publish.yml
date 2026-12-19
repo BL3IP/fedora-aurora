@@ -229,9 +229,9 @@ jobs:
           check=(--old base-rpms --new complete-rpms)
           [[ $ALLOW_DOWNGRADE != true ]] || check+=(--allow-downgrade)
           if docker run --rm --env FEDORA_RELEASE -v "$PWD:/src" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
-              dnf install -y rpm-build python3 zstd >/dev/null
+              dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build python3 zstd >/dev/null
               python3 scripts/assemble-repository.py --fedora-release "$FEDORA_RELEASE" "$@" --candidates input-build/rpms --output complete-rpms \
-                --missing-output missing-packages.txt
+                --srpms-output complete-srpms --missing-output missing-packages.txt
             ' assemble "${options[@]}"; then
             status=complete
           elif [[ -s missing-packages.txt ]]; then
@@ -244,10 +244,10 @@ jobs:
           else
             exit 1
           fi
-          sudo chown -R "$(id -u):$(id -g)" complete-rpms
+          sudo chown -R "$(id -u):$(id -g)" complete-rpms complete-srpms
           if [[ -d base-rpms ]]; then
             docker run --rm --env FEDORA_RELEASE -v "$PWD:/src" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
-                dnf install -y rpm python3 >/dev/null
+                dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm python3 >/dev/null
                 python3 scripts/check-feed-versions.py "$@" --changes-output changes.txt
               ' check "${check[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
             # The same package versions as the base snapshot: nothing to publish.
@@ -272,13 +272,8 @@ jobs:
           set -euo pipefail
           mkdir candidate
           mv complete-rpms candidate/
-          mkdir -p candidate/srpms candidate/manifests candidate/builds
-          # Copy the source RPMs that exist: most packages have a .src.rpm and
-          # no .nosrc.rpm, and a cp of an unmatched pattern fails.
-          shopt -s nullglob
-          srpms=(input-build/srpms/*.{src,nosrc}.rpm)
-          (( ${#srpms[@]} == 0 )) || cp -- "${srpms[@]}" candidate/srpms/
-          shopt -u nullglob
+          mv complete-srpms candidate/srpms
+          mkdir -p candidate/manifests candidate/builds
           cp input-build/manifests/*.json candidate/manifests/
           cp build-[0-9]*.json candidate/builds/
           tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cf candidate.tar -C candidate .
@@ -362,7 +357,7 @@ jobs:
           mkdir candidate && tar -xf candidate.tar -C candidate
           docker build -t aurora-signer - <<EOF
           FROM $FEDORA_IMAGE
-          RUN dnf install -y rpm-build redhat-rpm-config rpm-sign gnupg2 createrepo_c python3 && dnf clean all
+          RUN dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build redhat-rpm-config rpm-sign gnupg2 createrepo_c python3 && dnf clean all
           EOF
       - name: Sign RPMs and repository metadata
         env:
@@ -418,7 +413,7 @@ jobs:
           mkdir candidate && tar -xf candidate.tar -C candidate
           docker build -t aurora-signer - <<EOF
           FROM $FEDORA_IMAGE
-          RUN dnf install -y rpm-build redhat-rpm-config rpm-sign gnupg2 createrepo_c python3 && dnf clean all
+          RUN dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build redhat-rpm-config rpm-sign gnupg2 createrepo_c python3 && dnf clean all
           EOF
           export GNUPGHOME="$RUNNER_TEMP/dry-run-gnupg"
           mkdir -m 0700 "$GNUPGHOME"
@@ -512,7 +507,7 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: assets/SHA256SUMS
-      - name: Publish the immutable snapshot
+      - name: Publish the immutable Fedora ${{ inputs.fedora-release || '44' }} snapshot
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.plan.outputs.release-tag }}

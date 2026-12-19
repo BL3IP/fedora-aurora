@@ -42,7 +42,9 @@ class ProtonPreparation(unittest.TestCase):
                                       ('files/lib/wine/aarch64-unix/libarm64ecfex.so', b'orig ec unix', 0o644),
                                       ('files/lib/wine/aarch64-unix/libwow64fex.so', b'orig wow unix', 0o644),
                                       ('files/lib/wine/aarch64-windows/libarm64ecfex.dll', b'orig ec dll', 0o644),
-                                      ('files/lib/wine/aarch64-windows/libwow64fex.dll', b'orig wow dll', 0o644)]:
+                                      ('files/lib/wine/aarch64-windows/libwow64fex.dll', b'orig wow dll', 0o644),
+                                      ('files/lib/wine/vkd3d-proton/aarch64-windows/d3d12.dll', b'orig d3d12', 0o644),
+                                      ('files/lib/wine/vkd3d-proton/aarch64-windows/d3d12core.dll', b'orig d3d12core', 0o644)]:
                 member = tarfile.TarInfo('GE-Proton11-9-aarch64/' + name)
                 member.size, member.mode = len(value), mode
                 archive.addfile(member, io.BytesIO(value))
@@ -60,7 +62,7 @@ class ProtonPreparation(unittest.TestCase):
         self.env.pop('STEAM_EXTRA_COMPAT_TOOLS_PATHS', None)
         self.env.pop('AURORA_STEAM_PROTON', None)
 
-    def revision(self, name, with_fex=True, with_pulse=True):
+    def revision(self, name, with_fex=True, with_pulse=True, with_vkd3d=True):
         path = self.packaged / name
         path.mkdir()
         shutil.copyfile(ROOT / 'packages/aurora-proton/prepare-proton.py', path / 'prepare-proton.py')
@@ -88,6 +90,13 @@ class ProtonPreparation(unittest.TestCase):
                 (path / 'winepulse.so').write_bytes(b'patched pulse')
                 replacements['files/lib/wine/aarch64-unix/winepulse.so'] = {
                     'source': 'winepulse.so', 'sha256': bootstrap.digest(path / 'winepulse.so')}
+            if with_vkd3d:
+                (path / 'vkd3d-proton/aarch64-windows').mkdir(parents=True)
+                for dll, content in (('d3d12.dll', b'patched d3d12'), ('d3d12core.dll', b'patched d3d12core')):
+                    src_rel = f'vkd3d-proton/aarch64-windows/{dll}'
+                    (path / src_rel).write_bytes(content)
+                    replacements[f'files/lib/wine/{src_rel}'] = {
+                        'source': src_rel, 'sha256': bootstrap.digest(path / src_rel)}
             manifest['replacements'] = replacements
         (path / 'manifest.json').write_text(json.dumps(manifest))
         return path
@@ -119,6 +128,8 @@ class ProtonPreparation(unittest.TestCase):
         self.assertEqual((target / 'files/lib/wine/aarch64-unix/libwow64fex.so').read_bytes(), b'patched wow unix')
         self.assertEqual((target / 'files/lib/wine/aarch64-windows/libarm64ecfex.dll').read_bytes(), b'patched ec dll')
         self.assertEqual((target / 'files/lib/wine/aarch64-windows/libwow64fex.dll').read_bytes(), b'patched wow dll')
+        self.assertEqual((target / 'files/lib/wine/vkd3d-proton/aarch64-windows/d3d12.dll').read_bytes(), b'patched d3d12')
+        self.assertEqual((target / 'files/lib/wine/vkd3d-proton/aarch64-windows/d3d12core.dll').read_bytes(), b'patched d3d12core')
         self.assertEqual((target / 'LICENSE').read_bytes(), b'GE license text\n')
         self.assertEqual((target / 'LICENSE.OFL').read_bytes(), b'OFL license text\n')
         self.assertEqual((target / 'compatibilitytool.vdf').read_text(), 'Aurora-Proton11-9')
@@ -146,6 +157,14 @@ class ProtonPreparation(unittest.TestCase):
         (self.source / 'fex/aarch64-windows/libarm64ecfex.dll').write_bytes(b'tampered dll')
         with mock.patch.object(bootstrap, 'extract') as extract:
             with self.assertRaisesRegex(ValueError, 'libarm64ecfex.dll'):
+                bootstrap.prepare(self.source, self.home / 'data', self.home / 'cache', self.archive)
+            extract.assert_not_called()
+        self.assertFalse((self.home / 'data/aurora-proton' / self.source.name).exists())
+
+    def test_tampered_packaged_vkd3d_dll_is_rejected_before_extraction(self):
+        (self.source / 'vkd3d-proton/aarch64-windows/d3d12core.dll').write_bytes(b'tampered vkd3d')
+        with mock.patch.object(bootstrap, 'extract') as extract:
+            with self.assertRaisesRegex(ValueError, 'd3d12core.dll'):
                 bootstrap.prepare(self.source, self.home / 'data', self.home / 'cache', self.archive)
             extract.assert_not_called()
         self.assertFalse((self.home / 'data/aurora-proton' / self.source.name).exists())
@@ -507,6 +526,7 @@ class ProtonSources(unittest.TestCase):
         pins = json.loads((ROOT / 'sources.json').read_text())
         pin = pins['aurora-proton']
         fex = pins['fex-emu']
+        steam = pins['aurora-steam-native']
         spec = (ROOT / 'packages/aurora-proton/aurora-proton.spec').read_text()
         sources = dict(re.findall(r'(?m)^Source(\d+): (\S+)$', spec))
         self.assertEqual(sources['0'], pin['archive_file'])
@@ -515,9 +535,17 @@ class ProtonSources(unittest.TestCase):
         self.assertRegex(spec, r'(?m)^NoSource: 12$')
         self.assertIs(pin['redistribute_source'], False)
         self.assertEqual(pin['fex_commit'], fex['commit'])
+        self.assertEqual(pin['steam_native_commit'], steam['commit'])
+        self.assertEqual(pin['vkd3d_commit'], pin['extra_sources']['vkd3d-proton']['commit'])
+        self.assertRegex(spec, rf'(?m)^%global fex_commit {pin["fex_commit"]}$')
+        self.assertRegex(spec, rf'(?m)^%global vkd3d_commit {pin["vkd3d_commit"]}$')
+        self.assertRegex(spec, rf'(?m)^%global steam_native_commit {pin["steam_native_commit"]}$')
         self.assertEqual(pin['extra_sources']['fex-emu']['commit'], fex['commit'])
         self.assertEqual(pin['extra_sources']['fex-emu']['sha256'], fex['sha256'])
         self.assertEqual(pin['extra_sources']['fex-emu']['source_url'], fex['source_url'])
+        self.assertEqual(pin['extra_sources']['aurora-steam-native']['commit'], steam['commit'])
+        self.assertEqual(pin['extra_sources']['aurora-steam-native']['sha256'], steam['sha256'])
+        self.assertEqual(pin['extra_sources']['aurora-steam-native']['source_url'], steam['source_url'])
         for sub_name, sub_record in fex['extra_sources'].items():
             if sub_name == 'fex-sysroot':
                 continue
@@ -525,13 +553,17 @@ class ProtonSources(unittest.TestCase):
             self.assertEqual(pin['extra_sources'][sub_name]['sha256'], sub_record['sha256'], sub_name)
             self.assertEqual(pin['extra_sources'][sub_name]['source_url'], sub_record['source_url'], sub_name)
         pinned = {record['archive_file'] for record in pin['extra_sources'].values()}
-        self.assertEqual(len(pinned), 18)
+        self.assertEqual(len(pinned), 25)
         self.assertLessEqual(pinned, set(sources.values()))
         for record in pin['extra_sources'].values():
             self.assertNotIn('redistribute_source', record)
         patch = pin['extra_sources']['restore-configure']
         vendored = ROOT / 'packages/aurora-proton' / patch['archive_file']
         self.assertEqual(hashlib.sha256(vendored.read_bytes()).hexdigest(), patch['sha256'])
+        vkd3d_patches = re.search(r'(?m)^%global vkd3d_patches (.+)$', spec).group(1).split()
+        self.assertEqual(len(vkd3d_patches), 18)
+        self.assertIn('Requires: mesa-aurora-vulkan-drivers%{?_isa} >= 27.0.0-8', spec)
+        self.assertIn('Requires: mesa-aurora-vulkan-drivers%{?_isa} >= 1:27.0.0-8', spec)
 
     def test_spec_installs_no_ge_release_files(self):
         spec = (ROOT / 'packages/aurora-proton/aurora-proton.spec').read_text()

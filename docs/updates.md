@@ -101,10 +101,26 @@ image and older backup by renaming them before recreating the candidate. If
 the ESP is full or another write fails, the candidate may be missing. Preserve
 the receipt and attempt record for inspection. If interruption leaves a
 `.prev.saved` file, preserve it and the trial evidence for recovery. Further
-trials stop until the backup state has been reconciled.
+trials stop until the backup state has been reconciled. For an unpinned
+CTXR update, a missing, unreadable or changed backup stops publication or
+rollback. Keep the current image, receipt, trial files and any rotated backup
+for inspection.
 
-For the CTXR path the updater requires a Stage 1 that reports pin support and
-measures the selected image. Before rotating either file it writes the digest
+After an interrupted unpinned rotation, compare the live image, `.prev`
+and `.prev.saved` hashes against
+the receipt's `sha256`, `previous_sha256` and `backup_sha256` respectively.
+Only after confirming all three, absence of the trial marker and candidate,
+and a successful ordinary boot of the new image, archive the older
+`.prev.saved` off the ESP and run `update-aura --check`. If any check fails,
+preserve the files for recovery. Do not use pin recovery for this case.
+
+CTXR trials require Stage 1 to measure the selected image. If the
+`aurora,stage1-ctxr-pin` property is absent from `/chosen`, the updater logs
+a notice and uses the backup and rename procedure above. Stage 1 cannot
+enforce a pinned fallback on these boots. A malformed or unknown property
+stops the trial. Recovery of an existing pin still requires pin support.
+
+When Stage 1 advertises `v1`, before rotating either file the updater writes the digest
 of the configured image to `m1n1/ctxr.pin`. Until the pin is removed Stage 1
 selects only that image from the configured path or its backup.
 
@@ -169,7 +185,9 @@ refuses the update and keeps `/boot/dtb` unchanged.
 
 The candidate's aura (its `##aura_ver##` tag) must not be an older release than the running Stage 2:
 1.0.0b12 does not replace 1.0.0b13, and 1.0.0b13 does not replace 1.0.0b13.1. Builds of the same release
-have no known order and are not refused. To install an older aura on purpose, run
+have no known order and are not refused. If the running Stage 2 carries an unorderable aura version
+(such as `dev-<commit>`) that differs from the candidate, it is also held until
+`sudo update-aura --allow-downgrade` is given. To install an older aura on purpose, run
 `sudo update-aura --allow-downgrade` once. The Stage 1 check still applies.
 
 A trial that this updater armed and that never booted is withdrawn when it fails either check, so the

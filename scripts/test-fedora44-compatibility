@@ -3,7 +3,7 @@
 # Run only in a disposable Fedora 44 container. No production credential is used.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-dnf install -y git python3 rpm-build rpm-sign gnupg2 createrepo_c
+dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 git python3 rpm-build rpm-sign gnupg2 createrepo_c
 [[ $(rpm --eval '%{fedora}') == 44 ]]
 work=$(mktemp -d)
 export GNUPGHOME=$work/gnupg

@@ -105,7 +105,7 @@ class PlanTests(unittest.TestCase):
     def test_x86_payload_recipes_are_planned_for_the_x86_builder_only(self):
         self.assertEqual(self.plan({'mesa-aurora': {'commit': 'new'}, 'mesa-aurora-fex-guest': {'commit': 'new'}},
                                    split=True),
-                         {'full': True, 'packages': ['mesa-aurora'], 'x86_packages': ['mesa-aurora-fex-guest'],
+                         {'full': False, 'packages': ['mesa-aurora'], 'x86_packages': ['mesa-aurora-fex-guest'],
                           'heavy_packages': []})
 
     def test_flatpak_repository_builder_invalidates_native_build_receipts(self):
@@ -139,13 +139,20 @@ class PlanTests(unittest.TestCase):
         self.assertFalse(self.plan({'mesa-aurora': {'commit': 'new'}}, split=True,
                                    event_name='pull_request')['full'])
 
-    def test_push_is_a_full_run(self):
-        self.assertTrue(self.plan({'mesa-aurora': {'commit': 'new'}}, split=True)['full'])
+    def test_push_subset_is_not_a_full_run(self):
+        self.assertFalse(self.plan({'mesa-aurora': {'commit': 'new'}}, split=True)['full'])
 
-    def test_pr_change_rebuilds_recipes_that_build_require_it(self):
-        self.assertEqual(self.plan({'kernel-aurora': {'commit': 'new'}}, event_name='pull_request',
-                                   requires={'avd-fw': 'kernel-aurora-devel'}),
-                         ['avd-fw', 'kernel-aurora'])
+    def test_manual_run_without_list_is_a_full_run(self):
+        plan = self.plan({'mesa-aurora': {'commit': 'new'}}, split=True, event_name='workflow_dispatch')
+        self.assertTrue(plan['full'])
+        self.assertEqual(plan['heavy_packages'], [])
+
+    def test_pr_and_push_changes_rebuild_recipes_that_build_require_them(self):
+        for event in ('pull_request', 'push'):
+            with self.subTest(event=event):
+                self.assertEqual(self.plan({'kernel-aurora': {'commit': 'new'}}, event_name=event,
+                                           requires={'avd-fw': 'kernel-aurora-devel'}),
+                                 ['avd-fw', 'kernel-aurora'])
 
     def test_heavy_recipe_change_is_not_built_by_a_push_or_pull_request(self):
         for event in ('push', 'pull_request'):

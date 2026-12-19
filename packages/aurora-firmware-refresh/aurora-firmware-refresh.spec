@@ -1,8 +1,8 @@
-%global commit d0b3b71d2f1f387edb196a13b6dda0f2f8fa524e
+%global commit de421065cb69ba666317bbc92561da4b453a636e
 %global refreshdir %{_prefix}/lib/aurora-firmware-refresh
 
 Name: aurora-firmware-refresh
-Version: 20261215
+Version: 20261218
 Release: 1%{?dist}
 Summary: Refresh the firmware supplied by the Aurora installer
 License: MIT
@@ -54,6 +54,9 @@ PYTHONPATH=%{buildroot}%{refreshdir} %{python3} -B %{SOURCE2}
 %{refreshdir}/
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261218-1
+- Ignore AppleDouble and Finder metadata when converting firmware.
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261215-1
 - Refresh aurora-firmware-refresh pin to aurora-silicon/aurora-installer d0b3b71d2f (faster AEA/IPSW firmware extraction).
 

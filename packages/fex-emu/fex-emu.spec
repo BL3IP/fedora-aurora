@@ -19,7 +19,7 @@
 
 Name:       fex-emu
 Version:    2610
-Release: 16%{?dist}.aurora
+Release: 17%{?dist}.aurora
 Summary:    Fast usermode x86 and x86-64 emulator for ARM64
 
 # FEX itself is MIT, see below for the bundled libraries
@@ -153,9 +153,9 @@ Obsoletes:      fex-emu-gdb < 2409-4
 Provides:       fex-emu-gdb = %{version}-%{release}
 
 # Do not check guest thunks for requires, since these are x86-64 binaries that link against libs in the FEX RootFS.
-%global __requires_exclude_from ^%{_datadir}/fex-emu/GuestThunks.*$
+%global __requires_exclude_from ^(%{_datadir}/fex-emu/GuestThunks.*|%{steamtool}/usr/share/fex-emu/GuestThunks.*)$
 # Do not check guest and host thunks for provides, since these are not general system libraries on the host.
-%global __provides_exclude_from ^(%{_datadir}/fex-emu/GuestThunks.*|%{_libdir}/fex-emu/HostThunks.*)$
+%global __provides_exclude_from ^(%{_datadir}/fex-emu/GuestThunks.*|%{_libdir}/fex-emu/HostThunks.*|%{steamtool}/usr/share/fex-emu/GuestThunks.*|%{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu/HostThunks.*)$
 
 %description
 FEX runs x86 and x86-64 Linux programs on an AArch64 host. This build comes
@@ -284,6 +284,17 @@ install -d %{buildroot}%{_datadir}/guestos/fex-mesa
 install -Dm755 %{SOURCE11} %{buildroot}%{_libexecdir}/fex-emu/aurora-fex-provider-up
 install -Dm755 %{SOURCE14} %{buildroot}%{_libexecdir}/fex-emu/aurora-fex-rootfs
 DESTDIR=%{buildroot}%{steamtool} cmake --install steam-build
+%if %{with thunks}
+# SteamLinuxRuntime_4 bind-mounts the tool directory with FEX_PORTABLE=1, so
+# symlinks outside it break inside the container; copy the host and guest
+# thunks directly to ConfigTemplate.json's ThunkHostLibs and ThunkGuestLibs paths.
+install -d %{buildroot}%{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu
+install -d %{buildroot}%{steamtool}/usr/share/fex-emu
+cp -a %{buildroot}%{_libdir}/fex-emu/HostThunks %{buildroot}%{_libdir}/fex-emu/HostThunks_32 \
+  %{buildroot}%{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu/
+cp -a %{buildroot}%{_datadir}/fex-emu/GuestThunks %{buildroot}%{_datadir}/fex-emu/GuestThunks_32 \
+  %{buildroot}%{steamtool}/usr/share/fex-emu/
+%endif
 install -Dm644 %{SOURCE12} %{buildroot}%{steamtool}/compatibilitytool.vdf
 install -Dm644 %{SOURCE13} %{buildroot}%{_datadir}/fex-emu/Config.json
 # toolmanifest.vdf starts /fex-compat-tool in the tool's root.
@@ -294,6 +305,24 @@ for f in FEXCompatTool usr/bin/FEX usr/bin/FEXServerManager toolmanifest.vdf emu
   test -e %{buildroot}%{steamtool}/$f
 done
 grep -q '%{fex_describe}' %{buildroot}%{steamtool}/VERSIONS.txt
+%if %{with thunks}
+test -f %{buildroot}%{steamtool}/usr/share/fex-emu/ThunksDB.json
+test -f %{buildroot}%{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu/HostThunks/libvulkan-host.so
+test -f %{buildroot}%{steamtool}/usr/share/fex-emu/GuestThunks/libvulkan-guest.so
+test -d %{buildroot}%{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu/HostThunks_32
+test -d %{buildroot}%{steamtool}/usr/share/fex-emu/GuestThunks_32
+python3 - %{buildroot}%{steamtool} <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+cfg = json.loads((root / 'ConfigTemplate.json').read_text())['Config']
+host = pathlib.Path(cfg['ThunkHostLibs'].replace('@FEX_COMPAT_TOOL@', str(root)))
+guest = pathlib.Path(cfg['ThunkGuestLibs'].replace('@FEX_COMPAT_TOOL@', str(root)))
+assert host == root / 'usr/lib/aarch64-linux-gnu/fex-emu/HostThunks', host
+assert guest == root / 'usr/share/fex-emu/GuestThunks', guest
+for p in (host / 'libvulkan-host.so', guest / 'libvulkan-guest.so'):
+    assert p.is_file() and not p.is_symlink(), p
+PY
+%endif
 # The installed tools report the fork's identity.
 LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}%{_bindir}/FEXGetConfig --version | tee version.txt
 grep -qx '%{fex_describe}' version.txt
@@ -383,6 +412,12 @@ fi
 %endif
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 2610-17.aurora
+- fex-emu-steam: copy HostThunks{,_32} and GuestThunks{,_32} directly into the
+  Steam compatibility tool root at ConfigTemplate.json's ThunkHostLibs and
+  ThunkGuestLibs paths so FEX Vulkan thunks are available inside
+  SteamLinuxRuntime_4's bind-mounted tool directory.
+
 * Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 2610-16
 - Refresh fex-emu pin to aurora-silicon/fex d1e30b9a90 (PRs #100-#106).
 

@@ -1823,6 +1823,71 @@ class SpecTests(unittest.TestCase):
         version = re.search(r'(?m)^%global sysroot_version (\S+)$', spec).group(1)
         self.assertEqual(sysroot['archive_file'], f'fex-sysroot-{version}.tar.gz')
 
+    def test_fex_steam_tool_ships_vulkan_thunks_at_config_template_paths(self):
+        spec = (ROOT / 'packages' / 'fex-emu' / 'fex-emu.spec').read_text()
+        self.assertRegex(spec, r'(?m)^%bcond thunks 1$')
+        steamtool = '/usr/share/steam/compatibilitytools.d/fex-aurora'
+        self.assertRegex(spec, r'(?m)^%global steamtool %\{_datadir\}/steam/compatibilitytools\.d/fex-aurora$')
+
+        def expand_macros(pattern):
+            return (pattern
+                    .replace('%{steamtool}', steamtool)
+                    .replace('%{_datadir}', '/usr/share')
+                    .replace('%{_libdir}', '/usr/lib64'))
+
+        req_excl = re.search(r'(?m)^%global __requires_exclude_from (\S+)$', spec).group(1)
+        prov_excl = re.search(r'(?m)^%global __provides_exclude_from (\S+)$', spec).group(1)
+        req_re = re.compile(expand_macros(req_excl))
+        prov_re = re.compile(expand_macros(prov_excl))
+        for guest_path in (
+            '/usr/share/fex-emu/GuestThunks/libvulkan-guest.so',
+            '/usr/share/fex-emu/GuestThunks_32/libGL-guest.so',
+            f'{steamtool}/usr/share/fex-emu/GuestThunks/libvulkan-guest.so',
+            f'{steamtool}/usr/share/fex-emu/GuestThunks_32/libGL-guest.so',
+        ):
+            self.assertRegex(guest_path, req_re)
+            self.assertRegex(guest_path, prov_re)
+        for host_path in (
+            '/usr/lib64/fex-emu/HostThunks/libvulkan-host.so',
+            '/usr/lib64/fex-emu/HostThunks_32/libvulkan-host.so',
+            f'{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu/HostThunks/libvulkan-host.so',
+            f'{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu/HostThunks_32/libvulkan-host.so',
+        ):
+            self.assertNotRegex(host_path, req_re)
+            self.assertRegex(host_path, prov_re)
+
+        install = spec.split('\n%install\n', 1)[1].split('\n%check\n', 1)[0]
+        install_thunks = install.split('\n%if %{with thunks}\n', 1)[1].split('\n%endif\n', 1)[0] + '\n'
+        self.assertIn(
+            'cp -a %{buildroot}%{_libdir}/fex-emu/HostThunks %{buildroot}%{_libdir}/fex-emu/HostThunks_32 \\\n'
+            '  %{buildroot}%{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu/\n',
+            install_thunks,
+        )
+        self.assertIn(
+            'cp -a %{buildroot}%{_datadir}/fex-emu/GuestThunks %{buildroot}%{_datadir}/fex-emu/GuestThunks_32 \\\n'
+            '  %{buildroot}%{steamtool}/usr/share/fex-emu/\n',
+            install_thunks,
+        )
+        self.assertNotIn('ln -s', install_thunks)
+
+        check = spec.split('\n%check\n', 1)[1].split('\n%postun\n', 1)[0]
+        check_thunks = check.split('\n%if %{with thunks}\n', 1)[1].split('\n%endif\n', 1)[0]
+        for expected in (
+            'test -f %{buildroot}%{steamtool}/usr/share/fex-emu/ThunksDB.json\n',
+            'test -f %{buildroot}%{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu/HostThunks/libvulkan-host.so\n',
+            'test -f %{buildroot}%{steamtool}/usr/share/fex-emu/GuestThunks/libvulkan-guest.so\n',
+            "cfg['ThunkHostLibs']",
+            "cfg['ThunkGuestLibs']",
+            'ConfigTemplate.json',
+        ):
+            self.assertIn(expected, check_thunks)
+
+        steam_files = spec.split('\n%files steam\n', 1)[1].split('\n%files ', 1)[0].strip().splitlines()
+        self.assertEqual(steam_files, ['%{steamtool}/'])
+        thunks_files = spec.split('\n%files thunks\n', 1)[1].split('\n%endif\n', 1)[0].strip().splitlines()
+        for entry in thunks_files:
+            self.assertFalse(entry.startswith('%{steamtool}'), entry)
+
     def test_steam_is_the_native_arm64_launcher(self):
         d = ROOT / 'packages' / 'aurora-steam-native'
         spec = (d / 'aurora-steam-native.spec').read_text()

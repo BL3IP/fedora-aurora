@@ -19,7 +19,7 @@
 
 Name:          mutter
 Version:       50.6
-Release:       13%{?dist}.aurora
+Release:       14%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -66,6 +66,9 @@ Patch:         0011-onscreen-native-Keep-VRR-on-and-hold-external-desktops-at-th
 
 # Reschedule deferred hardware cursor updates after an in-flight page flip completes.
 Patch:         0012-kms-impl-device-Reschedule-deferred-cursor-updates-after-page-flip.patch
+
+# A KMS device that fails to open (the render-only GPU on Apple Silicon) must not close fd 0.
+Patch:         0013-kms-impl-device-Don-t-close-fd-0-when-a-device-fails-to-open.patch
 
 
 BuildRequires: cvt
@@ -251,6 +254,13 @@ Viewer for nested mutter instances.
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-14.aurora
+- Stop a KMS device that fails to open from closing fd 0: initialize the
+  impl device's sync_file to -1 at instance init. On Apple Silicon the
+  render-only GPU fails to open as an atomic and a simple device at every
+  start, and each failed instance closed fd 0 (gnome-shell logged
+  "g_close(fd:0) failed with EBADF"). Adds a test.
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-13.aurora
 - Reschedule deferred hardware cursor updates when an in-flight page flip
   completes instead of stranding them until the next pointer event.

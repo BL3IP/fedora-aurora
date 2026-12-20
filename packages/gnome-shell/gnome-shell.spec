@@ -9,7 +9,7 @@
 
 Name:           gnome-shell
 Version:        50.7
-Release:        1%{?dist}.aurora1
+Release:        1%{?dist}.aurora2
 Summary:        Window management and application launching for GNOME
 
 License:        GPL-2.0-or-later
@@ -272,6 +272,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.gnome.Shell.Porta
 %{_datadir}/glib-2.0/schemas/*.xml
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 50.7-1.aurora2
+- Scale screencast frames to the V4L2 encoder’s supported sizes (#935).
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.7-1.aurora1
 - Update to 50.7.
 

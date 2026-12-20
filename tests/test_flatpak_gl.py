@@ -61,6 +61,7 @@ class FlatpakGlHelperTests(unittest.TestCase):
         heads.mkdir(parents=True)
         for branch in branches:
             (heads / branch).write_text('0' * 64 + '\n')
+            (self.repo / f'aurora-mesa-commit.{branch}').write_text('0' * 40 + '\n')
 
     def run_helper(self, action):
         return subprocess.run(['bash', str(HELPER), action], env=self.env, capture_output=True, text=True)
@@ -193,6 +194,49 @@ class FlatpakGlHelperTests(unittest.TestCase):
         self.assertEqual(self.installed(), [])
         self.assertNotIn('aurora-gl', (self.state / 'remotes').read_text().split())
         self.assertNotIn('LIBGL_DRIVERS_PATH=', self.overrides.read_text() if self.overrides.exists() else '')
+
+    def test_enable_checks_installation_and_remote_before_pruning(self):
+        # The new package replaces 25.08 with 26.08. Keep the working
+        # deployment until we know which refs exist and have a usable remote.
+        self.package_repo('25.08')
+        self.deploy('25.08', 'aurora_icd.aarch64.json')
+        self.assertEqual(self.run_helper('enable').returncode, 0)
+        self.package_repo('26.08')
+        self.deploy('26.08', 'aurora_icd.aarch64.json')
+        for failure in ('list', 'remotes', 'remote-modify', 'remote-add'):
+            with self.subTest(failure=failure):
+                (self.state / 'remotes').write_text('' if failure == 'remote-add' else 'aurora-gl\n')
+                remote = (self.state / 'remotes').read_bytes()
+                before = self.overrides.read_bytes()
+                self.env['FAKE_FLATPAK_FAIL'] = failure
+                result = self.run_helper('enable')
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f'error: {failure} failed', result.stderr)
+                self.assertEqual(self.installed(), [f'{ID}/aarch64/25.08'])
+                self.assertEqual(self.overrides.read_bytes(), before)
+                self.assertEqual((self.state / 'remotes').read_bytes(), remote)
+        del self.env['FAKE_FLATPAK_FAIL']
+        self.assertEqual(self.run_helper('enable').returncode, 0)
+        self.assertEqual(self.installed(), [f'{ID}/aarch64/26.08'])
+
+    def test_incomplete_repo_does_not_remove_the_installed_driver(self):
+        self.package_repo('25.08')
+        self.deploy('25.08', 'aurora_icd.aarch64.json')
+        self.assertEqual(self.run_helper('enable').returncode, 0)
+        before = self.overrides.read_bytes()
+        for damage in ('no refs', 'missing objects', 'missing stamped branch'):
+            with self.subTest(damage=damage):
+                self.package_repo('26.08')
+                if damage == 'no refs':
+                    self.package_repo()
+                elif damage == 'missing objects':
+                    (self.repo / 'objects').rmdir()
+                else:
+                    (self.repo / 'aurora-mesa-commit.25.08').write_text('0' * 40 + '\n')
+                result = self.run_helper('enable')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.installed(), [f'{ID}/aarch64/25.08'])
+                self.assertEqual(self.overrides.read_bytes(), before)
 
     def test_a_failed_pin_is_reported(self):
         # An unpinned GL.aurora is removed by "flatpak uninstall --unused".

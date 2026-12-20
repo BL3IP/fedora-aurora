@@ -134,20 +134,36 @@ installed_vk_line() {
 }
 
 enable() {
-  if [ ! -d "$repo/objects" ]; then
+  if [ ! -e "$repo" ]; then
     echo "aurora-flatpak-gl: no repository at $repo; Flatpak apps keep GL.default" >&2
     disable
     return
   fi
-  if flatpak remotes --system --columns=name | grep -qx "$remote"; then
-    flatpak remote-modify --system --url="file://$repo" "$remote"
+  # A missing package payload requests GL.default. A damaged repository or
+  # a failed Flatpak query must never look like a request to prune all refs.
+  local rc=0 ref offered refs remotes stamp
+  offered=$(repo_refs) || return 1
+  if [ ! -d "$repo/objects" ] || [ -z "$offered" ]; then
+    echo "aurora-flatpak-gl: incomplete repository at $repo" >&2
+    return 1
+  fi
+  for stamp in "$repo"/aurora-mesa-commit.*; do
+    [ -f "$stamp" ] || continue
+    ref="runtime/$id/aarch64/${stamp##*/aurora-mesa-commit.}"
+    if ! grep -qxF "$ref" <<< "$offered"; then
+      echo "aurora-flatpak-gl: missing packaged ref $ref" >&2
+      return 1
+    fi
+  done
+  refs=$(installed_refs) || return 1
+  remotes=$(remote_names) || return 1
+  if grep -qxF "$remote" <<< "$remotes"; then
+    flatpak remote-modify --system --url="file://$repo" "$remote" || return 1
   else
     flatpak remote-add --system --no-gpg-verify --no-enumerate --no-use-for-deps \
-      --title="Aurora Mesa (local)" "$remote" "file://$repo"
+      --title="Aurora Mesa (local)" "$remote" "file://$repo" || return 1
   fi
-  local rc=0 ref offered
-  offered=$(repo_refs)
-  for ref in $(installed_refs); do
+  for ref in $refs; do
     printf '%s\n' "$offered" | grep -qxF "$ref" || remove_ref "$ref" || rc=1
   done
   for ref in $offered; do

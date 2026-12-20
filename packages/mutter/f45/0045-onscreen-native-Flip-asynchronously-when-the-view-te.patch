@@ -27,10 +27,13 @@ the vertical blank.
  5 files changed, 133 insertions(+), 3 deletions(-)
 
 diff --git a/src/backends/native/meta-frame-native.c b/src/backends/native/meta-frame-native.c
-index 16f3947..5e44880 100644
+index 96cd15e..894276a 100644
 --- a/src/backends/native/meta-frame-native.c
 +++ b/src/backends/native/meta-frame-native.c
-@@ -37,6 +37,8 @@ struct _MetaFrameNative
+@@ -38,12 +38,14 @@ struct _MetaFrameNative
+ 
+   GSource *kms_ready_source;
+ 
    MtkRegion *damage;
  
    GPollFD sync;
@@ -39,7 +42,13 @@ index 16f3947..5e44880 100644
  };
  
  static void
-@@ -190,3 +192,16 @@ meta_frame_native_is_ready (MetaFrameNative *frame_native)
+ meta_frame_native_release (ClutterFrame *frame)
+ {
+   MetaFrameNative *frame_native = meta_frame_native_from_frame (frame);
+@@ -265,6 +267,19 @@ meta_frame_native_is_ready (MetaFrameNative *frame_native)
+ {
+   g_return_val_if_fail (frame_native->sync.fd >= 0, FALSE);
+   g_return_val_if_fail (frame_native->sync.events != 0, FALSE);
  
    return !!(frame_native->sync.revents & G_IO_IN);
  }
@@ -57,10 +66,13 @@ index 16f3947..5e44880 100644
 +  return frame_native->async_flip;
 +}
 diff --git a/src/backends/native/meta-frame-native.h b/src/backends/native/meta-frame-native.h
-index 6e18516..838f114 100644
+index 0f364b8..11003f4 100644
 --- a/src/backends/native/meta-frame-native.h
 +++ b/src/backends/native/meta-frame-native.h
-@@ -75,3 +75,10 @@ meta_frame_native_remove_source (MetaFrameNative *frame_native,
+@@ -76,6 +76,13 @@ meta_frame_native_add_source (MetaFrameNative *frame_native,
+ void
+ meta_frame_native_remove_source (MetaFrameNative *frame_native,
+                                  GSource         *source);
  
  gboolean
  meta_frame_native_is_ready (MetaFrameNative *frame_native);
@@ -72,10 +84,13 @@ index 6e18516..838f114 100644
 +gboolean
 +meta_frame_native_is_async_flip (MetaFrameNative *frame_native);
 diff --git a/src/backends/native/meta-onscreen-native.c b/src/backends/native/meta-onscreen-native.c
-index b90a939..1ca177d 100644
+index e7c6a30..396819f 100644
 --- a/src/backends/native/meta-onscreen-native.c
 +++ b/src/backends/native/meta-onscreen-native.c
-@@ -159,6 +159,13 @@ struct _MetaOnscreenNative
+@@ -143,12 +143,19 @@ struct _MetaOnscreenNative
+ 
+   gboolean needs_flush;
+ 
    gboolean vrr_allowed;
    gboolean vrr_enabled;
  
@@ -89,7 +104,13 @@ index b90a939..1ca177d 100644
    MetaRendererView *view;
  
    GSource *render_source;
-@@ -504,10 +511,15 @@ page_flip_feedback_flipped (MetaKmsCrtc  *kms_crtc,
+ 
+   union {
+     struct {
+@@ -488,24 +495,36 @@ page_flip_feedback_flipped (MetaKmsCrtc  *kms_crtc,
+                             unsigned int  sequence,
+                             unsigned int  tv_sec,
+                             unsigned int  tv_usec,
                              gpointer      user_data)
  {
    ClutterFrame *frame = user_data;
@@ -106,7 +127,7 @@ index b90a939..1ca177d 100644
  
    page_flip_time = (struct timeval) {
      .tv_sec = tv_sec,
-@@ -515,7 +527,14 @@ page_flip_feedback_flipped (MetaKmsCrtc  *kms_crtc,
+     .tv_usec = tv_usec,
    };
  
    kms_device = meta_kms_crtc_get_device (kms_crtc);
@@ -122,7 +143,13 @@ index b90a939..1ca177d 100644
      {
        presentation_time_us = meta_timeval_to_microseconds (&page_flip_time);
        flags |= COGL_FRAME_INFO_FLAG_HW_CLOCK;
-@@ -1598,6 +1617,9 @@ swap_buffer_result_feedback (const MetaKmsFeedback *kms_feedback,
+     }
+   else
+     {
+@@ -1468,12 +1487,15 @@ swap_buffer_result_feedback (const MetaKmsFeedback *kms_feedback,
+   CoglOnscreen *onscreen = cogl_frame_info_get_onscreen (frame_info);
+   const GError *error = NULL;
+ 
    error = meta_kms_feedback_get_error (kms_feedback);
    if (!error)
      {
@@ -132,7 +159,13 @@ index b90a939..1ca177d 100644
        if (frame_info->kms_ready_time_us == 0)
          {
            frame_info->kms_ready_time_us =
-@@ -2134,6 +2156,17 @@ maybe_post_next_frame (CoglOnscreen *onscreen)
+             meta_kms_feedback_get_ready_time_us (kms_feedback);
+         }
+ 
+@@ -1932,12 +1954,23 @@ maybe_post_next_frame (CoglOnscreen *onscreen)
+   if (frame->is_target_presentation_time)
+     {
+       meta_kms_update_set_target_presentation_time (kms_update,
                                                      frame->expected_presentation_time_us);
      }
  
@@ -150,7 +183,13 @@ index b90a939..1ca177d 100644
    meta_kms_device_post_update (kms_device, kms_update,
                                 META_KMS_UPDATE_FLAG_NONE);
  
-@@ -2212,6 +2245,9 @@ scanout_result_feedback (const MetaKmsFeedback *kms_feedback,
+   return;
+ 
+ post_failed:
+@@ -2010,12 +2043,15 @@ scanout_result_feedback (const MetaKmsFeedback *kms_feedback,
+   MetaOnscreenNative *onscreen_native = META_ONSCREEN_NATIVE (onscreen);
+   const GError *error = NULL;
+ 
    error = meta_kms_feedback_get_error (kms_feedback);
    if (!error)
      {
@@ -160,7 +199,13 @@ index b90a939..1ca177d 100644
        if (frame_info->kms_ready_time_us == 0)
          {
            frame_info->kms_ready_time_us =
-@@ -2429,6 +2465,65 @@ maybe_update_vrr (MetaOnscreenNative *onscreen_native,
+             meta_kms_feedback_get_ready_time_us (kms_feedback);
+         }
+ 
+@@ -2227,12 +2263,71 @@ maybe_update_vrr (MetaOnscreenNative *onscreen_native,
+     {
+       kms_update = meta_frame_native_ensure_kms_update (frame_native, kms_device);
+       meta_kms_update_set_vrr (kms_update, kms_crtc, vrr_enabled);
      }
  }
  
@@ -226,7 +271,13 @@ index b90a939..1ca177d 100644
  void
  meta_onscreen_native_before_redraw (CoglOnscreen *onscreen,
                                      ClutterFrame *frame)
-@@ -2444,6 +2539,7 @@ meta_onscreen_native_before_redraw (CoglOnscreen *onscreen,
+ {
+   MetaOnscreenNative *onscreen_native = META_ONSCREEN_NATIVE (onscreen);
+ 
+@@ -2242,12 +2337,13 @@ meta_onscreen_native_before_redraw (CoglOnscreen *onscreen,
+       MetaKmsCrtc *kms_crtc = meta_crtc_kms_get_kms_crtc (crtc_kms);
+ 
+       meta_kms_device_await_flush (meta_kms_crtc_get_device (kms_crtc), kms_crtc);
      }
  
    maybe_update_vrr (onscreen_native, frame);
@@ -234,11 +285,17 @@ index b90a939..1ca177d 100644
  }
  
  void
+ meta_onscreen_native_prepare_frame (CoglOnscreen *onscreen,
+                                     ClutterFrame *frame)
+ {
 diff --git a/src/backends/native/meta-onscreen-native.h b/src/backends/native/meta-onscreen-native.h
 index 5a191d3..45b9aa5 100644
 --- a/src/backends/native/meta-onscreen-native.h
 +++ b/src/backends/native/meta-onscreen-native.h
-@@ -68,5 +68,9 @@ void meta_onscreen_native_invalidate (MetaOnscreenNative *onscreen_native);
+@@ -65,8 +65,12 @@ META_EXPORT_TEST
+ MetaCrtc * meta_onscreen_native_get_crtc (MetaOnscreenNative *onscreen_native);
+ 
+ void meta_onscreen_native_invalidate (MetaOnscreenNative *onscreen_native);
  
  void meta_onscreen_native_detach (MetaOnscreenNative *onscreen_native);
  
@@ -252,7 +309,10 @@ diff --git a/src/compositor/meta-compositor-view-native.c b/src/compositor/meta-
 index 7907b64..90ec1ca 100644
 --- a/src/compositor/meta-compositor-view-native.c
 +++ b/src/compositor/meta-compositor-view-native.c
-@@ -600,7 +600,15 @@ meta_compositor_view_native_maybe_update_tearing (MetaCompositorViewNative *view
+@@ -597,13 +597,21 @@ meta_compositor_view_native_maybe_update_tearing (MetaCompositorViewNative *view
+       view_native->tearing = tearing;
+       view_native->tearing_reason = reason;
+     }
  
    framebuffer = clutter_stage_view_get_onscreen (stage_view);
    if (META_IS_ONSCREEN_NATIVE (framebuffer))
@@ -269,3 +329,6 @@ index 7907b64..90ec1ca 100644
  
    /* Views without a KMS CRTC (virtual monitors) have no page flip to tear,
     * so tearing only stops their frame clock from pacing to the refresh
+    * cycle.
+    */
+   frame_clock = clutter_stage_view_get_frame_clock (stage_view);

@@ -19,8 +19,8 @@
 %global tarball_version %{version}
 
 Name:          mutter
-Version:       51.1
-Release:       34%{?dist}.aurora
+Version:       51.2
+Release:       1%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -33,7 +33,6 @@ Source0:       http://download.gnome.org/sources/%{name}/%{major_version}/%{name
 %{error:This recipe requires Fedora 45 or newer}
 %endif
 
-Patch0:        0001-wayland-touch-Do-not-crash-on-empty-focus-surface.patch
 Patch1:        0001-native-output-kms-Prefer-variable-refresh-rate-on-VRR-capable-outputs.patch
 Patch2:        0002-input-capture-disable-on-eis-disconnect.patch
 Patch3:        0003-x11-assign-frame-counters-on-actor-views.patch
@@ -92,8 +91,6 @@ Patch57:       0057-tests-Add-session-lock-capture-window-list-and-grab-.patch
 Patch58:       0058-backends-backlight-sysfs-Perceptual-CIE-1931-scale-for-linear-backlights.patch
 # Aurora: apply org.gnome.desktop.peripherals.touchpad scroll-speed to finger scrolling
 Patch59:       0059-backends-native-Apply-the-touchpad-scroll-speed-sett.patch
-# Upstream 5bdc78fd (MR !5432): ref-white backlight use-after-free on monitor hotplug
-Patch60:       0060-backlight-ref-white-Fix-use-after-free-on-monitor-hotplug.patch
 
 # Aurora: guard against outputs without a logical monitor during DRM lease reconfiguration
 Patch61:       0061-drm-lease-ignore-outputs-without-a-monitor.patch
@@ -359,6 +356,10 @@ xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --nu
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Sat Dec 19 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-1.aurora
+- Update to 51.2. Drop the upstream touch and backlight fixes, refresh patch
+  context, and keep the deferred cursor reschedule patch.
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-34.aurora
 - Reschedule deferred hardware cursor updates when an in-flight page flip
   completes instead of stranding them until the next pointer event.

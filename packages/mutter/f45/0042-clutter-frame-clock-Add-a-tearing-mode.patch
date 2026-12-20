@@ -24,8 +24,8 @@ index 56f375c..b84213b 100644
 --- a/clutter/clutter/clutter-frame-clock.c
 +++ b/clutter/clutter/clutter-frame-clock.c
 @@ -122,6 +122,11 @@ struct _ClutterFrameClock
+   ClutterFrameClockState state;
    ClutterFrameClockMode mode;
-   ClutterFrameClockPowerState power_state;
  
 +  /* When tearing, the frames are presented with asynchronous page flips, so
 +   * an update does not have to wait for the next refresh cycle.

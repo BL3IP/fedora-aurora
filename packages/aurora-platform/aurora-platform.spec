@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 83%{?dist}
+Release: 84%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -89,6 +89,7 @@ Source162: 66-aurora-ddc-i2c.rules
 Source163: 90-aurora-shutdown-timeouts.conf
 Source164: 90-aurora-user-shutdown-timeouts.conf
 Source165: 63-aurora-wake-usb-hid.rules
+Source166: 90-aurora-egpu-initrd.conf
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -260,6 +261,7 @@ install -Dm755 %{SOURCE106} %{buildroot}%{_prefix}/lib/dracut/modules.d/91aurora
 install -Dm755 %{SOURCE107} %{buildroot}%{_prefix}/lib/dracut/modules.d/91aurora-early-kms/aurora-early-kms.sh
 install -Dm755 %{SOURCE119} %{buildroot}%{_prefix}/lib/dracut/modules.d/91aurora-early-kms/aurora-early-kms-wait.sh
 install -Dpm0644 %{SOURCE114} %{buildroot}%{_prefix}/lib/dracut/dracut.conf.d/90-aurora-ane.conf
+install -Dpm0644 %{SOURCE166} %{buildroot}%{_prefix}/lib/dracut/dracut.conf.d/90-aurora-egpu-initrd.conf
 install -Dm755 %{SOURCE108} %{buildroot}%{_libexecdir}/aurora/aurora-grub-console
 install -Dm755 %{SOURCE117} %{buildroot}%{_libexecdir}/aurora/aurora-grub-uuid
 install -Dm644 %{SOURCE112} %{buildroot}%{_prefix}/lib/tuned/profiles/aurora-performance/tuned.conf
@@ -431,6 +433,7 @@ fi
 %{_prefix}/lib/dracut/modules.d/91aurora-usb4/
 %{_prefix}/lib/dracut/modules.d/91aurora-early-kms/
 %{_prefix}/lib/dracut/dracut.conf.d/90-aurora-ane.conf
+%{_prefix}/lib/dracut/dracut.conf.d/90-aurora-egpu-initrd.conf
 %{_libexecdir}/aurora/aurora-grub-console
 %{_libexecdir}/aurora/aurora-grub-uuid
 %{_libexecdir}/aurora/aurora-ppd-config
@@ -481,6 +484,12 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-84
+- Keep the PCIe eGPU DRM drivers (amdgpu, radeon, nouveau) and their AMD and
+  NVIDIA firmware out of the initramfs (90-aurora-egpu-initrd.conf). The
+  image's generic initramfs carried them through dracut's drm module; they
+  load from the real root after switch-root.
+
 * Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-83
 - Match drm/aurora (drm_aurora) and per-generation drm/asahi platform drivers
   (aurora-g15, aurora-g16, aurora-g18) in 62-aurora-gpu-render-only.rules.

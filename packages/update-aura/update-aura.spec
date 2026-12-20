@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 27%{?dist}.aurora
+Release: 28%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -246,6 +246,10 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-28
+- Check unmatched rescue kernels by DT ABI generation when the original
+  kernel has been removed. Keep rejecting incompatible generations.
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-27
 - Guard Stage 2 arming and direct updates against a missing, stale, or
   saved-only SEP OS identity mirror on the Stage 1 ESP, verifying by read-back

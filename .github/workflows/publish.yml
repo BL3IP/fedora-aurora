@@ -95,6 +95,7 @@ jobs:
           fi
           deploy=false
           if [[ $DEPLOY == yes || ( $DEPLOY == auto && $AUTO_DEPLOY == true ) ]]; then deploy=true; fi
+          if [[ $DEPLOY == auto && $AUTO_DEPLOY == allowlist ]]; then deploy=allowlist; fi
           [[ $DRY_RUN != true ]] || deploy=false
           printf 'dry-run=%s\ndeploy=%s\n' "$DRY_RUN" "$deploy" >> "$GITHUB_OUTPUT"
       - id: resolve
@@ -523,15 +524,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.plan.outputs.release-tag }}
+          DEPLOY: ${{ needs.plan.outputs.deploy }}
+          REQUEST: ${{ inputs.deploy || 'auto' }}
         run: |
           # About 500 assets: upload them as a draft in paced batches, then publish (scripts/gh-release-paced).
           "$GITHUB_WORKSPACE/scripts/gh-release-paced" "$RELEASE_TAG" assets "Fedora Aurora $RELEASE_TAG" \
             'Signed development package set. Every asset carries a GitHub build provenance attestation (SHA256SUMS). Deploying it to a channel is a separate step; image installation qualification is recorded separately.'
           echo "Published [$RELEASE_TAG](https://github.com/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG)." >> "$GITHUB_STEP_SUMMARY"
 
+          if [[ $DEPLOY == false && $REQUEST == auto ]]; then
+            echo "::warning::Automatic deployment is off. Fedora $FEDORA_RELEASE Testing still needs a manual deployment of $RELEASE_TAG."
+            echo "To deploy after review, run \`gh workflow run deploy-snapshot.yml --ref main -f channel=testing -f fedora-release=$FEDORA_RELEASE -f release-tag=$RELEASE_TAG\`." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   deploy:
     needs: [plan, release]
-    if: needs.plan.outputs.deploy == 'true'
+    if: needs.plan.outputs.deploy == 'true' || needs.plan.outputs.deploy == 'allowlist'
     permissions:
       contents: write
       pages: write
@@ -541,5 +549,6 @@ jobs:
     uses: ./.github/workflows/deploy-snapshot.yml
     with:
       channel: testing
+      limit-packages: ${{ needs.plan.outputs.deploy == 'allowlist' }}
       fedora-release: ${{ inputs.fedora-release || '44' }}
       release-tag: ${{ needs.release.outputs.tag }}

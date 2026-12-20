@@ -33,7 +33,7 @@ def decompress(data):
     return data
 
 
-def repository_versions(directory):
+def primary_packages(directory):
     repomd = ET.parse(directory / 'repodata/repomd.xml').getroot()
     primary = next(data for data in repomd.findall(f'{REPO}data') if data.get('type') == 'primary')
     location = primary.find(f'{REPO}location').get('href')
@@ -41,9 +41,27 @@ def repository_versions(directory):
     path = directory / location
     if lib.sha256_file(path) != expected:
         raise ValueError(f'{path}: checksum does not match repomd.xml')
+    return ET.fromstring(decompress(path.read_bytes())).findall(f'{COMMON}package')
+
+
+def package_digests(directory):
+    # Compare all signed RPMs, including older parallel-installable kernels
+    # and same-version replacements that a highest-EVR comparison misses.
+    result = set()
+    for package in primary_packages(Path(directory)):
+        name = package.findtext(f'{COMMON}name')
+        digest = package.find(f'{COMMON}checksum')
+        if not name or digest is None or digest.get('type') != 'sha256' or not digest.text:
+            raise ValueError('Incomplete RPM identity in primary metadata')
+        result.add((name, digest.text))
+    if not result:
+        raise ValueError('Empty RPM inventory')
+    return result
+
+
+def repository_versions(directory):
     versions = {}
-    root = ET.fromstring(decompress(path.read_bytes()))
-    for package in root.findall(f'{COMMON}package'):
+    for package in primary_packages(directory):
         name = package.find(f'{COMMON}name').text
         arch = package.find(f'{COMMON}arch').text
         if arch == 'src':
@@ -179,6 +197,7 @@ def main():
     parser.add_argument('--old', required=True)
     parser.add_argument('--new', required=True)
     parser.add_argument('--allow-downgrade', action='store_true')
+    parser.add_argument('--auto-deploy-packages', help='space-separated binary RPM names allowed to change')
     parser.add_argument('--changes-output', type=Path,
                         help='write the number of changed, added and removed packages here')
     args = parser.parse_args()
@@ -198,6 +217,12 @@ def main():
             print(f'DOWNGRADE {key}: {label(before)} -> {label(after)}', file=sys.stderr)
         if not args.allow_downgrade:
             raise SystemExit('The candidate would downgrade installed packages; see above.')
+    if args.auto_deploy_packages is not None:
+        allowed = set(args.auto_deploy_packages.split())
+        difference = package_digests(args.old) ^ package_digests(args.new)
+        held = sorted({name for name, _ in difference} - allowed)
+        if held or not allowed:
+            raise SystemExit('Manual Testing deployment required: ' + (', '.join(held) or 'empty allowlist'))
     drift = same_version_payload_drift(args.old, args.new)
     if drift:
         for key, evr, before_pd, after_pd in drift:

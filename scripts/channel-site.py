@@ -198,7 +198,7 @@ def live_repository(site_url, channel, work, home, fedora=44):
     return target
 
 
-def assemble(args):
+def assemble(args, *, auto_deploy_packages=None):
     repository = args.repository
     key = channel_key(args.channel, args.fedora_release)
     state = lib.load_channels(ROOT, repository)
@@ -252,16 +252,20 @@ def assemble(args):
         print(f'Edge {kind}: {tag} (adopted train {record.get("release")}, snapshot {named})')
     report = ''
     live = live_repository(args.site_url, args.channel, work, home, args.fedora_release)
+    if auto_deploy_packages is not None and (args.channel != 'testing' or live is None):
+        raise SystemExit('Automatic package selection requires a live Testing repository.')
     if live is not None:
         command = [sys.executable, str(ROOT / 'scripts/check-feed-versions.py'), '--old', str(live),
                    '--new', str(site / str(args.fedora_release) / args.channel / 'aarch64')]
+        if auto_deploy_packages is not None:
+            command.append('--auto-deploy-packages=' + auto_deploy_packages)
         if args.allow_downgrade:
             command.append('--allow-downgrade')
         checked = subprocess.run(command, capture_output=True, text=True)
         report = checked.stdout + checked.stderr
         if checked.returncode:
             print(report, file=sys.stderr)
-            raise SystemExit('The new snapshot would downgrade packages on this channel.')
+            raise SystemExit('The new snapshot failed channel checks. See the comparison above.')
     shutil.copyfile(ROOT / 'keys/RPM-GPG-KEY-aurora', site / 'RPM-GPG-KEY-aurora')
     shutil.copyfile(ROOT / 'keys/fingerprint.txt', site / 'fingerprint.txt')
     total = sum(path.stat().st_size for path in site.rglob('*') if path.is_file())
@@ -383,6 +387,7 @@ def main():
     build.add_argument('--fedora-release', type=int, choices=fedoralib.RELEASES, default=44)
     build.add_argument('--channel', choices=CHANNELS, required=True)
     build.add_argument('--tag', default='')
+    build.add_argument('--auto-deploy-packages', help='only deploy changes to these Testing RPM names')
     build.add_argument('--allow-downgrade', action='store_true')
     build.add_argument('--min-soak-hours', type=float, default=0.0)
     build.add_argument('--site', required=True)
@@ -404,7 +409,7 @@ def main():
     if args.command == 'served':
         print(json.dumps(served(args.site, args.site_url, args.wait)))
     elif args.command == 'assemble':
-        assemble(args)
+        assemble(args, auto_deploy_packages=args.auto_deploy_packages)
     else:
         record(args)
 

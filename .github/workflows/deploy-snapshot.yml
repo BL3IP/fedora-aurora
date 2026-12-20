@@ -25,6 +25,9 @@ on:
         default: false
   workflow_call:
     inputs:
+      limit-packages:
+        type: boolean
+        default: false
       fedora-release:
         type: string
         default: '44'
@@ -83,11 +86,16 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           RELEASE_TAG: ${{ inputs.release-tag }}
           ALLOW_DOWNGRADE: ${{ inputs.allow-downgrade }}
+          LIMIT_PACKAGES: ${{ inputs.limit-packages }}
+          PACKAGES: ${{ vars.AUTO_DEPLOY_TESTING_PACKAGES }}
           MIN_SOAK_HOURS: ${{ vars.STABLE_MIN_SOAK_HOURS || '0' }}
         run: |
           set -euo pipefail
           flags=()
           [[ $ALLOW_DOWNGRADE != true ]] || flags=(--allow-downgrade)
+          if [[ $LIMIT_PACKAGES == true ]]; then
+            flags+=(--auto-deploy-packages="$PACKAGES")
+          fi
           if [[ $CHANNEL == edge ]]; then
             # Every distribution's Edge feed moves with the adopted aurora-distributions train.
             gh api 'repos/aurora-silicon/aurora-distributions/contents/site/installer/edge-train.json?ref=main' \

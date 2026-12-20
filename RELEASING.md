@@ -24,8 +24,14 @@ gh workflow run publish.yml --ref main -f deploy=yes
 
 With no `build-run`, the workflow picks the newest qualifying build of every package and the newest
 snapshot as the base; the explicit `build-run`, `base-release` and `release-tag` inputs still work.
-Without `deploy=yes` (or the `AUTO_DEPLOY_TESTING` variable) it publishes the release but leaves the live
-feed alone; `deploy-snapshot.yml` deploys it later. Tags start with `testing-` and are never reused. The workflow authenticates the base RPMs, replaces every output of rebuilt source packages, refuses the set if any package, the boot chain included, has a `Requires` that neither the set nor Fedora's repositories satisfy (`scripts/check-repository-closure`), signs the resulting RPMs and repository index, and uploads the packages, manifest, source RPMs and build provenance. The committed public key and `keys/fingerprint.txt` identify the signing authority. Private signing credentials remain in repository secrets.
+By default a release leaves the live feed alone. Set `AUTO_DEPLOY_TESTING=true` for all automatic Testing
+deployments or `AUTO_DEPLOY_TESTING=allowlist` to restrict them to the space-separated binary RPM names in
+`AUTO_DEPLOY_TESTING_PACKAGES`. This applies to both Fedora releases. The latter mode checks every added,
+removed or replaced RPM against the signed live feed, including changes held from earlier snapshots.
+An empty list, missing live feed or unlisted change stops deployment. Review the signed snapshot and use
+`deploy-snapshot.yml` to deploy it manually. Explicit `deploy=yes` and `deploy=no` override automatic selection.
+
+Tags start with `testing-` and are never reused. The workflow authenticates the base RPMs, replaces every output of rebuilt source packages, refuses the set if any package, the boot chain included, has a `Requires` that neither the set nor Fedora's repositories satisfy (`scripts/check-repository-closure`), signs the resulting RPMs and repository index, and uploads the packages, manifest, source RPMs and build provenance. The committed public key and `keys/fingerprint.txt` identify the signing authority. Private signing credentials remain in repository secrets.
 
 Check that the deployed [testing feed](https://aurorasilicon.org/fedora-aurora/44/testing/aarch64/) has the new manifest and a valid repository signature before building images. Compare its manifest bytes to the immutable release asset. Retain previous kernel packages and release assets.
 

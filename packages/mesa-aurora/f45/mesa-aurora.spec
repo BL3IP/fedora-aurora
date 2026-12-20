@@ -1,10 +1,10 @@
-%global commit 8cbfbe740bd51b0c701d642e65992db5ff98e9f0
+%global commit ff856dd1b10b1cb9e487f07a34c029a606217626
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Epoch: 1
 Version: 27.0.0
-Release: 10%{?dist}.aurora
+Release: 11%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -260,6 +260,11 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-11
+- Track aurora-wip at ff856dd1b10b: HDR WSI: separate Wayland alpha/opaque
+  modifiers and direct-display HDR alpha fallbacks (mesa#3207), plus the AGX3,
+  Borealis and compiler work merged on 2026-12-20 (mesa#3086-#3218).
+
 * Sun Dec 20 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-10
 - Track aurora-wip at 8cbfbe740bd5: Mesa 27.0.0 aurora-agx support for
   drm/aurora, mesa#3083 (keep display fd when no other GPU preferred), and

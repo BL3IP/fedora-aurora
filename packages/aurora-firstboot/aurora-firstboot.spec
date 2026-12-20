@@ -1,8 +1,8 @@
-%global commit 8f0cabe3247bfe3f106fc3404fcf783b8de7af51
+%global commit 661f308941e2331d4dc404cbcc8896e8e7a638fe
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 20%{?dist}
+Release: 21%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -224,6 +224,10 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-21
+- Refresh aurora-firstboot to aurora-platform 661f308941e2. Rebuild the initrd for the
+  install IDs after the greeter starts instead of before it (#129).
+
 * Sun Dec 20 2026 Dj <dj@aurorasilicon.org> - 0.1.13-20
 - Refresh aurora-firstboot to aurora-platform 8f0cabe3247b. Use btrfstune -M to set the Root UUID on first boot without rewriting every Btrfs tree block (#128).
 - Keep GRUB on the intended Boot partition during UUID changes (#123) and protect Stage 2 updates after enforcing enrolment (#124).

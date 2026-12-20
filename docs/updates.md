@@ -16,8 +16,10 @@ policies in `/usr/share/dnf5/vendors.d/aurora*.conf`. `aurora-release` and `auro
 it, so a Fedora Asahi Remix system that takes Aurora's platform packages gets the repository and the
 policies together. An image built for another channel keeps its own baseurl in the config file.
 
-The feed publishes signed Testing and Edge repositories for Fedora 44 and 45. The Fedora 45 endpoints are
-`https://aurorasilicon.org/fedora-aurora/45/testing/aarch64` and `https://aurorasilicon.org/fedora-aurora/45/edge/aarch64`; Stable remains Fedora 44 only.
+The feed is built to publish signed Testing and Edge repositories for Fedora 44 and 45, and Stable for Fedora 44 only. Today
+only Testing is served: `https://aurorasilicon.org/fedora-aurora/44/testing/aarch64` and
+`https://aurorasilicon.org/fedora-aurora/45/testing/aarch64`. The Edge endpoints (`…/44/edge/aarch64`, `…/45/edge/aarch64`)
+appear once the first Edge train is adopted.
 dnf resolves `$releasever` for the release it is installing, so
 `dnf system-upgrade download --releasever=45` selects that endpoint on the Testing channel.
 This feed's availability does not by itself qualify an installed-system release upgrade.
@@ -403,7 +405,7 @@ Carried packages still require an eligible producer under the shared-tooling che
 
 ## Edge
 
-Edge is offered to the Macs whose chip family the adopted Edge train's rows qualify, one named machine per family; every other Mac stays on Nightly. The [Edge train document](https://github.com/aurora-silicon/aurora-distributions/blob/main/docs/edge-train.md) lists the families and machines. Its feeds are `https://aurorasilicon.org/fedora-aurora/44/edge/aarch64` (Fedora 44) and `https://aurorasilicon.org/fedora-aurora/45/edge/aarch64` (Fedora 45), and each moves only with the adopted aurora-distributions Edge train.
+Edge is offered to the Macs whose chip family the adopted Edge train's rows qualify, one named machine per family; every other Mac installs from Beta or Nightly. The [Edge train document](https://github.com/aurora-silicon/aurora-distributions/blob/main/docs/edge-train.md) lists the families and machines. Its feeds are `https://aurorasilicon.org/fedora-aurora/44/edge/aarch64` (Fedora 44) and `https://aurorasilicon.org/fedora-aurora/45/edge/aarch64` (Fedora 45), and each moves only with the adopted aurora-distributions Edge train.
 
 | Step | How |
 |---|---|

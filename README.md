@@ -28,17 +28,17 @@ user defaults, run `systemctl --user mask --now aurora-flatpak-gl-user.service`.
 
 ## Updates and distribution
 
-[Fedora 45 testing](docs/fedora45-testing.md) describes the release-specific build and publication path. `aurora-repos` selects `44/testing/aarch64` or `45/testing/aarch64` through `$releasever`; stable remains Fedora 44 only. [Upgrading from Fedora 44 to 45](docs/upgrade-fedora45.md) covers `dnf system-upgrade` for installed systems.
+[Fedora 45 testing](docs/fedora45-testing.md) describes the release-specific build and publication path. `aurora-repos` selects `44/testing/aarch64` or `45/testing/aarch64` through `$releasever`. Testing is the only feed served today; a Stable feed, when there is one, starts with Fedora 44. [Upgrading from Fedora 44 to 45](docs/upgrade-fedora45.md) covers `dnf system-upgrade` for installed systems.
 
 See [the release procedure](RELEASING.md) for package publication, image and catalog pairing, native installer delivery, hardware qualification and snapshot restoration.
 
 [docs/updates.md](docs/updates.md) covers source tracking, automatic publication, the testing and stable channels and the signing environments.
 
-The initial update channel is `testing`. RPMs and repository metadata are signed with the public key in `keys/`; its full fingerprint is independently recorded in `keys/fingerprint.txt`. Private signing material is not stored in this repository. Versioned RPMs are served as immutable GitHub Release assets; static DNF metadata is served through GitHub Pages. Image and app release publication is separate from source CI and RPM candidate builds. Publication accepts successful native CI runs whose commits are merged into `main`, with identical package recipes, source pins, build tooling and verified output receipts. Incremental publication takes an immutable `base-release`, authenticates its RPMs with the committed Aurora key, replaces every output of rebuilt source packages, and requires coverage at the current recipes' source versions before signing. A partial first snapshot or stale base kernel is rejected.
+Installed systems follow the `testing` feed, whichever installer channel (Beta or Nightly) the image came from; the installer channel chooses the image, not the package feed. Update with `sudo dnf upgrade --refresh`. RPMs and repository metadata are signed with the public key in `keys/`; its full fingerprint is independently recorded in `keys/fingerprint.txt`. Private signing material is not stored in this repository. Versioned RPMs are served as immutable GitHub Release assets; static DNF metadata is served through GitHub Pages. Image and app release publication is separate from source CI and RPM candidate builds. Publication accepts successful native CI runs whose commits are merged into `main`, with identical package recipes, source pins, build tooling and verified output receipts. Incremental publication takes an immutable `base-release`, authenticates its RPMs with the committed Aurora key, replaces every output of rebuilt source packages, and requires coverage at the current recipes' source versions before signing. A partial first snapshot or stale base kernel is rejected.
 
 Each new testing release retains `repository-metadata-<tag>.tar.gz` and its detached Aurora signature alongside the RPM assets. The archive preserves the signed metadata index, each checksum-verified referenced metadata file, package manifest and public key. `deploy-snapshot.yml` authenticates this archive and its signed index before restoring an update snapshot. The archive excludes RPM copies and has bounded, normalized paths and deterministic bytes.
 
-An image must consume an exact tested package set. Building RPMs, resolving an image, booting it and completing a physical installation are different validation stages. Until that sequence is complete, this repository is development infrastructure rather than an installable distribution release.
+An image must consume an exact tested package set. Building RPMs, resolving an image, booting it and completing a physical installation are different validation stages. Aurora Fedora Remix is installed with the native [Aurora installer](https://github.com/aurora-silicon/aurora-installer/releases) (0.2.0 Beta 1 and later); which Macs are covered is on the [Hardware Validation Board](https://github.com/aurora-silicon/hardware-validation).
 
 `aurora-firmware` 44-3 applies the peripheral service preset on first installation. Image builds reject a disabled peripheral admission service. Package updates preserve an administrator's disabled or masked service settings. Existing development images containing 44-2 need `sudo systemctl preset --now aurora-peripherals.service` after updating to adopt the default; this command is an explicit choice to apply that preset.
 
@@ -82,7 +82,8 @@ The shared kernel enables the integrated microphone/camera/audio/haptics stack
 and common USB4/Thunderbolt PCIe networking, storage, USB audio and external GPU
 modules. Firmware for Intel Wi-Fi and AMD/Intel/NVIDIA GPUs is a hard platform
 dependency so minimal images do not silently omit it with weak dependencies
-disabled. Physical dock, storage and external GPU qualification remains pending.
+disabled. Dock, storage and external GPU results per Mac are on the Hardware
+Validation Board.
 
 USB4 and Thunderbolt devices get their PCIe tunnel (an NVMe enclosure, the PCIe
 devices of a dock) only once userspace authorizes them: the kernel's USB4 domain
@@ -103,4 +104,5 @@ The boot timer defers probing until persistent state is available, extracts loca
 calibration where present and verifies trusted-key sealing and unsealing. No
 calibration is redistributed. The full reader driver set remains enabled; the
 native libfprint build runs all 130 upstream/patched tests. Password policy and
-power-button behavior are unchanged. Real SEP hardware qualification is pending.
+power-button behavior are unchanged. Touch ID results per Mac are on the
+Hardware Validation Board.

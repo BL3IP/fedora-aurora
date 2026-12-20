@@ -24,6 +24,10 @@ replacements = {
         'source': 'winepulse.so',
         'sha256': digest(destination / 'winepulse.so'),
     },
+    'files/lib/wine/aarch64-windows/ntdll.dll': {
+        'source': 'ntdll.dll',
+        'sha256': digest(destination / 'ntdll.dll'),
+    },
     'files/lib/wine/aarch64-unix/ntdll.so': {'source': 'ntdll.so', 'sha256': ntdll_sha},
     'files/lib/wine/aarch64-unix/win32u.so': {
         'source': 'win32u.so',
@@ -90,6 +94,11 @@ manifest = {
     'archive_url': 'https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-9/GE-Proton11-9-aarch64.tar.gz',
     'archive_sha256': '948957ea8929b8a1b444c8b9278f87b7cba0006ccfee51cd551ab69555c34265',
     'archive_bytes': archive.stat().st_size,
+    'ntdll_patches': {
+        'repository': 'https://github.com/aurora-silicon/aurora-steam-native',
+        'commit': os.environ['STEAM_NATIVE_COMMIT'],
+        'order': ['proton/' + name for name in os.environ['NTDLL_PATCHES'].split()],
+    },
     'ntdll_sha256': ntdll_sha,
     'replacements': replacements,
     'original_tool': 'GE-Proton11-9-aarch64',

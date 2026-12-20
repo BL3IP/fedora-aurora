@@ -1,8 +1,7 @@
 # Aurora Proton for ARM64
 
-`aurora-proton` ships the rebuilt native AArch64 Wine `ntdll.so`, `winepulse.so`,
-`win32u.so`, the
-matching Aurora FEX Wine libraries (`libarm64ecfex.{dll,so}` and
+`aurora-proton` ships the rebuilt ARM64X `ntdll.dll`, AArch64 `ntdll.so`, `winepulse.so`,
+`win32u.so`, the matching Aurora FEX Wine libraries (`libarm64ecfex.{dll,so}` and
 `libwow64fex.{dll,so}`) for GE-Proton11-9 built purely from the pinned
 `fex-emu` fork sources, and ARM64X `d3d12.dll` and `d3d12core.dll` built from
 `vkd3d-proton` with Aurora's Borealis patch stack, patched ARM64X DXVK,
@@ -10,7 +9,18 @@ alongside the attributed LGPL
 SVE/SME signal-record guard, licences and a manifest of the pinned GE release. The
 internal Steam compatibility-tool name is `Aurora-Proton11-9`. RPM version 11.9
 corresponds to upstream release 11-9; the installed revision includes the Fedora
-release (for example `Aurora-Proton11-9-9.fc44`).
+release (for example `Aurora-Proton11-9-10.fc44`).
+
+Both halves of ntdll use the same prepared Wine tree. The Unix patches
+cover alert futexes, adaptive spin, syscall dispatch, virtual queries and
+aborted uninterrupted sections. The PE patches add EL0 counter reads,
+GE-Proton11-9 fast wakeups and unwind caching. GE already uses the same
+`0xcd0` exception frame on ARM64EC and x64. The manifest records the patch
+order and both replacement hashes.
+
+The build checks that both ARM64X and ARM64EC views retain CHPE metadata
+and GE's exports, adding only `__wine_qpc_arm64_info`. It rejects imports,
+delay imports and new import thunks in `ntdll.dll`.
 
 DXVK is built at GE-Proton11-9's commit `71ec7b5be6c5`. After GE's ten
 patches, the build applies `dxvk-event-query-routing.patch` and
@@ -28,7 +38,8 @@ aligned to the host `fex-emu` pin, and `vkd3d-proton` plus its pinned
 `SPIRV-Headers`, `Vulkan-Headers`, `dxil-spirv`, `dxbc-spirv` and
 `aurora-steam-native` patch tree. `build-ntdll.sh` reproduces GE's own Wine
 patch preparation before applying `wine-sve-guard.patch`,
-`wine-pulse-cap-8ch.patch` and `proton/wine-win32u-vulkan-vr-ext-null-guard.patch`. `build-fex-wine.sh`
+`wine-pulse-cap-8ch.patch`, `proton/wine-win32u-vulkan-vr-ext-null-guard.patch` and
+the eight ntdll patches. `build-fex-wine.sh`
 builds the Unix FEX libraries with `MinSizeRel` (preserving GE's `GLIBCXX`
 floor) and both ARM64EC/WOW64 PE DLLs from source. The build checks `ntdll.so`,
 `winepulse.so`, `win32u.so`, all four FEX Wine libraries and all seven graphics DLLs against
@@ -52,7 +63,7 @@ release page (about 620 MiB, cached under
 `${XDG_CACHE_HOME:-$HOME/.cache}/aurora-proton`), checks its size and SHA256
 while it streams, extracts it with tar's `data` filter into a private staging
 directory, verifies every packaged replacement digest against `manifest.json`,
-replaces `ntdll.so`, `winepulse.so`, `win32u.so`, `libarm64ecfex.{dll,so}`, `libwow64fex.{dll,so}`,
+replaces `ntdll.dll`, `ntdll.so`, `winepulse.so`, `win32u.so`, `libarm64ecfex.{dll,so}`, `libwow64fex.{dll,so}`,
 the five DXVK DLLs, `vkd3d-proton`'s `d3d12.dll` and `d3d12core.dll`, and the compatibility-tool name,
 patches ARM64X import thunks, and atomically publishes
 a writable tool under
@@ -92,7 +103,7 @@ hotpatch prologue to 2,334 import thunks across 31 staged GE DLLs. It reads
 the ARM64X relocations to find the x64 exports and import tables. The build
 checks the jump targets and a second pass, then records per-DLL counts and
 output SHA256 digests in the schema 2 manifest. A mismatch stops publication.
-The cached archive and GE's Windows `ntdll.dll` stay unchanged. ARM64EC calls
+The cached archive stays unchanged. ARM64EC calls
 through these exports may take the emulator path.
 
 See [Wine bug 48938](https://bugs.winehq.org/show_bug.cgi?id=48938),
@@ -103,7 +114,7 @@ and the [DroidDeck-Proton winebuild patch](https://github.com/Droid-Deck/DroidDe
 
 This package builds `vkd3d-proton` at upstream `bfdb811c` (v3.1-65), the base of
 Aurora's 18 Borealis patches carried in `aurora-steam-native`
-(`proton/vkd3d-*.patch` at `88e471cfc8`, applied in order with `patch -F0`),
+(`proton/vkd3d-*.patch` at `44e93652cd`, applied in order with `patch -F0`),
 followed by GE's `patches/vkd3d-proton/0001-vkd3d-bound-present-waits-during-swapchain-drain.patch`.
 Rasterizer ordered views through sample interlock require `mesa-aurora-vulkan-drivers`
 with `aurora-silicon/mesa#2922` / `mesa#2930` (`>= 27.0.0-8` on Fedora 44,
@@ -111,13 +122,13 @@ with `aurora-silicon/mesa#2922` / `mesa#2930` (`>= 27.0.0-8` on Fedora 44,
 
 ## Corresponding source
 
-The RPM ships Wine's rebuilt `ntdll.so`, `winepulse.so` and `win32u.so` (LGPL-2.1-or-later),
+The RPM ships Wine's rebuilt `ntdll.dll`, `ntdll.so`, `winepulse.so` and `win32u.so` (LGPL-2.1-or-later),
 the matching FEX Wine libraries (`libarm64ecfex.{dll,so}`, `libwow64fex.{dll,so}`) built
 from Aurora's FEX fork and its pinned submodules, and ARM64X `d3d12.dll` /
 `d3d12core.dll` built from `vkd3d-proton` (LGPL-2.1-or-later) with `dxil-spirv`
 and `dxbc-spirv` (MIT). It also includes DXVK (Zlib) with libdisplay-info and
 dxbc-spirv (MIT). Their complete corresponding source is the
-`aurora-proton-11.9-9.<dist>.nosrc.rpm` source package that every
+`aurora-proton-11.9-10.<dist>.nosrc.rpm` source package that every
 build produces and `publish.yml` uploads as an asset of the same GitHub release
 as the binary RPMs. It holds this recipe and every file it uses
 (`build-ntdll.sh`, `build-fex-wine.sh`, `verify-proton.py`, `arm64x.py`,
@@ -127,7 +138,7 @@ GE-Proton11-9's source tag archive, Wine-Staging 6cc805ea, Vulkan-Docs v1.4.357
 `vk.xml`/`video.xml`, Aurora FEX d1e30b9a plus its ten pinned submodules,
 `vkd3d-proton` bfdb811c with its pinned `SPIRV-Headers`, `Vulkan-Headers`,
 `dxil-spirv` and `dxbc-spirv`, DXVK 71ec7b5be6 with its headers, libdisplay-info and dxbc-spirv,
-and `aurora-steam-native` 88e471cfc8.
+and `aurora-steam-native` 44e93652cd.
 GE's binary release archive (`NoSource: 0`) and the pinned upstream
 `llvm-mingw` cross-compiler archive (`NoSource: 12`) are build-only inputs and
 are not redistributed here. `rpmbuild --rebuild` with those archives in

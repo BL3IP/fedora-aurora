@@ -1,6 +1,6 @@
 Name:    kwin
 Version: 6.8.4
-Release: 3%{?dist}.aurora3
+Release: 3%{?dist}.aurora4
 Summary: KDE Window manager
 
 License: BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only) AND MIT
@@ -32,6 +32,8 @@ Patch3: 0003-output-viewport.patch
 # Keep a snapped output edge free of windows confined to an adjacent display
 Patch4: 0004-output-boundary.patch
 Patch5: 0005-map-xf86info.patch
+# Bound DRM retries when layer configuration or a link recovery modeset fails
+Patch6: 0006-drm-bound-presentation-repair.patch
 
 
 # Base
@@ -312,6 +314,9 @@ sed -i \
 
 
 %changelog
+* Sun Dec 20 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 6.8.4-3.aurora4
+- Bound compositor retries after DRM presentation and modeset failures
+
 * Sun Dec 20 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 6.8.4-3.aurora3
 - Map XF86Info to Qt Key_Info for Force Click shortcuts.
 

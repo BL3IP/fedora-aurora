@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Exercise the numbered %autosetup -p1 stack against a local KWin release archive.
+set -euo pipefail
+pkg=$(cd "$(dirname "$0")/../packages/kwin" && pwd)
+spec=$pkg/kwin.spec
+archive=$(realpath "${1:?usage: test-kwin-patches kwin-VERSION.tar.xz}")
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+tar -xf "$archive" -C "$work"
+cd "$work/kwin-$(awk '/^Version:/ {print $2}' "$spec")"
+grep -qx '%autosetup -p1' "$spec"
+awk '/^Patch[0-9]+:/ {print $2}' "$spec" | while read -r file; do
+    patch --batch --fuzz=0 -Np1 -i "$pkg/$file"
+done
+grep -q '^void DrmTest::testPresentationRepair()' autotests/drm/mockDrmTest.cpp

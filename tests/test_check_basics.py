@@ -598,6 +598,83 @@ class CheckBasicsTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertIn('$root is only known when GRUB runs', result.stdout)
 
+    def test_fedora_staged_marker_handoff_passes_and_fails_closed(self):
+        # aurora-platform#123 harden-grub.py holds the marker path in
+        # $aurora_marker and may replace it from a staged env file on the ESP.
+        esp, boot = self.base / 'esp', self.base / 'boot'
+        stub = (
+            PREAMBLE
+            + 'regexp --set=1:aurora_esp \'^\\(([^)]+)\\)\' "$cmdpath"\n'
+            + 'if [ -z "$aurora_esp" ]; then regexp --set=1:aurora_esp \'^\\(([^)]+)\\)\' "$fw_path"; fi\n'
+            + 'regexp --set=1:aurora_disk \'^([^,]+),\' "$root"\n'
+            + 'if [ -z "$aurora_disk" ]; then regexp --set=1:aurora_disk \'^([^,]+),\' "$aurora_esp"; fi\n'
+            + 'set aurora_boot=\n'
+            + f'set aurora_marker=/grub2/aurora-boot-{BOOT}\n'
+            + f'set aurora_env="($aurora_esp)/aurora/grub-{BOOT}.env"\n'
+            + 'if [ -n "$aurora_esp" ]; then\n'
+            + '  if test -f "$aurora_env"; then\n'
+            + '    set aurora_install_boot=\n'
+            + '    load_env --file="$aurora_env" aurora_install_boot\n'
+            + '    if regexp \'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\' "$aurora_install_boot"; then\n'
+            + '      set aurora_marker=/grub2/aurora-boot-$aurora_install_boot\n'
+            + '    else\n'
+            + '      set aurora_disk=\n'
+            + '    fi\n'
+            + '  fi\n'
+            + 'fi\n'
+            + 'if [ -n "$aurora_disk" ]; then\n'
+            + '  for aurora_number in 1 2 3 4; do\n'
+            + '    if test -f "($aurora_disk,gpt$aurora_number)$aurora_marker"; then\n'
+            + '      if [ -n "$aurora_boot" ]; then\n'
+            + '        echo "Multiple Boot partitions have the same Aurora marker."\n'
+            + '        set aurora_boot=\n'
+            + '        break\n'
+            + '      fi\n'
+            + '      set aurora_boot="$aurora_disk,gpt$aurora_number"\n'
+            + '    fi\n'
+            + '  done\n'
+            + 'fi\n'
+            + 'if [ -n "$aurora_boot" ]; then\n'
+            + '  set root="$aurora_boot"\n'
+            + '  export aurora_boot\n'
+            + '  set prefix=($root)/grub2\n'
+            + '  export prefix\n'
+            + '  configfile ($root)/grub2/grub.cfg\n'
+            + 'fi\n'
+        )
+        main = PREAMBLE + 'set root="$aurora_boot"\ninsmod blscfg\nblscfg\n'
+
+        def build(stub, files=('vmlinuz-7.3.0', 'initramfs-7.3.0.img')):
+            for directory in ('EFI/BOOT', 'EFI/fedora'):
+                write(esp / directory / 'grub.cfg', stub)
+                write(esp / directory / 'grubaa64.efi', grub_core('part_gpt', 'ext2', 'blscfg', 'loadenv'))
+            write(boot / f'grub2/aurora-boot-{BOOT}')
+            write(boot / 'grub2/grub.cfg', main)
+            write(boot / 'loader/entries/a-7.3.0.conf',
+                  'title Aurora\nlinux /vmlinuz-7.3.0\ninitrd /initramfs-7.3.0.img\n')
+            for name in files:
+                write(boot / name)
+            return self.check('--profile', 'minimal', '--esp', str(esp), '--boot-dir', str(boot),
+                              '--boot-uuid', BOOT, '--efi-uuid', '1E08-14ED', '--grub-flavor', 'fedora')
+
+        result = build(stub)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        # The BLS entries behind the handoff are still checked.
+        self.fresh()
+        result = build(stub, files=('vmlinuz-7.3.0',))
+        self.assertIn('a-7.3.0.conf: initrd: /initramfs-7.3.0.img is not on the boot filesystem', result.stdout)
+        # A marker variable naming another filesystem's marker locates nothing.
+        self.fresh()
+        other = stub.replace(f'set aurora_marker=/grub2/aurora-boot-{BOOT}\n',
+                             'set aurora_marker=/grub2/aurora-boot-00000000-0000-0000-0000-000000000000\n')
+        result = build(other)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        # An unguarded load_env of a file only known at boot fails closed.
+        self.fresh()
+        unguarded = stub.replace('  if test -f "$aurora_env"; then\n', '  if true; then\n')
+        result = build(unguarded)
+        self.assertIn('load_env: cannot resolve $aurora_env', result.stdout)
+
     def test_arch_probe_aurora_boot_handoff_passes(self):
         esp, boot = self.base / 'esp', self.base / 'boot'
         stub = (

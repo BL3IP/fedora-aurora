@@ -812,12 +812,17 @@ def grub_var_name(token):
     return (match[1] or match[2]) if match else None
 
 
-def grub_located_partition(test, files, probed_uuids):
+def grub_located_partition(test, files, probed_uuids, markers=None):
     """If a test proves a partition expression names one of this image's
     filesystems (an Aurora boot marker or a probed filesystem UUID), return
-    (device_expression, filesystem_name)."""
+    (device_expression, filesystem_name). A marker path held in a variable
+    (aurora-platform#123: $aurora_marker, which a staged UUID change may
+    replace at boot) counts when the variable was set to this image's marker."""
     for flag, path in zip(test, test[1:]):
         if flag in ('-f', '-e'):
+            held = re.fullmatch(r'(\([^)]+\))\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?', path)
+            if held and markers and held[2] in markers:
+                path = held[1] + markers[held[2]]
             match = re.fullmatch(r'\(([^)]+)\)(/.+/aurora-boot-([0-9A-Fa-f-]+))', path)
             if match:
                 expr, marker, uuid = match[1], match[2], match[3]
@@ -902,6 +907,7 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0,
         # loops: [reachable, False, set(), None, (vars, ne, exp), None]
         frames = []
         probed_uuids = {}
+        markers = {}  # variables set to an Aurora boot marker path
         pending = []
         index = 0
 
@@ -915,6 +921,10 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0,
             located = next((frame[5][1] for frame in reversed(frames)
                             if frame[5] and frame[5][0] == value), None)
             variables[key] = located if located is not None else grub_value(value, variables)
+            if isinstance(variables[key], str) and re.fullmatch(r'/.+/aurora-boot-[0-9A-Fa-f-]+', variables[key]):
+                markers[key] = variables[key]
+            elif variables[key] is not GRUB_UNKNOWN:
+                markers.pop(key, None)
             nonempty.pop(key, None)
             probed_uuids.pop(key, None)
 
@@ -988,10 +998,22 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0,
                 for font in operands:
                     check(line, f'loadfont {font}', font if font[:1] in '($/' else f'$prefix/fonts/{font}.pf2')
             elif head in ('load_env', 'save_env'):
-                block = args[args.index('-f') + 1] if '-f' in args[:-1] else '$prefix/grubenv'
+                block, skip = '$prefix/grubenv', set()
+                for position, arg in enumerate(args):
+                    if arg.startswith('--file='):
+                        block, skip = arg[7:], {position}
+                    elif arg in ('-f', '--file') and position + 1 < len(args):
+                        block, skip = args[position + 1], {position, position + 1}
                 place = check(line, head, block)
+                wanted = [arg for position, arg in enumerate(args)
+                          if position not in skip and not arg.startswith('-')]
+                if head == 'load_env' and not place:
+                    # Read only at boot, or absent: what it would set is unknown.
+                    for key in wanted:
+                        variables[key] = GRUB_UNKNOWN
+                        nonempty.pop(key, None)
+                        probed_uuids.pop(key, None)
                 if place and head == 'load_env':
-                    wanted = [arg for arg in args if arg != block and not arg.startswith('-')]
                     for entry in (files.read(place) or '').splitlines():
                         key, equals, value = entry.partition('=')
                         if equals and not entry.startswith('#') and (not wanted or key in wanted):
@@ -1123,7 +1145,7 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0,
                 test = grub_test(condition) or []
                 frame[2] = {path for flag, path in zip(test, test[1:]) if flag in GRUB_PROBES}
                 if frame[0]:
-                    frame[5] = grub_located_partition(test, files, probed_uuids)
+                    frame[5] = grub_located_partition(test, files, probed_uuids, markers)
                     if (len(test) == 2 and test[0] == '-n') or len(test) == 1:
                         var = grub_var_name(test[-1])
                         if var and variables.get(var) is GRUB_UNKNOWN and var in nonempty:

@@ -8,7 +8,7 @@
 # Keep the checked library bytes: no strip or other rewriting.
 %global __os_install_post %{nil}
 %global upstream_version 11-9
-%global fex_commit d1e30b9a90442f36cf687978000d1bd865f16bc5
+%global fex_commit 8b495979316d04e75e8879c54867dd29cb2424b9
 %global vkd3d_commit bfdb811c6d7ccd8c6151f19532654b063a6631f2
 %global steam_native_commit 44e93652cd067c9ba32f9c7c5479eaf88146ebf5
 %global ntdll_patches wine-arm64-alert-futex.patch wine-arm64-alert-adaptive-spin.patch wine-arm64-slim-syscall-dispatcher.patch wine-ntdll-virtual-query-seqlock.patch wine-uninterrupted-section-abort.patch wine-arm64-el0-qpc.patch ge-proton11-9/wine-arm64-futex-queue-fast-wake.patch wine-ntdll-unwind-seqlock-cache.patch
@@ -24,7 +24,7 @@
 %global proton_dir %{_datadir}/aurora-proton/%{revision}
 Name: aurora-proton
 Version: 11.9
-Release: 10%{?dist}
+Release: 11%{?dist}
 Summary: Native ARM64 Proton Wine modules, FEX Wine pair, DXVK and Borealis vkd3d-proton with verified first-launch GE preparation
 # Shipped: Wine's ntdll.so, ntdll.dll, winepulse.so, win32u.so and patches (LGPL-2.1-or-later), Aurora FEX
 # Wine DLLs and Unix libraries (MIT/Apache-2.0/BSL-1.0/BSD-3-Clause/GPL-2.0-only),
@@ -50,7 +50,7 @@ Source12: llvm-mingw-20261117-ucrt-ubuntu-22.04-aarch64.tar.xz
 NoSource: 12
 Source13: build-fex-wine.sh
 Source14: arm64x.py
-Source100: fex-emu-d1e30b9a90442f36cf687978000d1bd865f16bc5.tar.gz
+Source100: fex-emu-8b495979316d04e75e8879c54867dd29cb2424b9.tar.gz
 Source101: cpp-optparse-9f94388a339fcbb0bc95c17768eb786c85988f6e.tar.gz
 Source102: drm-headers-3e49836995c1dcb3df709440ad2f270b569c6a5f.tar.gz
 Source103: jemalloc-8436195ad5e1bc347d9b39743af3d29abee59f06.tar.gz
@@ -313,6 +313,10 @@ test -x proton
 %{_docdir}/%{name}/
 
 %changelog
+* Sun Dec 20 2026 DjDeveloperr <hey@djdev.me> - 11.9-11
+- Bump FEX Wine pair source to aurora-silicon/fex 8b49597931
+  (PRs #107, #108, #109, #114, #115 and #120).
+
 * Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 11.9-10
 - Rebuild and verify Unix and ARM64X ntdll from one patched GE Wine tree.
 

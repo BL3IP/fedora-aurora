@@ -9,7 +9,7 @@ alongside the attributed LGPL
 SVE/SME signal-record guard, licences and a manifest of the pinned GE release. The
 internal Steam compatibility-tool name is `Aurora-Proton11-9`. RPM version 11.9
 corresponds to upstream release 11-9; the installed revision includes the Fedora
-release (for example `Aurora-Proton11-9-10.fc44`).
+release (for example `Aurora-Proton11-9-11.fc44`).
 
 Both halves of ntdll use the same prepared Wine tree. The Unix patches
 cover alert futexes, adaptive spin, syscall dispatch, virtual queries and
@@ -128,14 +128,14 @@ from Aurora's FEX fork and its pinned submodules, and ARM64X `d3d12.dll` /
 `d3d12core.dll` built from `vkd3d-proton` (LGPL-2.1-or-later) with `dxil-spirv`
 and `dxbc-spirv` (MIT). It also includes DXVK (Zlib) with libdisplay-info and
 dxbc-spirv (MIT). Their complete corresponding source is the
-`aurora-proton-11.9-10.<dist>.nosrc.rpm` source package that every
+`aurora-proton-11.9-11.<dist>.nosrc.rpm` source package that every
 build produces and `publish.yml` uploads as an asset of the same GitHub release
 as the binary RPMs. It holds this recipe and every file it uses
 (`build-ntdll.sh`, `build-fex-wine.sh`, `verify-proton.py`, `arm64x.py`,
 `wine-sve-guard.patch`, `wine-pulse-cap-8ch.patch`, the vendored `e813ca57` reversal, `write-manifest.py`,
 `prepare-proton.py`) and the exact upstream inputs: Valve Wine 981e2f0b,
 GE-Proton11-9's source tag archive, Wine-Staging 6cc805ea, Vulkan-Docs v1.4.357
-`vk.xml`/`video.xml`, Aurora FEX d1e30b9a plus its ten pinned submodules,
+`vk.xml`/`video.xml`, Aurora FEX 8b495979 plus its ten pinned submodules,
 `vkd3d-proton` bfdb811c with its pinned `SPIRV-Headers`, `Vulkan-Headers`,
 `dxil-spirv` and `dxbc-spirv`, DXVK 71ec7b5be6 with its headers, libdisplay-info and dxbc-spirv,
 and `aurora-steam-native` 44e93652cd.

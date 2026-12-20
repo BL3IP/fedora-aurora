@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 86%{?dist}
+Release: 87%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -310,7 +310,7 @@ ln -s ../aurora-power-defaults.service %{buildroot}%{_unitdir}/sysinit.target.wa
 install -Dm644 %{SOURCE118} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
 install -Dm644 %{SOURCE161} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
 install -Dm644 %{SOURCE163} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf
-install -Dm644 %{SOURCE162} %{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf
+install -Dm644 %{SOURCE164} %{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf
 install -Dm644 %{SOURCE137} %{buildroot}%{_prefix}/lib/systemd/user/app.slice.d/50-aurora-oomd.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
@@ -487,6 +487,12 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-87
+- Keep the distribution default for device waits during startup. Preserve
+  the system service stop and abort timeouts.
+- Install the user service timeout configuration from Source164. Source162
+  contains the DDC udev rules.
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-86
 - aurora-wifi-regdom.service: LogLevelMax=notice and SyslogLevel=warning.
   Its timer runs it every minute, and each run logged three info lines from

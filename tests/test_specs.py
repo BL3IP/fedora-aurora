@@ -293,7 +293,6 @@ class SpecTests(unittest.TestCase):
         self.assertEqual(dict(re.findall(r'(?m)^(Default\w+Sec)=(\S+)$', sys_conf)), {
             'DefaultTimeoutStopSec': '15s',
             'DefaultTimeoutAbortSec': '10s',
-            'DefaultDeviceTimeoutSec': '30s',
         })
         self.assertEqual(dict(re.findall(r'(?m)^(Default\w+Sec)=(\S+)$', user_conf)), {
             'DefaultTimeoutStopSec': '10s',
@@ -303,8 +302,17 @@ class SpecTests(unittest.TestCase):
         self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-shutdown-timeouts\.conf$')
         self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-user-shutdown-timeouts\.conf$')
         install = text.split('%install', 1)[1].split('%posttrans core', 1)[0]
-        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf', install)
-        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf', install)
+        sources = dict(re.findall(r'(?m)^Source(\d+): (\S+)$', text))
+        mappings = re.findall(
+            r'(?m)^install -Dm644 %\{SOURCE(\d+)\} %\{buildroot\}%\{_prefix\}'
+            r'/lib/systemd/(system|user)\.conf\.d/90-aurora-shutdown-timeouts\.conf$',
+            install,
+        )
+        self.assertCountEqual(
+            [(dest, sources[src]) for src, dest in mappings],
+            [('system', '90-aurora-shutdown-timeouts.conf'),
+             ('user', '90-aurora-user-shutdown-timeouts.conf')],
+        )
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
         self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf\n', core_files)
         self.assertIn('%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf\n', core_files)

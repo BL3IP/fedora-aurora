@@ -1,6 +1,6 @@
 Name:    kwin
 Version: 6.8.4
-Release: 3%{?dist}.aurora1
+Release: 3%{?dist}.aurora2
 Summary: KDE Window manager
 
 License: BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only) AND MIT
@@ -27,6 +27,10 @@ Patch1: 0001-nightlight-ambient-white-point.patch
 # Aurora: the Mission Control key (F3 on Apple keyboards, Qt::Key_LaunchA)
 # also toggles the overview, next to Meta+W
 Patch2: 0002-overview-mission-control-key.patch
+# Keep fractional-scale output sizes independent of the desktop origin
+Patch3: 0003-output-viewport.patch
+# Keep a snapped output edge free of windows confined to an adjacent display
+Patch4: 0004-output-boundary.patch
 
 
 # Base
@@ -307,6 +311,9 @@ sed -i \
 
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 6.8.4-3.aurora2
+- Preserve viewport dimensions at fractional output scales.
+
 * Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 6.8.4-3.aurora1
 - Rebase onto Fedora 6.8.4-3 across Fedora 44 and 45 (#876): drop c9d72079
   (upstream in 6.8.4), pick up Fedora's 610e4f3b screencast primary-view fix

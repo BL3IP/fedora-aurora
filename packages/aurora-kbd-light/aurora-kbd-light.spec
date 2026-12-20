@@ -1,7 +1,7 @@
-%global commit 7e61ca4a472458c62ce28c306b73ae7058df4d2b
+%global commit 919b003d1c7856a61cc6fa13328b236759f92013
 Name: aurora-kbd-light
 Version: 0.1.0
-Release: 7%{?dist}
+Release: 8%{?dist}
 Summary: Keyboard backlight and display brightness that follow the ambient light sensor
 License: MIT
 URL: https://github.com/aurora-silicon/kbd-light
@@ -68,6 +68,9 @@ systemctl --no-reload --global --preset-mode=enable-only preset aurora-display-l
 %{_prefix}/lib/dracut/modules.d/95aurora-kbd-light/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-8
+- Update to 919b003d. Count trackpad and mouse activity for the idle timer.
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-7
 - Refresh aurora-kbd-light pin to aurora-silicon/kbd-light 7e61ca4a47 (LUKS unlock backlight dracut module and display-light bounds hardening).
 

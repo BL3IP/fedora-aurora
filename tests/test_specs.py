@@ -2172,6 +2172,8 @@ class SpecTests(unittest.TestCase):
         for path in ('%{_bindir}/aurora-diag', '%{_bindir}/aurora-panic-log', '%{_datadir}/aurora-diag'):
             self.assertIn(path, files)
         self.assertRegex(text, r'(?m)^Requires: python3$')
+        self.assertRegex(text, r'(?m)^Recommends: wayland-utils$')
+        self.assertNotRegex(text, r'(?m)^Requires:.*\bwayland-utils\b')
         for spec in (ROOT / 'packages').glob('*/*.spec'):
             if spec.parent.name != 'aurora-diag':
                 self.assertNotRegex(spec.read_text(), r'(?m)^(Requires|Recommends|Supplements)(\(\w+\))?:.*\baurora-diag\b', spec.name)

@@ -74,7 +74,7 @@ Version:        %{majorversion}.%{minorversion}.%{microversion}
 # Fedora's release plus a suffix, so this sorts above the Fedora 1.6.12 build
 # it replaces (1.fc44 < 1.fc44.aurora1). Hold it with a versionlock: a newer
 # Fedora PipeWire would replace it and drop these patches.
-Release:        %{baserelease}%{?snapdate:.%{snapdate}git%{shortcommit}}%{?dist}.aurora1
+Release:        %{baserelease}%{?snapdate:.%{snapdate}git%{shortcommit}}%{?dist}.aurora2
 Vendor:         Aurora Silicon
 # PipeWire is generally MIT but includes plugins using libraries under other licenses.
 # See the module specific License for details.
@@ -151,6 +151,8 @@ Patch1015:      1015-filter-graph-let-a-volume-control-carry-the-mute-sof.patch
 # weak or displaced opening of a speaker stream that starts the graph
 # (speakerguardd#417). Sent upstream.
 Patch1016:      1016-impl-node-preserve-async-slot-parity-on-driver-change.patch
+# Let screen recorders try the next pipeline on a caps mismatch (#935).
+Patch1018:      1018-gst-report-incompatible-source-caps.patch
 
 ## upstream patches
 
@@ -1009,6 +1011,9 @@ systemctl --no-reload preset --global pipewire.socket >/dev/null 2>&1 || :
 %{_datadir}/pipewire/pipewire.conf.d/50-raop.conf
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 1.6.12-1.aurora2
+- Fail incompatible GStreamer source caps promptly during screencast fallback.
+
 * Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 1.6.12-1.aurora1
 - Rebase onto Fedora's pipewire-1.6.12-1 (fixes CVE-2026-133004), retaining
   all Aurora RAOP, filter-graph, ALSA, and impl-node patches (Patch1000-1016)

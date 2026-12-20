@@ -1,7 +1,7 @@
 %global commit e3cd2ed8b5f059b7c815fe4814878168666b9e39
 Name: aurora-audio
 Version: 4.1
-Release: 33%{?dist}
+Release: 34%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -151,6 +151,9 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 4.1-34
+- Keep the running speaker stack active when staging a switch with --no-switch.
+
 * Fri Dec 18 2026 Isaac Duarte <isaac.duarte@live.com> - 4.1-33
 - Ship 65-pulse-hide-hidden-nodes.conf in wireplumber.conf.d to hide
   node.hidden=true PipeWire nodes from unrestricted pipewire-pulse clients,

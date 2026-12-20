@@ -43,6 +43,20 @@ first Aurora install does not ask either, and the image build checks every Auror
 the KIWI description's Fedora key (`distribution-gpg-keys`, the same key as `fedora-gpg-keys`), and
 `configure.py` refuses an upstream repository that has no key.
 
+The aurora repository has `priority=1`, so dnf keeps Aurora's forks even when Fedora's `updates` carries a
+newer build of the same package. Not every libdnf5 user applies the priority: GNOME Software lists upgrades
+through dnf5daemon (`Rpm.list` with `scope=upgrades`, the same query as `dnf repoquery --upgrades`) without
+it, offered Fedora's builds over the forks and then applied nothing on Restart & Update (#994). `aurora-repos`
+therefore also ships `/usr/share/dnf5/repos.override.d/60-aurora-forks.repo`, which adds the forks' package
+names to `excludepkgs` of the `fedora` and `updates*` repositories (appended to any excludes set locally).
+dnf, dnf5daemon, PackageKit and offline updates then see only Aurora's build. The list holds the names
+Aurora ships for every release that Fedora also ships; `scripts/check-fork-excludes names <rpms or repo>`
+prints them for one release and `scripts/check-fork-excludes write` regenerates the file. The publish
+workflows run `check-fork-excludes check`, which refuses a set that lacks a listed package (Fedora's
+build is hidden, so it would have none) and warns about forks the list does not cover yet. A change that
+drops a fork removes its names from the list in the same PR. To take Fedora's build anyway:
+`dnf --setopt=disable_excludes='fedora,updates*' ...`.
+
 Fedora Asahi Remix sets `allow_vendor_change=False`. Images built before `aurora-release` 44-7 have no
 policies, so their first `dnf upgrade` brings the policies (`aurora-release` and `aurora-repos` carry no
 vendor and upgrade without a vendor change) and the second one makes the vendor switches. Later images

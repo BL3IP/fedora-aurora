@@ -266,6 +266,16 @@ jobs:
           set -euo pipefail
           docker run --rm -v "$PWD:/src:ro" -w /src "$FEDORA_IMAGE" \
             bash scripts/check-repository-closure complete-rpms
+      - name: Refuse a fork exclude whose package the set does not ship
+        # aurora-repos hides Fedora's build of every package it lists, so a
+        # listed package missing from the set would have no build at all.
+        if: steps.assemble.outputs.status == 'complete'
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/src:ro" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
+              dnf install -y -q --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 python3 >/dev/null
+              python3 -I scripts/check-fork-excludes check packages/aurora-repos/aurora-forks.repo complete-rpms
+            ' | tee -a "$GITHUB_STEP_SUMMARY"
       - id: bundle
         if: steps.assemble.outputs.status == 'complete'
         run: |

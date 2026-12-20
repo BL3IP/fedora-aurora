@@ -42,8 +42,9 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_*.py'
           python3 images/test_configure.py
           python3 -m compileall -q scripts images
+          python3 -m py_compile scripts/check-fork-excludes
           for script in scripts/build-rpm scripts/build-flatpak-gl-repo \
-            packages/aurora-flatpak-gl/build-extension.sh scripts/test-graphics-upgrade scripts/test-fex-overlay-upgrade scripts/test-fex-guest-default scripts/test-fex-binfmt scripts/test-touchid-upgrade scripts/test-fedora-repository scripts/check-repository-closure scripts/test-repository-closure scripts/test-fedora44-compatibility scripts/test-system-upgrade scripts/test-vendor-change scripts/test-repo-trust scripts/test-bootchain-upgrade packages/update-aura/update-aura packages/update-aura/aurora-stage2-commit scripts/fleet-kit/*.sh; do
+            packages/aurora-flatpak-gl/build-extension.sh scripts/test-graphics-upgrade scripts/test-fex-overlay-upgrade scripts/test-fex-guest-default scripts/test-fex-binfmt scripts/test-touchid-upgrade scripts/test-fedora-repository scripts/check-repository-closure scripts/test-repository-closure scripts/test-fedora44-compatibility scripts/test-system-upgrade scripts/test-vendor-change scripts/test-fork-excludes scripts/test-repo-trust scripts/test-bootchain-upgrade packages/update-aura/update-aura packages/update-aura/aurora-stage2-commit scripts/fleet-kit/*.sh; do
             bash -n "$script"
           done
           git diff --check
@@ -74,6 +75,10 @@ jobs:
                 bash /src/scripts/test-fedora44-compatibility
               fi
             '
+      - name: Fedora's builds of the forks are hidden from GNOME Software's upgrade list
+        run: |
+          docker run --rm -v "$PWD:/src:ro" registry.fedoraproject.org/fedora:${{ matrix.release }} \
+            bash /src/scripts/test-fork-excludes /src/packages/aurora-repos
   repository-closure:
     # The publish check (publish.yml, publish-edge.yml) on probe packages: a
     # kernel whose avd-fw floor the set does not meet is refused, also with the

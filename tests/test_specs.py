@@ -7,6 +7,7 @@ import shlex
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -1228,6 +1229,44 @@ class SpecTests(unittest.TestCase):
         self.assertRegex(core, r'(?m)^Requires: aurora-repos$')
         build = (ROOT / 'scripts' / 'build-rpm').read_text()
         self.assertIn('[[ $package == aurora-release || $package == aurora-repos ]] && vendor=()', build)
+
+    def test_aurora_repos_hides_fedoras_builds_of_the_forks(self):
+        # GNOME Software lists upgrades through dnf5daemon without the aurora
+        # repository's priority (#994); excludes on Fedora's repositories hide
+        # Fedora's builds of the forks from every libdnf5 user.
+        d = ROOT / 'packages' / 'aurora-repos'
+        spec = (d / 'aurora-repos.spec').read_text()
+        self.assertRegex(spec, r'(?m)^Source106: aurora-forks\.repo$')
+        self.assertIn('install -Dm644 %{SOURCE106} %{buildroot}/usr/share/dnf5/repos.override.d/60-aurora-forks.repo', spec)
+        self.assertIn('\n/usr/share/dnf5/repos.override.d/60-aurora-forks.repo\n', spec.split('%files', 1)[1])
+        text = (d / 'aurora-forks.repo').read_text()
+        override = configparser.ConfigParser(interpolation=None)
+        override.read_string(text)
+        self.assertEqual(override.sections(), ['fedora', 'updates*'])
+        lists = [override[s]['excludepkgs'].split() for s in override.sections()]
+        self.assertEqual(lists[0], lists[1])
+        names = lists[0]
+        self.assertEqual(names, sorted(set(names)))
+        self.assertFalse([n for n in names if set(n) & set('*?[],')])
+        for fork in ['NetworkManager', 'gnome-control-center', 'gnome-settings-daemon', 'libavcodec-free', 'abrt']:
+            self.assertIn(fork, names)
+        # Aurora's own packages and renamed forks never collide with Fedora's names.
+        self.assertFalse([n for n in names if n.startswith(('aurora-', 'kernel', 'mesa'))])
+        # The aurora repository itself is never excluded.
+        self.assertNotIn('[aurora', text)
+        # The file is what the generator writes from its own names.
+        script = ROOT / 'scripts' / 'check-fork-excludes'
+        with tempfile.TemporaryDirectory() as tmp:
+            listing = Path(tmp) / 'names'
+            listing.write_text('\n'.join(names) + '\n')
+            out = Path(tmp) / 'forks.repo'
+            subprocess.run([sys.executable, '-I', str(script), 'write', str(out), str(listing)], check=True)
+            self.assertEqual(out.read_text(), text)
+        for workflow in ['publish.yml', 'publish-edge.yml']:
+            self.assertIn('scripts/check-fork-excludes check packages/aurora-repos/aurora-forks.repo',
+                          (ROOT / '.github' / 'workflows' / workflow).read_text())
+        self.assertIn('bash /src/scripts/test-fork-excludes /src/packages/aurora-repos',
+                      (ROOT / '.github' / 'workflows' / 'checks.yml').read_text())
     def test_splash_keeps_the_bootloader_logo_in_place(self):
         # aura draws its 128 or 256 px logo at ((w - size) / 2, (h - size) / 2) on
         # black; the splash draws the same images the same way, in device pixels.

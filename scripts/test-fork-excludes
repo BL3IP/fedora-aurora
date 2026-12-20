@@ -1,0 +1,94 @@
+#!/bin/bash
+# Checks aurora-repos's fork excludes inside a disposable Fedora container.
+# Probe repositories take the ids of Fedora's (fedora, updates) and Aurora's
+# (aurora, priority=1). `dnf repoquery --upgrades` runs the same query as
+# dnf5daemon's Rpm.list(scope=upgrades), which GNOME Software shows as its
+# updates: it applies excludes but not repository priorities. Then
+# check-fork-excludes must refuse an override that names a package the set
+# does not ship.
+# usage: test-fork-excludes <aurora-repos source dir>
+set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/testlib.sh"
+source=$(cd -- "${1:?aurora-repos source directory required}" && pwd)
+scripts=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+dnf install -y -q --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build createrepo_c python3 >/dev/null
+# The probes stand in for Fedora's repositories; nothing else may answer.
+mkdir -p /usr/share/dnf5/libdnf.conf.d /var/tmp/probe-repos
+printf '[main]\nreposdir=/var/tmp/probe-repos\n' > /usr/share/dnf5/libdnf.conf.d/30-test-probe-repos.conf
+
+top=/var/tmp/fork-probes
+probe() { # name version release repo
+  mkdir -p "$top/SPECS" "$top/$4"
+  cat > "$top/SPECS/$1.spec" <<SPEC
+Name: $1
+Version: $2
+Release: $3
+Summary: fork exclude probe
+License: MIT
+BuildArch: noarch
+%description
+probe
+%files
+SPEC
+  rpmbuild -bb --quiet --define "_topdir $top" --define "_rpmdir $top/$4" "$top/SPECS/$1.spec"
+}
+# Aurora forks NetworkManager; Fedora's update outranks the fork's EVR.
+probe NetworkManager 1.0 2.aurora1 aurora
+probe NetworkManager 1.0 1 fedora
+probe NetworkManager 1.0 3 updates
+# A package Aurora does not fork keeps Fedora's updates.
+probe unrelated-probe 1 1 fedora
+probe unrelated-probe 2 1 updates
+for repo in aurora fedora updates; do
+  find "$top/$repo" -name '*.rpm' -exec mv -t "$top/$repo" {} +
+  createrepo_c -q "$top/$repo"
+done
+cat > /var/tmp/probe-repos/probes.repo <<REPO
+[aurora]
+name=aurora probe
+baseurl=file://$top/aurora
+gpgcheck=0
+priority=1
+[fedora]
+name=fedora probe
+baseurl=file://$top/fedora
+gpgcheck=0
+[updates]
+name=updates probe
+baseurl=file://$top/updates
+gpgcheck=0
+excludepkgs=user-exclude-probe
+REPO
+dnf install -y -q NetworkManager unrelated-probe-1 >/dev/null
+rpm -q NetworkManager-1.0-2.aurora1
+
+upgrades() { dnf -q repoquery --upgrades --qf '%{name}-%{evr} %{repoid}\n' | sort; }
+# Without the override: dnf keeps the fork, the dnf5daemon query offers Fedora's.
+dnf -q check-upgrade NetworkManager
+upgrades | grep -Fx 'NetworkManager-1.0-3 updates'
+
+install -Dm644 "$source/aurora-forks.repo" /usr/share/dnf5/repos.override.d/60-aurora-forks.repo
+# The override appends to the repository's own excludes, for updates-testing too.
+dnf5 --dump-repo-config=updates | grep -E '^excludepkgs = user-exclude-probe,.*\bNetworkManager\b'
+dnf5 --dump-repo-config=fedora | grep -E '^excludepkgs = .*\bNetworkManager-wifi\b'
+listed=$(upgrades)
+printf '%s\n' "$listed"
+[[ $listed == 'unrelated-probe-2-1 updates' ]]
+# Neither an explicit NEVRA nor an update of everything takes Fedora's build.
+refute dnf -y -q upgrade NetworkManager-1.0-3
+dnf -y -q upgrade
+rpm -q NetworkManager-1.0-2.aurora1 unrelated-probe-2-1
+# The escape hatch still reaches Fedora's build.
+dnf -q --setopt=disable_excludes='fedora,updates*' repoquery --upgrades | grep -F 'NetworkManager-0:1.0-3'
+
+# The publish check: every excluded name must be shipped by the set.
+python3 -I "$scripts/check-fork-excludes" check /usr/share/dnf5/repos.override.d/60-aurora-forks.repo aurora \
+  > /tmp/check.log 2>&1 || status=$?
+cat /tmp/check.log
+(( ${status:-0} == 1 ))
+grep -F '::error title=Fork exclude without a package::' /tmp/check.log
+grep -Fw 'gnome-control-center' /tmp/check.log
+printf '[fedora]\nexcludepkgs=\n  NetworkManager\n\n[updates*]\nexcludepkgs=\n  NetworkManager\n' > /tmp/one.repo
+python3 -I "$scripts/check-fork-excludes" check /tmp/one.repo "$top/aurora"
+python3 -I "$scripts/check-fork-excludes" names aurora | grep -Fx NetworkManager
+echo "Fedora's builds of Aurora's forks are hidden from the dnf5daemon upgrade list"

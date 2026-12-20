@@ -1888,6 +1888,16 @@ class SpecTests(unittest.TestCase):
         for entry in thunks_files:
             self.assertFalse(entry.startswith('%{steamtool}'), entry)
 
+    def test_remote_play_uses_host_codecs(self):
+        spec = (ROOT / 'packages/aurora-steam-native/aurora-steam-native.spec').read_text()
+        self.assertIn('ExclusiveArch: aarch64', spec)
+        self.assertNotIn('BuildArch: noarch', spec)
+        for pc in ('libavcodec', 'libavutil', 'libva', 'gbm'):
+            self.assertIn(f'pkgconfig({pc})', spec)
+        self.assertIn('Recommends: aurora-avd-codecs', spec)
+        self.assertIn('make -C remote-play install DESTDIR=%{buildroot} libexecdir=%{lib}/libexec', spec)
+        self.assertIn('make -C remote-play check', spec.split('%check\n', 1)[1])
+
     def test_steam_is_the_native_arm64_launcher(self):
         d = ROOT / 'packages' / 'aurora-steam-native'
         spec = (d / 'aurora-steam-native.spec').read_text()

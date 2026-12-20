@@ -550,10 +550,10 @@
   },
   "aurora-steam-native": {
     "repository": "https://github.com/aurora-silicon/aurora-steam-native",
-    "commit": "44e93652cd067c9ba32f9c7c5479eaf88146ebf5",
-    "source_url": "https://codeload.github.com/aurora-silicon/aurora-steam-native/tar.gz/44e93652cd067c9ba32f9c7c5479eaf88146ebf5",
-    "archive_root": "aurora-steam-native-44e93652cd067c9ba32f9c7c5479eaf88146ebf5",
-    "sha256": "b51e41e139c76912426773cbd3f3cf3a32c241556bbc043d9d25b4caa413977a"
+    "commit": "3c5f21ff0b86f2665826304b6bd939290e7acfac",
+    "source_url": "https://codeload.github.com/aurora-silicon/aurora-steam-native/tar.gz/3c5f21ff0b86f2665826304b6bd939290e7acfac",
+    "archive_root": "aurora-steam-native-3c5f21ff0b86f2665826304b6bd939290e7acfac",
+    "sha256": "538174eceb437ed84ecb2d499254e0de905fcdd53515048193c2ee65c7fb2780"
   },
   "shairport-sync": {
     "repository": "https://github.com/mikebrady/shairport-sync",

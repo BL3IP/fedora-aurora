@@ -1,7 +1,7 @@
-%global commit 7dee4265eca18850583681e0d9275438c3ad00ef
+%global commit 7b8c1ab2b3f2a337eab2bf89577add12a42b8c2d
 Name: aurora-diag
 Version: 0.6.0
-Release: 5%{?dist}
+Release: 6%{?dist}
 Summary: Bring-up diagnostics for Apple silicon Macs (development only)
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-diag
@@ -12,6 +12,7 @@ Requires: python3
 Recommends: python3-textual
 Recommends: alsa-utils
 Recommends: vulkan-tools
+Recommends: wayland-utils
 Recommends: mesa-demos
 Recommends: iw
 Recommends: smartmontools
@@ -53,6 +54,10 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_datadir}/applications/org.aurorasilicon.Diag.desktop
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.6.0-6
+- Report HDR capabilities and check directly enabled display managers.
+- Recommend wayland-utils for the optional compositor probe.
+
 * Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 0.6.0-5
 - Check drm_aurora telemetry and GPU readiness. Report passive speaker coverage as partial.
 

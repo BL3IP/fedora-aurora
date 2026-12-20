@@ -5,13 +5,9 @@ A build qualifies under import-rpm-build.py's rules: a successful push or
 manual rpms.yml run whose commit is merged, with the package recipe, its
 source pin and the shared build tooling unchanged since. The newest
 qualifying run with an unexpired artifact wins for each required build.
-Keep the signed base for unchanged inputs. assemble-repository.py still
-requires the current spec's exact source NVR. Nothing is
-downloaded here.
-
-`action` is `missing` if a current recipe has neither an eligible build nor
-matching inputs in the base snapshot. When the set is complete, the plan
-publishes changed inputs or a newly selected build.
+Publish ready updates alongside the last signed outputs of pending recipes.
+Record those recipes for recovery even when the next tag already contains
+their changes. Assembly checks the signed base and full repository closure.
 """
 import argparse
 import datetime
@@ -104,8 +100,8 @@ def newest_artifacts(repository, run_id, api=lib.gh_api):
     return newest
 
 
-def published_runs(repository, limit=30, fedora=44):
-    """Native build IDs that published snapshots already include."""
+def published_runs(repository, limit=30, fedora=44, base_release=None):
+    """Return published run IDs, the selected base and its pending recipes."""
     snapshots = []
     # Another release's snapshots must not hide this release's base/history.
     # Small pages, newest first (lib.releases): a page of 100 releases times out.
@@ -117,13 +113,17 @@ def published_runs(repository, limit=30, fedora=44):
                 break
     snapshots = sorted(snapshots, key=lambda r: r['created_at'], reverse=True)[:limit]
     found = set()
+    base = base_release or (snapshots[0]['tag_name'] if snapshots else None)
+    deferred = set()
     for release in snapshots:
         asset = next((a for a in release['assets'] if a['name'] == 'builds.json'), None)
         if asset:
             data = json.loads(lib.gh('api', '-H', 'Accept: application/octet-stream',
                                      f'repos/{repository}/releases/assets/{asset["id"]}').stdout)
+            if release['tag_name'] == base:
+                deferred.update(data.get('deferred', []))
             found.update(int(build['id']) for build in data.get('builds', []))
-    return found, (snapshots[0]['tag_name'] if snapshots else None)
+    return found, base, deferred
 
 
 def changed_snapshot_recipes(root, snapshot, fedora):
@@ -152,12 +152,16 @@ def changed_snapshot_recipes(root, snapshot, fedora):
     return changed
 
 
-def resolve(root, repository, runs, artifacts_for, published=frozenset(), base_release=None, fedora=44):
+def resolve(root, repository, runs, artifacts_for, published=frozenset(), base_release=None,
+            fedora=44, deferred=frozenset()):
     fedora = fedoralib.release(fedora)
     if base_release:
         fedoralib.snapshot(base_release, fedora)
     wanted = packages(root)
     changed = changed_snapshot_recipes(root, base_release, fedora) & set(wanted) if base_release else set(wanted)
+    # The snapshot tag points to the publisher, even for RPMs it kept from
+    # the previous release. A tag diff alone would forget unfinished builds.
+    changed.update(deferred.intersection(wanted))
     candidates = set(wanted)
     if base_release and candidates != changed:
         base = f'refs/tags/{base_release}'
@@ -182,10 +186,17 @@ def resolve(root, repository, runs, artifacts_for, published=frozenset(), base_r
                                 'digest': artifact['digest'], 'bytes': artifact['size_in_bytes']}
     rebuild = sorted(changed - chosen.keys())
     carried = [name for name in wanted if name not in chosen and name not in changed]
-    if rebuild:
+    ready = not changed.isdisjoint(chosen) or any(item['run'] not in published for item in chosen.values())
+    # A new recipe cannot have a signed predecessor. Avoid collecting the
+    # whole base in that case. Assembly still checks the actual inventory.
+    can_defer = base_release and ready and all(
+        lib.tree_id(root, f'refs/tags/{base_release}', f'packages/{name}/{name}.spec')
+        for name in rebuild)
+    if rebuild and not can_defer:
         action = 'missing'
-    elif changed or any(item['run'] not in published for item in chosen.values()):
+    elif ready:
         action = 'publish'
+        carried = sorted(carried + rebuild)
     else:
         action = 'up-to-date'
     groups = {}
@@ -207,10 +218,11 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', args.repository):
         parser.error('--repository owner/name')
-    published, newest = published_runs(args.repository, fedora=args.fedora_release)
+    published, base, deferred = published_runs(args.repository, fedora=args.fedora_release,
+                                               base_release=args.base_release)
     plan = resolve(ROOT, args.repository, successful_runs(args.repository),
                    lambda run_id: newest_artifacts(args.repository, run_id), published,
-                   args.base_release or newest, args.fedora_release)
+                   base, args.fedora_release, deferred)
     args.output.write_text(json.dumps(plan, indent=2) + '\n')
     lib.write_github_output(action=plan['action'], base_release=plan['base_release'] or '',
                             rebuild=' '.join(plan['rebuild']))
@@ -218,6 +230,8 @@ def main():
         print(f'{name}: run {item["run"]} ({item["head_sha"][:12]})')
     for name in plan['carried']:
         print(f'{name}: carried from {plan["base_release"]}')
+    if plan['rebuild']:
+        print('Awaiting native builds:', ' '.join(plan['rebuild']))
     print(f'Action: {plan["action"]}')
 
 

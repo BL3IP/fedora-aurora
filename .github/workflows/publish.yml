@@ -217,6 +217,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_RELEASE: ${{ needs.plan.outputs.base-release }}
+          DEFERRED: ${{ needs.plan.outputs.rebuild }}
           ALLOW_DOWNGRADE: ${{ inputs.allow-downgrade || false }}
           BUILD_RUN: ${{ inputs.build-run }}
         run: |
@@ -227,6 +228,8 @@ jobs:
             "$GITHUB_WORKSPACE/scripts/gh-retry" release download "$BASE_RELEASE" --repo "$GITHUB_REPOSITORY" --pattern '*.rpm' --pattern manifest.json --dir base-rpms
             options=(--base base-rpms)
           fi
+          read -r -a pending <<< "$DEFERRED"
+          for name in "${pending[@]}"; do options+=(--defer "$name"); done
           check=(--old base-rpms --new complete-rpms)
           [[ $ALLOW_DOWNGRADE != true ]] || check+=(--allow-downgrade)
           if docker run --rm --env FEDORA_RELEASE -v "$PWD:/src" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
@@ -301,7 +304,7 @@ jobs:
     needs: [plan, collect]
     if: >-
       always() && needs.plan.outputs.dry-run != 'true' &&
-      (needs.plan.outputs.action == 'missing' || needs.collect.outputs.status == 'missing')
+      (needs.plan.outputs.rebuild != '' || needs.collect.outputs.status == 'missing')
     runs-on: ubuntu-24.04
     permissions:
       actions: write
@@ -322,9 +325,13 @@ jobs:
           echo "$RUNNER_TEMP/gh-retry-bin" >> "$GITHUB_PATH"
       - env:
           GH_TOKEN: ${{ github.token }}
-          REBUILD: ${{ needs.collect.outputs.rebuild || needs.plan.outputs.rebuild }}
+          REBUILD: ${{ needs.plan.outputs.rebuild }}
+          MISSING: ${{ needs.collect.outputs.rebuild }}
         run: |
           set -euo pipefail
+          if [[ -n ${MISSING:-} ]]; then
+            REBUILD=$(tr ' ' '\n' <<< "$REBUILD $MISSING" | sed '/^$/d' | sort -u | paste -sd ' ')
+          fi
           # Only another recovery for this release shares the dispatch queue.
           active=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/rpms.yml/runs?branch=main&event=workflow_dispatch&per_page=100" |
             jq -e --arg title "Testing recovery F$FEDORA_RELEASE" '
@@ -494,6 +501,7 @@ jobs:
       - name: Record provenance
         env:
           BASE_RELEASE: ${{ needs.plan.outputs.base-release }}
+          DEFERRED: ${{ needs.plan.outputs.rebuild }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -504,6 +512,8 @@ jobs:
           record={'schema':1,'publishing_commit':os.environ['GITHUB_SHA'],'base_release':os.environ['BASE_RELEASE'],
                   'builds':[{k:run[k] for k in ('id','head_sha','path','event','conclusion')} for run in runs],
                   'receipts':receipts}
+          if os.environ['DEFERRED']:
+              record['deferred'] = os.environ['DEFERRED'].split()
           Path('site/builds.json').write_text(json.dumps(record,indent=2)+'\n')
           PY
           mkdir assets

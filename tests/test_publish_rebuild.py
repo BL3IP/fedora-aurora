@@ -52,6 +52,25 @@ fi
                     'workflow', 'run', 'rpms.yml', '--repo', 'test/repo', '--ref', 'main',
                     '-f', 'packages=aurora-camera-denoise mesa-aurora', '-f', f'releases={release}', '-f', 'recovery=true'])
 
+    def test_provenance_records_only_the_current_backlog(self):
+        step = PUBLISH.split('      - name: Record provenance', 1)[1]
+        program = textwrap.dedent(step.split("python3 - <<'PY'\n", 1)[1].split('\n          PY', 1)[0])
+        for pending in ('', 'aura mesa-aurora'):
+            with self.subTest(pending=pending), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / 'site').mkdir()
+                env = dict(os.environ, GITHUB_SHA='a' * 40, BASE_RELEASE='testing-1', DEFERRED=pending)
+                subprocess.run(['python3', '-c', program], cwd=root, env=env, check=True)
+                data = json.loads((root / 'site/builds.json').read_text())
+                self.assertEqual(data.get('deferred', []), pending.split())
+                self.assertEqual('deferred' in data, bool(pending))
+
+    def test_recovery_includes_both_deferred_and_missing_sources(self):
+        self.assertIn("needs.plan.outputs.rebuild != ''", REQUEST)
+        args = self.dispatch(REQUEST, '{"workflow_runs":[]}', FEDORA_RELEASE='45',
+                             REBUILD='mesa-aurora aura', MISSING='aura kernel-aurora')
+        self.assertIn('packages=aura kernel-aurora mesa-aurora', args)
+
     def recover(self, *runs):
         return self.dispatch(REQUEST, json.dumps({'workflow_runs': runs}), FEDORA_RELEASE='45', REBUILD='aura')
 

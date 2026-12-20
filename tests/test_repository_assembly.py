@@ -30,6 +30,38 @@ class RepositoryTests(unittest.TestCase):
         (directory / filename).write_text(filename)
         self.rows[filename] = (name, 'aarch64', source)
 
+    def test_deferred_recipe_keeps_all_signed_outputs_until_the_new_build(self):
+        old, new, ready = 'tools-1-1.src.rpm', 'tools-1-2.src.rpm', 'other-1-2.src.rpm'
+        self.rpm(self.base, 'one.rpm', 'one', old)
+        self.rpm(self.base, 'two.rpm', 'two', old)
+        self.rpm(self.candidates, 'fresh.rpm', 'other', ready)
+        (self.base / old).write_text('previous source')
+        expected = {new, ready}
+        with self.assertRaises(assembly.IncompleteSnapshot):
+            assembly.assemble(self.base, self.candidates, self.root / 'strict', expected)
+        selected = assembly.assemble(self.base, self.candidates, self.root / 'out', expected,
+                                     srpms_output=self.root / 'srpms', deferred_sources={new})
+        self.assertEqual(selected, ['fresh.rpm', 'one.rpm', 'two.rpm'])
+        self.assertEqual((self.root / 'srpms' / old).read_text(), 'previous source')
+        self.assertEqual(expected, {new, ready})
+
+    def test_deferred_source_cannot_be_absent_ambiguous_or_partially_replaced(self):
+        new, ready = 'tools-1-3.src.rpm', 'other-1-2.src.rpm'
+        self.rpm(self.candidates, 'fresh.rpm', 'other', ready)
+
+        def assemble():
+            assembly.assemble(self.base, self.candidates, self.root / 'out',
+                              {new, ready}, deferred_sources={new})
+
+        with self.assertRaises(assembly.IncompleteSnapshot):
+            assemble()
+        self.rpm(self.base, 'one.rpm', 'other', 'tools-1-1.src.rpm')
+        with self.assertRaisesRegex(ValueError, 'overlaps'):
+            assemble()
+        self.rpm(self.base, 'two.rpm', 'tools', 'tools-1-2.src.rpm')
+        with self.assertRaisesRegex(ValueError, 'Ambiguous'):
+            assemble()
+
     def test_incremental_snapshot_keeps_mesa_and_retires_all_old_kernel_outputs(self):
         self.rpm(self.base, 'mesa.rpm', 'mesa-aurora', 'mesa-aurora-26.3-1.src.rpm')
         self.rpm(self.base, 'kernel-old.rpm', 'kernel-aurora-core', 'kernel-aurora-7.2.10-1.src.rpm')

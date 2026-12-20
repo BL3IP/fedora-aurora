@@ -24,8 +24,11 @@ gh workflow run publish.yml --ref main -f deploy=yes
 
 With no `build-run`, the workflow uses the newest snapshot as its base. It keeps signed RPMs when
 the recipe tree, source pins and shared build tools match that snapshot. For changed inputs it
-selects the newest qualifying build. Assembly still checks source versions and rejects conflicting
-payloads at the same version. Use `build-run` to select specific runs for explicit validation.
+selects the newest qualifying build. If only some builds are ready, Testing carries the
+complete signed output of each pending recipe from the base and requests its rebuild.
+The next plan retries the recipes recorded as `deferred` in `builds.json`, even when the
+recipe has not changed since the snapshot tag. A missing predecessor, conflicting payload
+at the same version or unsatisfied dependency still blocks publication. Use `build-run` to select specific runs for explicit validation.
 By default a release leaves the live feed alone. Set `AUTO_DEPLOY_TESTING=true` for all automatic Testing
 deployments or `AUTO_DEPLOY_TESTING=allowlist` to restrict them to the space-separated binary RPM names in
 `AUTO_DEPLOY_TESTING_PACKAGES`. This applies to both Fedora releases. The latter mode checks every added,

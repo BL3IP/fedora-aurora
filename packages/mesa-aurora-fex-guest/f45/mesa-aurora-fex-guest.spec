@@ -13,7 +13,7 @@
 # version-release, which is what this package requires.
 %{!?commit:%global commit ff856dd1b10b1cb9e487f07a34c029a606217626}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 11%{?dist}.aurora}
+%{!?host_release:%global host_release 12%{?dist}.aurora}
 %{!?host_epoch:%global host_epoch 1}
 %global debug_package %{nil}
 # Fedora's x86_64 build flags carry -m64 and would turn the i686 build into a
@@ -223,6 +223,9 @@ fi
 %{_presetdir}/80-aurora-fex-mesa.preset
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-12
+- Move in lockstep with mesa-aurora 27.0.0-12 (host build flags only).
+
 * Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-11
 - Follow host Mesa at ff856dd1b10b.
 

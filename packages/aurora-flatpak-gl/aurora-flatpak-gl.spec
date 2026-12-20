@@ -19,7 +19,7 @@
 # runtimes (or consumes AURORA_FLATPAK_GL_REPO_TAR). Never publish settings alone.
 %{!?commit:%global commit ff856dd1b10b1cb9e487f07a34c029a606217626}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 11%{?dist}.aurora}
+%{!?host_release:%global host_release 12%{?dist}.aurora}
 %global shortcommit %{sub %{commit} 1 12}
 %global debug_package %{nil}
 %global __requires_exclude_from ^%{_datadir}/aurora-flatpak-gl/
@@ -102,6 +102,9 @@ fi
 %{_datadir}/aurora-flatpak-gl/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-12
+- Move in lockstep with mesa-aurora 27.0.0-12 (host build flags only).
+
 * Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-11
 - Follow host Mesa at ff856dd1b10b.
 

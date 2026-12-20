@@ -168,6 +168,18 @@ jobs:
           RELEASE: ${{ matrix.release }}
           PACKAGE: ${{ matrix.package }}
         run: python3 scripts/fetch-sources.py --fedora-release "$RELEASE" "$PACKAGE"
+      # Compiler cache for the two long C/C++ builds. The key changes only when
+      # the recipe (and so the source pin) changes; PRs and main restore the
+      # newest entry for the package and release, and only main saves.
+      - name: Restore compiler cache
+        id: ccache
+        if: matrix.package == 'kernel-aurora' || matrix.package == 'mesa-aurora'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: cache/ccache
+          key: rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-${{ hashFiles(format('packages/{0}/**', matrix.package)) }}
+          restore-keys: |
+            rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-
       - name: Prepare graphics build capacity
         if: matrix.package == 'aurora-flatpak-gl' || matrix.package == 'mesa-aurora'
         run: |
@@ -183,9 +195,30 @@ jobs:
           # bubblewrap needs namespaces/mounts for the unprivileged GL builder.
           sandbox=()
           if [[ '${{ matrix.package }}' == aurora-flatpak-gl ]]; then sandbox=(--privileged); fi
-          docker run --rm -e AURORA_FEDORA_RELEASE=${{ matrix.release }} "${sandbox[@]}" --platform linux/arm64 -v "$PWD:/src" -w /src \
+          ccache_args=()
+          ccache_size=
+          case '${{ matrix.package }}' in
+            kernel-aurora) ccache_size=4G ;;
+            mesa-aurora) ccache_size=2G ;;
+          esac
+          if [[ -n $ccache_size ]]; then
+            mkdir -p cache/ccache
+            ccache_args=(
+              -e CCACHE_DIR=/src/cache/ccache
+              -e CCACHE_MAXSIZE="$ccache_size"
+              -e CCACHE_COMPRESSION=true
+              -e CCACHE_COMPRESSIONLEVEL=6
+              -e CCACHE_COMPILERCHECK=content
+              -e CCACHE_NOHASHDIR=true
+              -e CCACHE_BASEDIR=/src/out/build/${{ matrix.package }}/BUILD
+              -e "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,random_seed"
+            )
+          fi
+          echo "Runner parallelism: nproc=$(nproc) AURORA_BUILD_JOBS=$(nproc)"
+          docker run --rm -e AURORA_FEDORA_RELEASE=${{ matrix.release }} "${sandbox[@]}" "${ccache_args[@]}" --platform linux/arm64 -v "$PWD:/src" -w /src \
             registry.fedoraproject.org/fedora:${{ matrix.release }} bash -euo pipefail -c '
               dnf install -y rpm-build dnf5-plugins python3 git tar gzip coreutils findutils
+              if [[ -n ${CCACHE_DIR:-} ]]; then dnf install -y ccache; fi
               if [[ $1 == aurora-flatpak-gl ]]; then
                 dnf install -y flatpak flatpak-builder ostree
                 useradd -m glbuilder
@@ -195,6 +228,7 @@ jobs:
                 export AURORA_FLATPAK_GL_REPO_TAR=/src/out/flatpak-gl/repo.tar
               fi
               export AURORA_INSTALL_BUILDDEPS=1 AURORA_BUILD_JOBS="$(nproc)"
+              echo "Container parallelism: nproc=$(nproc) AURORA_BUILD_JOBS=$AURORA_BUILD_JOBS"
               if [[ -n $2 ]]; then
                 bash scripts/build-rpm "$2"
                 shopt -s nullglob
@@ -204,6 +238,9 @@ jobs:
                 dnf install -y "${runtime[0]}" "${devel[0]}"
               fi
               bash scripts/build-rpm "$1"
+              if [[ -n "${CCACHE_DIR:-}" && -d "$CCACHE_DIR" ]]; then
+                chmod -R a+rX "$CCACHE_DIR"
+              fi
               if [[ -n $2 ]]; then
                 packages=("$2" "$1")
                 if [[ -n $3 ]]; then
@@ -262,6 +299,15 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+      - name: Save compiler cache
+        if: >-
+          success() && (matrix.package == 'kernel-aurora' || matrix.package == 'mesa-aurora') &&
+          steps.ccache.outputs.cache-hit != 'true' &&
+          github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: cache/ccache
+          key: rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-${{ hashFiles(format('packages/{0}/**', matrix.package)) }}
       # A failed attempt keeps its log under a name publication never reads.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()

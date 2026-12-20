@@ -1,4 +1,4 @@
-%global commit cd1edf5a51547f79ead4f414787a96422439e01e
+%global commit c0afbd055f3304270121f2f5192846516b6bf591
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 76%{?dist}.aurora
+Release: 77%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -222,6 +222,10 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Sun Dec 20 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-77.aurora
+- Pin linux main at c0afbd055f33 for the MacBook Neo display and backlight
+  fix. Accept low DCP firmware IOVAs in high DMA windows (linux#7053).
+
 * Sun Dec 20 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-76.aurora
 - Pin linux main at cd1edf5a5154: linux#6910 (drm/aurora M3+ default +
   drm/asahi coexistence with CONFIG_DRM_AURORA=m and CONFIG_DRM_ASAHI=m),

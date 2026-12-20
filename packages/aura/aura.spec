@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global commit 11f47bfdc777da4dbbc44524ffe83883099c4c5e
-# Label Stage 2 as the tagged release, so update-aura can order it above b21.2.
-%global release_tag v1.0.0b23
+# Distinguish the downstream Stage 2 from the unmodified release.
+%global release_tag v1.0.0b23-dirty
 # Isolate the Stage 1 build and its tools even when the release pins match.
 %global stage1_commit 11f47bfdc777da4dbbc44524ffe83883099c4c5e
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
@@ -10,18 +10,20 @@
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b23
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
 Source0: aura-%{commit}.tar.gz
 Source1: aura-stage1-%{stage1_commit}.tar.gz
 Source2: aura-1.0.0b23-stage1.zip
+Patch0: 0001-kboot-j614s-isp-handoff.patch
 %global stage1_raw_sha256 c127a22605d6e6d1173fbab5f17e7006d8ec7c826216a6377c8ec5753204b5fe
 %global stage1_macho_sha256 ee6b7a511ab14384f2b03c2991da1f6f3c57c4d46b5c857f2237e2e49d679cf3
 %global stage1_boot_macho_sha256 ba4e99ca191dae351fb81d3ac30743b3e04edc9e4bc032575d2ed1de9a03b7d2
 ExclusiveArch: aarch64
 BuildRequires: clang llvm lld rust rust-src cargo make python3
+BuildRequires: gcc dtc python3-pytest
 Provides: m1n1 = 1.6.1
 Conflicts: m1n1
 # A Mach-O Mac needs the update-aura that leaves boot.bin alone.
@@ -35,7 +37,7 @@ Requires: aurora-ctxr-execmem
 Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n aura-11f47bfdc777da4dbbc44524ffe83883099c4c5e
+%autosetup -p1 -n aura-11f47bfdc777da4dbbc44524ffe83883099c4c5e
 mkdir -p ../stage1-src
 tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
 rm -rf ../stage1-release
@@ -69,6 +71,9 @@ cp build/aura-boot.macho ../aurora-stage1/aura-secure-boot.macho
 make clean
 cd ../aura-%{commit}
 make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 ESP_STAGE2=1 USE_CLANG=1 BUILTIN_LOGO=aurora %{?release_tag:AURA_VERSION_TAG=%{release_tag}}
+
+%check
+python3 -m pytest -q tests/python/test_t6041_isp_handoff.py
 
 %install
 install -Dm644 build/aura.bin %{buildroot}/usr/lib/aurora-boot/aura.bin
@@ -106,6 +111,9 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 %{_datadir}/aura/
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 1.0.0~b23-2
+- Enable the validated J614s ISP handoff on the 27.2 stub in Stage 2 (#895).
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b23-1
 - Update Aura Stage 1 (common + secure) and Stage 2 to v1.0.0b23 (11f47bfd).
 

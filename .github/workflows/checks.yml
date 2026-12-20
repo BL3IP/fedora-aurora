@@ -45,6 +45,7 @@ jobs:
           sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
           sudo apt-get update
           sudo apt-get install -y device-tree-compiler shellcheck cpio
+          command -v node >/dev/null 2>&1 || sudo apt-get install -y --no-install-recommends nodejs
           shellcheck -s bash packages/update-aura/mount-system-esp.sh
           shellcheck -s sh packages/aurora-firmware/verify-vendor-firmware.sh
           shellcheck packages/update-aura/update-aura packages/update-aura/aurora-stage2-commit packages/update-aura/*.install scripts/test-stage2-transactions scripts/test-bootchain-upgrade

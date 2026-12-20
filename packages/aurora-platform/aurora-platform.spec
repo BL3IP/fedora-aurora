@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 84%{?dist}
+Release: 85%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -308,7 +308,7 @@ ln -s ../aurora-power-defaults.service %{buildroot}%{_unitdir}/sysinit.target.wa
 install -Dm644 %{SOURCE118} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
 install -Dm644 %{SOURCE161} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
 install -Dm644 %{SOURCE163} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf
-install -Dm644 %{SOURCE162} %{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf
+install -Dm644 %{SOURCE164} %{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf
 install -Dm644 %{SOURCE137} %{buildroot}%{_prefix}/lib/systemd/user/app.slice.d/50-aurora-oomd.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
@@ -484,6 +484,12 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-85
+- Install 90-aurora-user-shutdown-timeouts.conf as the user manager's
+  user.conf.d/90-aurora-shutdown-timeouts.conf. The DDC udev rule was
+  installed there instead, so every user manager logged "Assignment outside
+  of section" and user sessions kept systemd's 90 s stop timeout.
+
 * Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-84
 - Keep the PCIe eGPU DRM drivers (amdgpu, radeon, nouveau) and their AMD and
   NVIDIA firmware out of the initramfs (90-aurora-egpu-initrd.conf). The

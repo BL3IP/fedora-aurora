@@ -302,8 +302,15 @@ class SpecTests(unittest.TestCase):
         self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-shutdown-timeouts\.conf$')
         self.assertRegex(text, r'(?m)^Source\d+: 90-aurora-user-shutdown-timeouts\.conf$')
         install = text.split('%install', 1)[1].split('%posttrans core', 1)[0]
-        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf', install)
-        self.assertIn('%{buildroot}%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf', install)
+        sources = {name: number for number, name in re.findall(r'(?m)^Source(\d+): (\S+)$', text)}
+        # Each manager gets its own file: the user manager must not be handed
+        # another Source (a udev rule there is "Assignment outside of section").
+        self.assertIn(
+            '%%{SOURCE%s} %%{buildroot}%%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf'
+            % sources['90-aurora-shutdown-timeouts.conf'], install)
+        self.assertIn(
+            '%%{SOURCE%s} %%{buildroot}%%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf'
+            % sources['90-aurora-user-shutdown-timeouts.conf'], install)
         core_files = text.split('%files core', 1)[1].split('%files selinux', 1)[0]
         self.assertIn('%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf\n', core_files)
         self.assertIn('%{_prefix}/lib/systemd/user.conf.d/90-aurora-shutdown-timeouts.conf\n', core_files)

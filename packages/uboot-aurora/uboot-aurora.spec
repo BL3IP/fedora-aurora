@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit 2b7cca5bb0c88cfc0a2c5a6da91d593c88521a82
+%global commit e03891d1dcb80f94cd7c6f3c7221678547e7c1d2
 Name: uboot-aurora
 Version: 2026.07
-Release: 32%{?dist}
+Release: 33%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -20,7 +20,7 @@ BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openss
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-2b7cca5bb0c88cfc0a2c5a6da91d593c88521a82
+%autosetup -n u-boot-e03891d1dcb80f94cd7c6f3c7221678547e7c1d2
 
 %build
 # update-aura orders U-Boot images by source, never by build time: put the
@@ -53,6 +53,10 @@ ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nod
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
+* Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-33
+- Boot only this installation's ESP on every Mac; USB boots on request
+  (run aurora_usb) (U-Boot e03891d1dcb8, u-boot#145, u-boot#146).
+
 * Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-32
 - Retain ASC4 MTP keyboards through Linux handoff and keep USB preboot
   when the internal keyboard is unavailable (U-Boot 2b7cca5bb0c8).

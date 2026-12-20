@@ -16,13 +16,22 @@ concurrency:
   group: checks-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The x64 jobs of trusted main pushes and dispatches run on the aurora-buildbox
+# runners (runner group pinned to this file on main, kill switch: org variable
+# AURORA_SELF_HOSTED), which keeps them out of the Namespace queue that the arm64
+# RPM builds use. Pull requests, forks and bots keep the Namespace/hosted route.
 jobs:
   check:
     runs-on: >-
-      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+      ${{ vars.AURORA_SELF_HOSTED == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          (!endsWith(github.triggering_actor, '[bot]') || github.triggering_actor == 'github-actions[bot]' || startsWith(github.triggering_actor, 'aurora-silicon-')) &&
+          fromJSON('["self-hosted","linux","x64","aurora-buildbox"]') ||
+          vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
           'namespace-profile-linux-amd64-build' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -54,10 +63,15 @@ jobs:
           python3 scripts/check-published-evr.py
   vendor-policy:
     runs-on: >-
-      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+      ${{ vars.AURORA_SELF_HOSTED == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          (!endsWith(github.triggering_actor, '[bot]') || github.triggering_actor == 'github-actions[bot]' || startsWith(github.triggering_actor, 'aurora-silicon-')) &&
+          fromJSON('["self-hosted","linux","x64","aurora-buildbox"]') ||
+          vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
           'namespace-profile-linux-amd64-build' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
     strategy:
       matrix:
         release: ['44', '45']
@@ -101,10 +115,15 @@ jobs:
             bash /src/scripts/test-repository-closure
   repo-trust:
     runs-on: >-
-      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+      ${{ vars.AURORA_SELF_HOSTED == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          (!endsWith(github.triggering_actor, '[bot]') || github.triggering_actor == 'github-actions[bot]' || startsWith(github.triggering_actor, 'aurora-silicon-')) &&
+          fromJSON('["self-hosted","linux","x64","aurora-buildbox"]') ||
+          vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
           'namespace-profile-linux-amd64-build' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
     strategy:
       matrix:
         release: ['44', '45']
@@ -118,7 +137,11 @@ jobs:
             bash /src/scripts/test-repo-trust /src/packages/aurora-repos
   fex-guest-default:
     runs-on: >-
-      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+      ${{ vars.AURORA_SELF_HOSTED == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          (!endsWith(github.triggering_actor, '[bot]') || github.triggering_actor == 'github-actions[bot]' || startsWith(github.triggering_actor, 'aurora-silicon-')) &&
+          fromJSON('["self-hosted","linux","x64","aurora-buildbox"]') ||
+          vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
           'namespace-profile-linux-amd64-build' || 'ubuntu-24.04' }}

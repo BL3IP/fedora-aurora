@@ -1,0 +1,55 @@
+Subject: [PATCH] input: end Touch ID report transactions on disconnect
+
+An in-flight GET_REPORT or SET_REPORT can make uhid_start_connadd()
+skip SET_PROTOCOL on the next connection. Finish it before teardown.
+Do not retain these keyboards under UserspaceHID=persist either. The
+kernel needs to see Bluetooth detach to switch the accessory to USB.
+
+--- a/profiles/input/device.c
++++ b/profiles/input/device.c
+@@ -222,6 +222,30 @@
+ 	idev->virtual_cable_unplug = false;
+ }
+ 
++/* A feature request belongs to one HIDP connection. Complete it before
++ * destroying the node so neither the waiter nor its timer survives. */
++static void uhid_cancel_report(struct input_device *idev)
++{
++	uint32_t id = idev->report_rsp_id;
++
++	switch (idev->report_req_pending & HIDP_HEADER_TRANS_MASK) {
++	case HIDP_TRANS_GET_REPORT:
++		bt_uhid_get_report_reply(idev->uhid, id, 0, EIO, NULL, 0);
++		break;
++	case HIDP_TRANS_SET_REPORT:
++		bt_uhid_set_report_reply(idev->uhid, id, EIO);
++		break;
++	default:
++		return;
++	}
++
++	if (idev->report_req_timer)
++		timeout_remove(idev->report_req_timer);
++	idev->report_req_timer = 0;
++	idev->report_req_pending = 0;
++	idev->report_rsp_id = 0;
++}
++
+ static int uhid_disconnect(struct input_device *idev, bool force)
+ {
+ 	int err;
+@@ -229,6 +253,14 @@
+ 	if (!bt_uhid_created(idev->uhid))
+ 		return 0;
+ 
++	/* Touch ID needs a real detach for USB handoff and a fresh
++	 * SET_PROTOCOL before the next Bluetooth accessory request. */
++	if (hidp_needs_report_protocol(btd_device_get_vendor(idev->device),
++				btd_device_get_product(idev->device))) {
++		uhid_cancel_report(idev);
++		force = true;
++	}
++
+ 	/* Force destroy the node if virtual cable unplug flag has been set */
+ 	if (idev->virtual_cable_unplug && !force)
+ 		force = true;

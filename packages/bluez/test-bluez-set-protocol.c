@@ -31,7 +31,8 @@ struct mock_state {
 	int uhid_destroy_calls;
 	int set_report_reply_calls;
 	int get_report_reply_calls;
-	uint8_t last_get_report_status;
+	uint8_t last_reply_status;
+	uint32_t last_reply_id;
 	int service_connect_calls;
 	int service_disconnect_calls;
 	unsigned int next_timer_id;
@@ -122,9 +123,9 @@ int bt_uhid_input(struct bt_uhid *u, uint8_t number, const void *data, size_t si
 	return 0;
 }
 int bt_uhid_set_report_reply(struct bt_uhid *u, uint32_t id, uint8_t status)
-{ (void)u; (void)id; (void)status; M.set_report_reply_calls++; return 0; }
+{ (void)u; M.last_reply_id = id; M.last_reply_status = status; M.set_report_reply_calls++; return 0; }
 int bt_uhid_get_report_reply(struct bt_uhid *u, uint32_t id, uint8_t number, uint8_t status, const void *data, size_t size)
-{ (void)u; (void)id; (void)number; (void)data; (void)size; M.last_get_report_status = status; M.get_report_reply_calls++; return 0; }
+{ (void)u; M.last_reply_id = id; (void)number; (void)data; (void)size; M.last_reply_status = status; M.get_report_reply_calls++; return 0; }
 
 struct btd_service *btd_service_ref(struct btd_service *s) { return s; }
 void btd_service_unref(struct btd_service *s) { (void)s; }
@@ -210,6 +211,8 @@ static void open_test_channels(struct input_device *idev, int *peer_ctrl_fd,
 static struct input_device *make_idev(int *peer_ctrl_fd, int *peer_intr_fd)
 {
 	struct input_device *idev = g_new0(struct input_device, 1);
+	idev->device = (struct btd_device *)&M;
+	idev->type = BT_UHID_KEYBOARD;
 	idev->uhid = bt_uhid_new_default();
 	open_test_channels(idev, peer_ctrl_fd, peer_intr_fd);
 	return idev;
@@ -330,8 +333,6 @@ static void test_early_input(void)
 
 				reset_mock(0x004c, products[i]);
 				idev = make_idev(&ctrl, &intr);
-				idev->device = (struct btd_device *)&M;
-				idev->type = BT_UHID_KEYBOARD;
 				input_cycle(idev, ctrl, intr, outcome, order, target);
 
 				/* Keep the profile and UHID object, replace both sockets. */
@@ -351,6 +352,62 @@ static void test_early_input(void)
 	}
 	printf("PASS early input: %u fresh/reconnect pairs, %u controls, "
 		"%u cancelled then reconnected\n", passed, controls, cancelled);
+}
+
+/* Disconnect during a feature request. Reuse the profile across real
+ * socket hangups and check the new link starts with its own 0x71. */
+static void test_interrupted_report(uint16_t vendor, uint16_t product,
+				bool set, bool intr_first)
+{
+	int ctrl, intr;
+	uint8_t data[4], ack = HIDP_HSHK_SUCCESSFUL;
+	struct uhid_event ev = { 0 };
+	struct input_device *idev;
+
+	reset_mock(vendor, product);
+	idev = make_idev(&ctrl, &intr);
+	idev->req = make_req(M.vendor, M.product);
+	encrypt_notify(idev->intr_io, G_IO_OUT, idev);
+	assert(read(ctrl, data, sizeof(data)) == 1 && data[0] == 0x71);
+	assert(write(ctrl, &ack, 1) == 1);
+	assert(hidp_recv_ctrl_message(idev->ctrl_io, idev));
+	assert(M.uhid_created);
+
+	if (set) {
+		ev.u.set_report.id = 42;
+		ev.u.set_report.rtype = UHID_FEATURE_REPORT;
+		ev.u.set_report.size = 1;
+		ev.u.set_report.data[0] = 0x50;
+		hidp_send_set_report(&ev, idev);
+	} else {
+		ev.u.get_report.id = 42;
+		ev.u.get_report.rtype = UHID_FEATURE_REPORT;
+		ev.u.get_report.rnum = 0x50;
+		hidp_send_get_report(&ev, idev);
+	}
+	assert(read(ctrl, data, sizeof(data)) == 2 && data[1] == 0x50);
+	assert(M.active_timer_cb && idev->report_rsp_id == 42);
+
+	idev->intr_watch = g_io_add_watch(idev->intr_io, G_IO_HUP |
+			G_IO_ERR | G_IO_NVAL, intr_watch_cb, idev);
+	idev->ctrl_watch = g_io_add_watch(idev->ctrl_io, G_IO_HUP |
+			G_IO_ERR | G_IO_NVAL, ctrl_watch_cb, idev);
+	close(intr_first ? intr : ctrl);
+	dispatch_input();
+	close(intr_first ? ctrl : intr);
+	dispatch_input();
+	assert(!idev->ctrl_io && !idev->intr_io);
+	assert(!idev->report_req_pending && !idev->report_req_timer);
+	assert(!idev->report_rsp_id && !M.active_timer_cb);
+	assert(!M.uhid_created && M.uhid_destroy_calls == 1);
+	assert(M.set_report_reply_calls == set);
+	assert(M.get_report_reply_calls == !set);
+	assert(M.last_reply_id == 42 && M.last_reply_status == EIO);
+
+	open_test_channels(idev, &ctrl, &intr);
+	input_cycle(idev, ctrl, intr, 0, 0, true);
+	assert(M.uhid_create_calls == 2 && !M.uhid_replay_calls);
+	input_device_free(idev);
 }
 
 int main(void)
@@ -473,7 +530,7 @@ int main(void)
 	}
 	printf("PASS 5: disconnect during pending SET_PROTOCOL cancels cleanly with zero leaks\n");
 
-	/* 6. Reconnect under UHID_ENABLED (stock) and UHID_PERSIST -> fresh 0x71 before create/replay */
+	/* 6. Both policies require a real detach and a fresh 0x71. */
 	for (int mode = 0; mode < 2; mode++) {
 		uhid_state = (mode == 0) ? UHID_ENABLED : UHID_PERSIST;
 		int pctrl, pintr;
@@ -493,24 +550,20 @@ int main(void)
 		/* Disconnect */
 		uhid_disconnect(idev, false);
 
+		assert(!M.uhid_created);
+
 		/* Reconnect */
 		idev->req = make_req(0x004c, 0x029f);
 		encrypt_notify(idev->intr_io, G_IO_OUT, idev);
-		if (mode == 0)
-			assert(M.uhid_create_calls == 1); /* not created a 2nd time yet */
-		else
-			assert(M.uhid_replay_calls == 0); /* not replayed yet */
+		assert(M.uhid_create_calls == 1 && !M.uhid_replay_calls);
 		n = read(pctrl, buf, sizeof(buf));
 		assert(n == 1 && buf[0] == 0x71);
 		assert(write(pctrl, &ack, 1) == 1);
 		assert(hidp_recv_ctrl_message(idev->ctrl_io, idev) == true);
-		if (mode == 0)
-			assert(M.uhid_create_calls == 2);
-		else
-			assert(M.uhid_replay_calls == 1);
+		assert(M.uhid_create_calls == 2 && !M.uhid_replay_calls);
 		cleanup_idev(idev, pctrl, pintr);
 	}
-	printf("PASS 6: reconnect under both UHID_ENABLED and UHID_PERSIST sends 0x71 before create/replay\n");
+	printf("PASS 6: reconnect under both UHID_ENABLED and UHID_PERSIST sends 0x71 before fresh creation\n");
 
 	/* 7. Direct uhid_start_connadd path + immediate send error fallback */
 	{
@@ -530,7 +583,7 @@ int main(void)
 	}
 	printf("PASS 7: immediate ctrl write failure falls back to UHID create\n");
 
-	/* 8. On UHID_PERSIST reconnect, GET_REPORT while SET_PROTOCOL is pending
+	/* 8. With an existing UHID node, GET_REPORT while SET_PROTOCOL is pending
 	 *    returns EBUSY (no ctrl collision), and GET_REPORT after ACK succeeds! */
 	{
 		uhid_state = UHID_PERSIST;
@@ -548,9 +601,7 @@ int main(void)
 		assert(hidp_recv_ctrl_message(idev->ctrl_io, idev) == true);
 		assert(M.uhid_create_calls == 1 && M.uhid_created);
 
-		/* Disconnect (UHID persists) and start reconnect -> SET_PROTOCOL pending */
-		uhid_disconnect(idev, false);
-		assert(M.uhid_created);
+		/* Exercise the busy guard even if setup starts with a live node. */
 		idev->req = make_req(0x004c, 0x029f);
 		encrypt_notify(idev->intr_io, G_IO_OUT, idev);
 		assert(idev->report_req_pending == (HIDP_TRANS_SET_PROTOCOL | HIDP_PROTO_REPORT));
@@ -567,7 +618,7 @@ int main(void)
 		ev.u.get_report.rtype = UHID_FEATURE_REPORT;
 		hidp_send_get_report(&ev, idev);
 		assert(M.get_report_reply_calls == 1);
-		assert(M.last_get_report_status == EBUSY);
+		assert(M.last_reply_status == EBUSY);
 		assert(idev->report_req_pending == (HIDP_TRANS_SET_PROTOCOL | HIDP_PROTO_REPORT));
 		n = read(pctrl, buf, sizeof(buf));
 		assert(n < 0 && errno == EAGAIN);
@@ -586,7 +637,7 @@ int main(void)
 		assert(write(pctrl, rsp, sizeof(rsp)) == (ssize_t)sizeof(rsp));
 		assert(hidp_recv_ctrl_message(idev->ctrl_io, idev) == true);
 		assert(M.get_report_reply_calls == 2);
-		assert(M.last_get_report_status == 0);
+		assert(M.last_reply_status == 0);
 		assert(idev->report_req_pending == 0);
 		cleanup_idev(idev, pctrl, pintr);
 		uhid_state = UHID_ENABLED;
@@ -616,6 +667,36 @@ int main(void)
 	}
 	printf("PASS 9: connection_disconnect() cancels pending SET_PROTOCOL; late ACK ignored\n");
 
+	/* Ordinary keyboards retain persistent UHID and replay without 0x71. */
+	uhid_state = UHID_PERSIST;
+	for (size_t i = 0; i < G_N_ELEMENTS(unaffected); i++) {
+		int ctrl, intr;
+		reset_mock(unaffected[i][0], unaffected[i][1]);
+		struct input_device *idev = make_idev(&ctrl, &intr);
+		for (int link = 0; link < 2; link++) {
+			idev->req = make_req(M.vendor, M.product);
+			encrypt_notify(idev->intr_io, G_IO_OUT, idev);
+			assert(read(ctrl, buf, sizeof(buf)) < 0 && errno == EAGAIN);
+			assert(uhid_disconnect(idev, false) == 0 && M.uhid_created);
+		}
+		assert(M.uhid_create_calls == 1 && M.uhid_replay_calls == 1);
+		cleanup_idev(idev, ctrl, intr);
+	}
+	printf("PASS persistent UHID: 3 ordinary keyboard controls\n");
 	test_early_input();
+	unsigned int passed = 0;
+	for (size_t i = 0; i < G_N_ELEMENTS(affected); i++) {
+		for (int persist = 0; persist < 2; persist++) {
+			uhid_state = persist ? UHID_PERSIST : UHID_ENABLED;
+			for (int set = 0; set < 2; set++) {
+				for (int intr_first = 0; intr_first < 2; intr_first++) {
+					test_interrupted_report(affected[i][0],
+						affected[i][1], set, intr_first);
+					passed++;
+				}
+			}
+		}
+	}
+	printf("PASS interrupted feature requests: %u reconnects\n", passed);
 	return 0;
 }

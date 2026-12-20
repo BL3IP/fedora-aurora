@@ -19,7 +19,7 @@
 
 Name:    bluez
 Version: 5.88
-Release: 1%{?dist}.aurora2
+Release: 1%{?dist}.aurora3
 Summary: Bluetooth utilities
 License: GPL-2.0-or-later
 URL:     http://www.bluez.org/
@@ -28,6 +28,7 @@ Source0: https://www.kernel.org/pub/linux/bluetooth/%{name}-%{version}.tar.xz
 Source1: test-bluez-set-protocol.c
 Patch0:  0001-input-request-report-protocol-for-Apple-Touch-ID-keyboards.patch
 Patch1:  0002-input-preserve-early-keyboard-reports.patch
+Patch2:  0003-input-detach-Touch-ID-keyboards-on-disconnect.patch
 
 BuildRequires: dbus-devel >= 1.6
 BuildRequires: glib2-devel
@@ -359,6 +360,9 @@ fi
 %{_userunitdir}/obex.service
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 5.88-1.aurora3
+- End outstanding reports and detach Touch ID keyboards on disconnect (#828).
+
 * Wed Dec 16 2026 Ryan Murray <ryan@aurorasilicon.org> - 5.88-1.aurora2
 - Preserve early Bluetooth keyboard input while waiting for SET_PROTOCOL.
 

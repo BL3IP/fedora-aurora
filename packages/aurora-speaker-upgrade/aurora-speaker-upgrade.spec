@@ -1,4 +1,4 @@
-%global commit 3376878975132b1c962f0cd8023ddbfd2358c493
+%global commit 92a20075735ce4d74a54af2d5d3cdc54eb91d4ad
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
 %global snapdate 20261219
 
@@ -69,7 +69,7 @@ systemctl --no-reload --preset-mode=enable-only preset aurora-speaker-upgrade.se
 %{_presetdir}/50-aurora-speaker-upgrade.preset
 
 %changelog
-* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 0.1-0.51.20261219git337687897513
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 0.1-0.51.20261219git92a20075735c
 - Run the speaker upgrade after multi-user.target without pulling in network-online.target.
 
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.50.20261218gitc6a228dbda0b

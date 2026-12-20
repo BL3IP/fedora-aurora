@@ -1,4 +1,4 @@
-%global commit d08c18e319de955667de75700a77b5943127c8aa
+%global commit 6fd616d16ca2fcf7158f622b0f06fd45bcc95bb6
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
 %global snapdate 20261220
 %global selinuxtype targeted
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.87.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.88.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,6 +256,9 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.88.20261220git6fd616d16ca2
+- With no user yet (a fresh install's first boot), speaker provisioning is deferred instead of failed: nothing is granted, and the first login completes it (speakerguardd#451; also #442, #444, #445).
+
 * Sun Dec 20 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 1.0.0~alpha.2-0.87.20261220gitd08c18e319de
 - Restore named microphone streams when the lid reopens.
 - Keep the start of a sound when PreRoll wakes partway through a held block.

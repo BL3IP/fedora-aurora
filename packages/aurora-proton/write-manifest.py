@@ -97,6 +97,10 @@ manifest = {
     'ntdll_patches': {
         'repository': 'https://github.com/aurora-silicon/aurora-steam-native',
         'commit': os.environ['STEAM_NATIVE_COMMIT'],
+        'commit_overrides': {
+            'proton/' + name: os.environ['GE_NTDLL_COMMIT']
+            for name in os.environ['GE_NTDLL_PATCHES'].split()
+        },
         'order': ['proton/' + name for name in os.environ['NTDLL_PATCHES'].split()],
     },
     'ntdll_sha256': ntdll_sha,
@@ -117,6 +121,7 @@ inputs = [
     'wine-pulse-cap-8ch.patch',
     llvm_mingw_archive,
     f'fex-emu-{fex_commit}.tar.gz',
+    f"aurora-steam-native-{os.environ['GE_NTDLL_COMMIT']}.tar.gz",
     *fex_submodules,
 ]
 inputs += [name for name in os.environ['VKD3D_INPUTS'].split() if name not in inputs]

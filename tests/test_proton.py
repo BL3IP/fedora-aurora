@@ -659,7 +659,7 @@ class ProtonSources(unittest.TestCase):
             self.assertEqual(pin['extra_sources'][sub_name]['sha256'], sub_record['sha256'], sub_name)
             self.assertEqual(pin['extra_sources'][sub_name]['source_url'], sub_record['source_url'], sub_name)
         pinned = {record['archive_file'] for record in pin['extra_sources'].values()}
-        self.assertEqual(len(pinned), 30)
+        self.assertEqual(len(pinned), 31)
         self.assertLessEqual(pinned, set(sources.values()))
         for record in pin['extra_sources'].values():
             self.assertNotIn('redistribute_source', record)
@@ -669,7 +669,15 @@ class ProtonSources(unittest.TestCase):
         vkd3d_patches = re.search(r'(?m)^%global vkd3d_patches (.+)$', spec).group(1).split()
         self.assertEqual(len(vkd3d_patches), 18)
         macros = dict(re.findall(r'(?m)^%global (\w+) (.+)$', spec))
+        compat = pin['extra_sources']['steam-native-ge11-9']
+        self.assertEqual(macros['ge_ntdll_commit'], compat['commit'])
+        self.assertEqual(sources['15'], f'aurora-steam-native-{compat["commit"]}.tar.gz')
+        self.assertEqual(macros['ge_ntdll_patches'].split(), [
+            'wine-arm64-slim-syscall-dispatcher.patch',
+            'ge-proton11-9/wine-arm64-futex-queue-fast-wake.patch',
+        ])
         self.assertEqual(macros['ntdll_patches'].split(), [
+            'wine-arm64-yield-spin-backoff.patch',
             'wine-arm64-alert-futex.patch',
             'wine-arm64-alert-adaptive-spin.patch',
             'wine-arm64-slim-syscall-dispatcher.patch',

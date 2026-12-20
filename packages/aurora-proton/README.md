@@ -9,14 +9,14 @@ alongside the attributed LGPL
 SVE/SME signal-record guard, licences and a manifest of the pinned GE release. The
 internal Steam compatibility-tool name is `Aurora-Proton11-9`. RPM version 11.9
 corresponds to upstream release 11-9; the installed revision includes the Fedora
-release (for example `Aurora-Proton11-9-11.fc44`).
+release (for example `Aurora-Proton11-9-12.fc44`).
 
 Both halves of ntdll use the same prepared Wine tree. The Unix patches
-cover alert futexes, adaptive spin, syscall dispatch, virtual queries and
-aborted uninterrupted sections. The PE patches add EL0 counter reads,
-GE-Proton11-9 fast wakeups and unwind caching. GE already uses the same
-`0xcd0` exception frame on ARM64EC and x64. The manifest records the patch
-order and both replacement hashes.
+back off sustained explicit yields and cover alert futexes, adaptive spin,
+syscall dispatch, virtual queries and aborted uninterrupted sections. The PE
+patches add EL0 counter reads, GE-Proton11-9 fast wakeups and unwind caching.
+GE already uses the same `0xcd0` exception frame on ARM64EC and x64.
+The manifest records the patch order and both replacement hashes.
 
 The build checks that both ARM64X and ARM64EC views retain CHPE metadata
 and GE's exports, adding only `__wine_qpc_arm64_info`. It rejects imports,
@@ -39,9 +39,13 @@ aligned to the host `fex-emu` pin, and `vkd3d-proton` plus its pinned
 `aurora-steam-native` patch tree. `build-ntdll.sh` reproduces GE's own Wine
 patch preparation before applying `wine-sve-guard.patch`,
 `wine-pulse-cap-8ch.patch`, `proton/wine-win32u-vulkan-vr-ext-null-guard.patch` and
-the eight ntdll patches. `build-fex-wine.sh`
-builds the Unix FEX libraries with `MinSizeRel` (preserving GE's `GLIBCXX`
-floor) and both ARM64EC/WOW64 PE DLLs from source. The build checks `ntdll.so`,
+the nine ntdll patches. The GE-Proton11-9 dispatcher and fast-wake ports
+and the ARM64X verifier come from Steam Native `44e93652cd`. The manifest
+records the two patch commit overrides and hashes both source archives.
+
+`build-fex-wine.sh` builds the Unix FEX libraries with `MinSizeRel`
+(preserving GE's `GLIBCXX` floor) and both ARM64EC/WOW64 PE DLLs from source.
+The build checks `ntdll.so`,
 `winepulse.so`, `win32u.so`, all four FEX Wine libraries and all seven graphics DLLs against
 GE's originals (PE machine, export names and ordinals, PE import resolution
 against GE provider DLLs, Unix GLOBAL exports, NEEDED libraries, symbol version
@@ -114,7 +118,7 @@ and the [DroidDeck-Proton winebuild patch](https://github.com/Droid-Deck/DroidDe
 
 This package builds `vkd3d-proton` at upstream `bfdb811c` (v3.1-65), the base of
 Aurora's 18 Borealis patches carried in `aurora-steam-native`
-(`proton/vkd3d-*.patch` at `44e93652cd`, applied in order with `patch -F0`),
+(`proton/vkd3d-*.patch` at `048670c2ed`, applied in order with `patch -F0`),
 followed by GE's `patches/vkd3d-proton/0001-vkd3d-bound-present-waits-during-swapchain-drain.patch`.
 Rasterizer ordered views through sample interlock require `mesa-aurora-vulkan-drivers`
 with `aurora-silicon/mesa#2922` / `mesa#2930` (`>= 27.0.0-8` on Fedora 44,
@@ -128,17 +132,17 @@ from Aurora's FEX fork and its pinned submodules, and ARM64X `d3d12.dll` /
 `d3d12core.dll` built from `vkd3d-proton` (LGPL-2.1-or-later) with `dxil-spirv`
 and `dxbc-spirv` (MIT). It also includes DXVK (Zlib) with libdisplay-info and
 dxbc-spirv (MIT). Their complete corresponding source is the
-`aurora-proton-11.9-11.<dist>.nosrc.rpm` source package that every
+`aurora-proton-11.9-12.<dist>.nosrc.rpm` source package that every
 build produces and `publish.yml` uploads as an asset of the same GitHub release
 as the binary RPMs. It holds this recipe and every file it uses
 (`build-ntdll.sh`, `build-fex-wine.sh`, `verify-proton.py`, `arm64x.py`,
 `wine-sve-guard.patch`, `wine-pulse-cap-8ch.patch`, the vendored `e813ca57` reversal, `write-manifest.py`,
 `prepare-proton.py`) and the exact upstream inputs: Valve Wine 981e2f0b,
 GE-Proton11-9's source tag archive, Wine-Staging 6cc805ea, Vulkan-Docs v1.4.357
-`vk.xml`/`video.xml`, Aurora FEX 8b495979 plus its ten pinned submodules,
+`vk.xml`/`video.xml`, Aurora FEX 735512b5 plus its ten pinned submodules,
 `vkd3d-proton` bfdb811c with its pinned `SPIRV-Headers`, `Vulkan-Headers`,
 `dxil-spirv` and `dxbc-spirv`, DXVK 71ec7b5be6 with its headers, libdisplay-info and dxbc-spirv,
-and `aurora-steam-native` 44e93652cd.
+and `aurora-steam-native` 048670c2ed and 44e93652cd.
 GE's binary release archive (`NoSource: 0`) and the pinned upstream
 `llvm-mingw` cross-compiler archive (`NoSource: 12`) are build-only inputs and
 are not redistributed here. `rpmbuild --rebuild` with those archives in

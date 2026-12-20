@@ -8,8 +8,8 @@
 %endif
 
 Name:           gnome-shell
-Version:        50.6
-Release:        1%{?dist}.aurora13
+Version:        50.7
+Release:        1%{?dist}.aurora1
 Summary:        Window management and application launching for GNOME
 
 License:        GPL-2.0-or-later
@@ -272,6 +272,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.gnome.Shell.Porta
 %{_datadir}/glib-2.0/schemas/*.xml
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.7-1.aurora1
+- Update to 50.7.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-1.aurora13
 - Ignore Stream/Input/Video consumer streams (such as camera-denoise input
   and app capture streams) when computing kernel camera ownership and fall

@@ -606,11 +606,37 @@ class ProtonSources(unittest.TestCase):
         for package in ('pulseaudio-libs', 'alsa-lib', 'systemd-libs'):
             self.assertIn(package + '%{?_isa}', requires)
 
+    def test_steam_launcher_and_proton_patch_archives_match_their_own_pins(self):
+        # Launcher updates can land independently of the Wine and graphics patches
+        # tested with this Proton release. The tracker only advances the launcher.
+        pins = json.loads((ROOT / 'sources.json').read_text())
+        launcher = pins['aurora-steam-native']
+        proton = pins['aurora-proton']
+        patches = proton['extra_sources']['aurora-steam-native']
+        for source in (launcher, patches):
+            self.assertRegex(source['commit'], r'^[0-9a-f]{40}$')
+            self.assertRegex(source['sha256'], r'^[0-9a-f]{64}$')
+            self.assertEqual(source['source_url'],
+                             f'https://codeload.github.com/aurora-silicon/aurora-steam-native/tar.gz/{source["commit"]}')
+        if launcher['commit'] == patches['commit']:
+            self.assertEqual(launcher['sha256'], patches['sha256'])
+
+        steam_spec = (ROOT / 'packages/aurora-steam-native/aurora-steam-native.spec').read_text()
+        self.assertIn(f'%global commit {launcher["commit"]}', steam_spec.splitlines())
+        self.assertIn('Source0: aurora-steam-native-%{commit}.tar.gz', steam_spec.splitlines())
+        self.assertEqual(launcher['archive_root'], f'aurora-steam-native-{launcher["commit"]}')
+
+        proton_spec = (ROOT / 'packages/aurora-proton/aurora-proton.spec').read_text()
+        self.assertEqual(patches['commit'], proton['steam_native_commit'])
+        self.assertEqual(patches['archive_file'], f'aurora-steam-native-{patches["commit"]}.tar.gz')
+        self.assertIn(f'Source201: {patches["archive_file"]}', proton_spec.splitlines())
+        inputs = re.search(r'(?m)^VKD3D_INPUTS="([^"]+)"', proton_spec).group(1).split()
+        self.assertIn(patches['archive_file'], inputs)
+
     def test_spec_sources_match_the_pins_and_ge_binary_is_nosource(self):
         pins = json.loads((ROOT / 'sources.json').read_text())
         pin = pins['aurora-proton']
         fex = pins['fex-emu']
-        steam = pins['aurora-steam-native']
         spec = (ROOT / 'packages/aurora-proton/aurora-proton.spec').read_text()
         sources = dict(re.findall(r'(?m)^Source(\d+): (\S+)$', spec))
         self.assertEqual(sources['0'], pin['archive_file'])
@@ -619,7 +645,6 @@ class ProtonSources(unittest.TestCase):
         self.assertRegex(spec, r'(?m)^NoSource: 12$')
         self.assertIs(pin['redistribute_source'], False)
         self.assertEqual(pin['fex_commit'], fex['commit'])
-        self.assertEqual(pin['steam_native_commit'], steam['commit'])
         self.assertEqual(pin['vkd3d_commit'], pin['extra_sources']['vkd3d-proton']['commit'])
         self.assertRegex(spec, rf'(?m)^%global fex_commit {pin["fex_commit"]}$')
         self.assertRegex(spec, rf'(?m)^%global vkd3d_commit {pin["vkd3d_commit"]}$')
@@ -627,9 +652,6 @@ class ProtonSources(unittest.TestCase):
         self.assertEqual(pin['extra_sources']['fex-emu']['commit'], fex['commit'])
         self.assertEqual(pin['extra_sources']['fex-emu']['sha256'], fex['sha256'])
         self.assertEqual(pin['extra_sources']['fex-emu']['source_url'], fex['source_url'])
-        self.assertEqual(pin['extra_sources']['aurora-steam-native']['commit'], steam['commit'])
-        self.assertEqual(pin['extra_sources']['aurora-steam-native']['sha256'], steam['sha256'])
-        self.assertEqual(pin['extra_sources']['aurora-steam-native']['source_url'], steam['source_url'])
         for sub_name, sub_record in fex['extra_sources'].items():
             if sub_name == 'fex-sysroot':
                 continue

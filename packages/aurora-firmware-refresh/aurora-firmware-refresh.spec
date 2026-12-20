@@ -1,8 +1,8 @@
-%global commit 0f75fbea9d035a34605fb130460a51488ebbfe4a
+%global commit 8d200571a43064aa2e970727745671205d654729
 %global refreshdir %{_prefix}/lib/aurora-firmware-refresh
 
 Name: aurora-firmware-refresh
-Version: 20261219
+Version: 20261221
 Release: 1%{?dist}
 Summary: Refresh the firmware supplied by the Aurora installer
 License: MIT
@@ -54,6 +54,9 @@ PYTHONPATH=%{buildroot}%{refreshdir} %{python3} -B %{SOURCE2}
 %{refreshdir}/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261221-1
+- Leave update-aura's temporary ESP mount to its owner.
+
 * Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 20261219-1
 - Use the same installer firmware helpers as aurora-wifi-firmware.
 

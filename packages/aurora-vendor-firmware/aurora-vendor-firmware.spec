@@ -2,7 +2,7 @@
 
 Name: aurora-vendor-firmware
 Version: 20261207
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: Load the target Mac's firmware from its EFI system partition
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -66,6 +66,9 @@ install -d %{buildroot}%{_prefix}/lib/firmware/vendor
 %dir %{_prefix}/lib/firmware/vendor
 
 %changelog
+* Sun Dec 20 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 20261207-3
+- Skip the firmware copy when mounting the handoff tmpfs fails.
+
 * Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 20261207-2
 - Tighten early NVMe readiness poll in initrd from 100 ms to 20 ms.
 

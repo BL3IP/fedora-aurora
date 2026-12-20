@@ -1,4 +1,4 @@
-# Only the rebuilt native Wine modules, matching Aurora FEX Wine libraries and
+# Only the rebuilt native Wine modules, matching Aurora FEX Wine libraries, DXVK and
 # Borealis-patched vkd3d-proton DLLs are packaged. GE-Proton11-9's binary
 # release archive (ABI and thunk checks) and the upstream llvm-mingw
 # cross-compiler archive are build-only NoSource inputs and are neither
@@ -13,20 +13,24 @@
 %global steam_native_commit 88e471cfc831c27dc06ca9f73c0de86962de9392
 %global vkd3d_patches borealis-queues mutable-null-types borealis-pass-continuations skip-wbi-markers desc-gather direct-fence-wait fence-worker-skip-observed-wait latency-critical-threads borealis-device-local-suballoc borealis-ssbo-32bit-bab borealis-push-cbv borealis-pass-continuation-subsets borealis-hoist-static-cbv borealis-copy-desc-vtables query-reset-hoist-readonly borealis-general-depth-stencil borealis-readback-transfer-dst rov-sample-interlock
 %global ge_vkd3d_patches 0001-vkd3d-bound-present-waits-during-swapchain-drain.patch
+%global dxvk_commit 71ec7b5be6c517db39bcca4d38f38a63f6ddbc56
+%global ge_dxvk_patches layered-overlay-dxvk.patch dxvk-preserve-swapchain-on-acquire-backpressure.patch dxgi-defer-initial-fullscreen-for-probe-swapchains.patch dxgi-follow-d3d12-fullscreen-client-resizes.patch dxgi-keep-fullscreen-on-focus-loss.patch black-desert-keep-fullscreen-on-focus-loss.patch assassins-creed-keep-fullscreen-on-focus-loss.patch dxgi-respect-output-hdr-state.patch dxgi-auto-detect-hdr.patch starcraft2-disable-constant-buffer-streaming.patch
+%global dxvk_patches event-query-routing storage-oom
+%global dxvk_dlls d3d8.dll d3d9.dll d3d10core.dll d3d11.dll dxgi.dll
 %global llvm_mingw_ver 20261117
 %global llvm_mingw_archive llvm-mingw-%{llvm_mingw_ver}-ucrt-ubuntu-22.04-aarch64.tar.xz
 %global revision Aurora-Proton%{upstream_version}-%{release}
 %global proton_dir %{_datadir}/aurora-proton/%{revision}
 Name: aurora-proton
 Version: 11.9
-Release: 8%{?dist}
-Summary: Native ARM64 Proton Wine modules, FEX Wine pair and Borealis vkd3d-proton with verified first-launch GE preparation
+Release: 9%{?dist}
+Summary: Native ARM64 Proton Wine modules, FEX Wine pair, DXVK and Borealis vkd3d-proton with verified first-launch GE preparation
 # Shipped: Wine's ntdll.so, winepulse.so, win32u.so and patches (LGPL-2.1-or-later), Aurora FEX
 # Wine DLLs and Unix libraries (MIT/Apache-2.0/BSL-1.0/BSD-3-Clause/GPL-2.0-only),
 # vkd3d-proton's d3d12.dll and d3d12core.dll (LGPL-2.1-or-later, with dxil-spirv
 # and dxbc-spirv, MIT), prepare-proton.py, arm64x.py, write-manifest.py and the
-# packaging (MIT).
-License: LGPL-2.1-or-later AND MIT AND Apache-2.0 AND BSL-1.0 AND BSD-3-Clause AND GPL-2.0-only
+# packaging (MIT). DXVK uses Zlib with libdisplay-info and dxbc-spirv (MIT).
+License: LGPL-2.1-or-later AND MIT AND Apache-2.0 AND BSL-1.0 AND BSD-3-Clause AND GPL-2.0-only AND Zlib
 URL: https://github.com/GloriousEggroll/proton-ge-custom
 Source0: GE-Proton11-9-aarch64.tar.gz
 NoSource: 0
@@ -66,6 +70,12 @@ Source203: dxil-spirv-a781dce9b5f2dd076f419d7f98dcc2dcf5f011d5.tar.gz
 Source204: SPIRV-Headers-c63848ecf2200425511319fd8bf2c17b751e501e.tar.gz
 Source205: dxbc-spirv-d82d9eaa6cab5c7277a6839f328e1b4d2f146894.tar.gz
 Source206: SPIRV-Headers-c8ad050fcb29e42a2f57d9f59e97488f465c436d.tar.gz
+# GE's DXVK and its dependencies reuse Source206 for dxbc-spirv's headers.
+Source300: dxvk-71ec7b5be6c517db39bcca4d38f38a63f6ddbc56.tar.gz
+Source301: Vulkan-Headers-6802bb4733b63ed5efd3adb308a6c885ef180ea1.tar.gz
+Source302: SPIRV-Headers-04f10f650d514df88b76d25e83db360142c7b174.tar.gz
+Source303: libdisplay-info-275e6459c7ab1ddd4b125f28d0440716e4888078.tar.gz
+Source304: dxbc-spirv-ecb8308fe03fcad695a6ebdacbef6e7f61e77484.tar.gz
 Patch0: wine-sve-guard.patch
 Patch1: wine-pulse-cap-8ch.patch
 ExclusiveArch: aarch64
@@ -100,8 +110,9 @@ extension parsers against NULL getenv results), matching Aurora FEX Wine
 libraries (libarm64ecfex.{dll,so} and libwow64fex.{dll,so}) built purely from
 the pinned FEX fork sources aligned with the host fex-emu package, and ARM64X
 vkd3d-proton DLLs (d3d12.dll and d3d12core.dll) built with Aurora's Borealis
-patch stack. Every replacement is verified against GE's original exports,
-imports, runtime libraries and symbol version floor.
+patch stack. ARM64X DXVK includes GE's patches and Aurora's D3D11 event-query
+routing and storage allocation fixes. Every replacement is verified against
+GE's original exports, imports, runtime libraries and symbol version floor.
 GE's runtime itself is not packaged: on first use Steam and Aurora Play
 download the pinned GE-Proton11-9 archive (about 620 MiB), verify its SHA256,
 and prepare a writable per-user tool with these replacements (about 2 GiB).
@@ -158,6 +169,30 @@ for p in %{ge_vkd3d_patches}; do
     | patch -d aurora-vkd3d-src -Np1 -F0 --no-backup-if-mismatch
 done
 
+rm -rf aurora-dxvk-src ge-dxvk-patches
+mkdir -p aurora-dxvk-src ge-dxvk-patches
+tar -xzf %{SOURCE300} -C aurora-dxvk-src --strip-components=1
+mkdir -p aurora-dxvk-src/include/vulkan
+tar -xzf %{SOURCE301} -C aurora-dxvk-src/include/vulkan --strip-components=1
+mkdir -p aurora-dxvk-src/include/spirv
+tar -xzf %{SOURCE302} -C aurora-dxvk-src/include/spirv --strip-components=1
+mkdir -p aurora-dxvk-src/subprojects/libdisplay-info
+tar -xzf %{SOURCE303} -C aurora-dxvk-src/subprojects/libdisplay-info --strip-components=1
+mkdir -p aurora-dxvk-src/subprojects/dxbc-spirv
+tar -xzf %{SOURCE304} -C aurora-dxvk-src/subprojects/dxbc-spirv --strip-components=1
+mkdir -p aurora-dxvk-src/subprojects/dxbc-spirv/submodules/spirv_headers
+tar -xzf %{SOURCE206} -C aurora-dxvk-src/subprojects/dxbc-spirv/submodules/spirv_headers --strip-components=1
+tar -xzf %{SOURCE2} -C ge-dxvk-patches --strip-components=3 \
+  "proton-ge-custom-GE-Proton%{upstream_version}/patches/dxvk"
+for p in %{ge_dxvk_patches}; do
+  patch -d aurora-dxvk-src -Np1 -F0 --no-backup-if-mismatch < "ge-dxvk-patches/$p"
+done
+for p in %{dxvk_patches}; do
+  patch -d aurora-dxvk-src -Np1 -F0 --no-backup-if-mismatch \
+    < "aurora-steam-native/proton/dxvk-$p.patch"
+done
+sed -i "s/@VCS_TAG@/%{sub %{dxvk_commit} 1 15}-aurora/" aurora-dxvk-src/version.h.in
+
 %build
 bash %{SOURCE7} "$PWD/aurora-wine-build" %{SOURCE1} %{SOURCE2} %{SOURCE3} %{SOURCE4} %{SOURCE5} %{SOURCE6} %{PATCH0} %{PATCH1} "$PWD/aurora-steam-native/proton/wine-win32u-vulkan-vr-ext-null-guard.patch"
 python3 %{SOURCE8} files/lib/wine/aarch64-unix/ntdll.so aurora-wine-build/ge/wine/build/dlls/ntdll/ntdll.so
@@ -182,6 +217,14 @@ PATH="$PWD/aurora-llvm-mingw/bin:$PATH" python3 %{SOURCE8} \
   --vkd3d files/lib/wine/aarch64-windows \
   files/lib/wine/vkd3d-proton/aarch64-windows "$PWD/aurora-vkd3d-out"
 
+rm -rf aurora-dxvk-build aurora-dxvk-out
+PATH="$PWD/aurora-llvm-mingw/bin:$PATH" meson setup aurora-dxvk-build aurora-dxvk-src \
+  --cross-file "$PWD/aurora-steam-native/tests/dxvk-arm64x.txt" --buildtype release \
+  --wrap-mode=nodownload -Db_ndebug=true --strip --prefix="$PWD/aurora-dxvk-out" --bindir=.
+PATH="$PWD/aurora-llvm-mingw/bin:$PATH" meson install -C aurora-dxvk-build
+PATH="$PWD/aurora-llvm-mingw/bin:$PATH" python3 %{SOURCE8} \
+  --dxvk files/lib/wine/aarch64-windows files/lib/wine/dxvk/aarch64-windows aurora-dxvk-out
+
 %install
 install -dm755 %{buildroot}%{proton_dir} %{buildroot}%{proton_dir}/fex/aarch64-unix %{buildroot}%{proton_dir}/fex/aarch64-windows %{buildroot}%{proton_dir}/vkd3d-proton/aarch64-windows
 install -m755 aurora-wine-build/ge/wine/build/dlls/ntdll/ntdll.so %{buildroot}%{proton_dir}/ntdll.so
@@ -193,9 +236,15 @@ install -m755 aurora-fex-wine-build/install/usr/lib/wine/aarch64-windows/libarm6
 install -m755 aurora-fex-wine-build/install/usr/lib/wine/aarch64-windows/libwow64fex.dll %{buildroot}%{proton_dir}/fex/aarch64-windows/libwow64fex.dll
 install -m755 aurora-vkd3d-out/d3d12.dll %{buildroot}%{proton_dir}/vkd3d-proton/aarch64-windows/d3d12.dll
 install -m755 aurora-vkd3d-out/d3d12core.dll %{buildroot}%{proton_dir}/vkd3d-proton/aarch64-windows/d3d12core.dll
+for dll in %{dxvk_dlls}; do
+  install -Dm755 "aurora-dxvk-out/$dll" "%{buildroot}%{proton_dir}/dxvk/aarch64-windows/$dll"
+done
 install -m755 %{SOURCE9} %{buildroot}%{proton_dir}/prepare-proton.py
 install -m644 %{SOURCE14} %{buildroot}%{proton_dir}/arm64x.py
 python3 %{SOURCE8} --arm64x files/lib/wine/aarch64-windows arm64x.json
+DXVK_COMMIT="%{dxvk_commit}" DXVK_DLLS="%{dxvk_dlls}" \
+DXVK_PATCHES="%{dxvk_patches}" GE_DXVK_PATCHES="%{ge_dxvk_patches}" \
+DXVK_INPUTS="%{basename:%{SOURCE300}} %{basename:%{SOURCE301}} %{basename:%{SOURCE302}} %{basename:%{SOURCE303}} %{basename:%{SOURCE304}}" \
 VKD3D_COMMIT="%{vkd3d_commit}" \
 STEAM_NATIVE_COMMIT="%{steam_native_commit}" \
 VKD3D_PATCHES="%{vkd3d_patches}" \
@@ -221,6 +270,9 @@ install -Dm644 aurora-vkd3d-src/LICENSE %{buildroot}%{_licensedir}/%{name}/vkd3d
 install -Dm644 aurora-vkd3d-src/COPYING %{buildroot}%{_licensedir}/%{name}/vkd3d-proton-COPYING
 install -Dm644 aurora-vkd3d-src/subprojects/dxil-spirv/LICENSE.MIT %{buildroot}%{_licensedir}/%{name}/dxil-spirv-LICENSE.MIT
 install -Dm644 aurora-vkd3d-src/subprojects/dxil-spirv/subprojects/dxbc-spirv/LICENSE %{buildroot}%{_licensedir}/%{name}/dxbc-spirv-LICENSE
+install -Dm644 aurora-dxvk-src/LICENSE %{buildroot}%{_licensedir}/%{name}/DXVK-LICENSE
+install -Dm644 aurora-dxvk-src/subprojects/dxbc-spirv/LICENSE %{buildroot}%{_licensedir}/%{name}/dxvk-dxbc-spirv-LICENSE
+install -Dm644 aurora-dxvk-src/subprojects/libdisplay-info/LICENSE %{buildroot}%{_licensedir}/%{name}/libdisplay-info-LICENSE
 install -Dm644 %{SOURCE10} %{buildroot}%{_docdir}/%{name}/README.md
 install -Dm644 %{PATCH0} %{buildroot}%{_docdir}/%{name}/wine-sve-guard.patch
 install -Dm644 %{PATCH1} %{buildroot}%{_docdir}/%{name}/wine-pulse-cap-8ch.patch
@@ -240,6 +292,10 @@ PATH="$PWD/aurora-llvm-mingw/bin:$PATH" python3 %{SOURCE8} \
   files/lib/wine/vkd3d-proton/aarch64-windows %{buildroot}%{proton_dir}/vkd3d-proton/aarch64-windows
 grep -aq 'Running rasterizer ordered views with sample interlock' \
   %{buildroot}%{proton_dir}/vkd3d-proton/aarch64-windows/d3d12core.dll
+PATH="$PWD/aurora-llvm-mingw/bin:$PATH" python3 %{SOURCE8} \
+  --dxvk files/lib/wine/aarch64-windows files/lib/wine/dxvk/aarch64-windows \
+  %{buildroot}%{proton_dir}/dxvk/aarch64-windows
+grep -aFq 'Failed to allocate buffer storage' %{buildroot}%{proton_dir}/dxvk/aarch64-windows/d3d11.dll
 test -x proton
 
 %files
@@ -248,6 +304,10 @@ test -x proton
 %{_docdir}/%{name}/
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 11.9-9
+- Build and verify ARM64X DXVK with GE's patches and Aurora's event-query
+  routing and storage allocation fixes.
+
 * Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 11.9-8
 - Build, verify and package Wine win32u.so with
   proton/wine-win32u-vulkan-vr-ext-null-guard.patch from aurora-steam-native

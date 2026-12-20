@@ -1182,7 +1182,7 @@ index b2e89dd..d043193 100644
 --- a/src/core/events.c
 +++ b/src/core/events.c
 @@ -30,6 +30,7 @@
- #include "backends/meta-idle-manager.h"
+ #include "backends/meta-monitor-manager-private.h"
  #include "compositor/compositor-private.h"
  #include "compositor/meta-window-actor-private.h"
 +#include "compositor/meta-window-decoration.h"

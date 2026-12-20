@@ -27,7 +27,13 @@ defaults:
     shell: bash
 jobs:
   image:
-    runs-on: ubuntu-24.04-arm
+    # AURORA_UBICLOUD_ARM64=on: build on Ubicloud (main, not Edge: the Edge payload pin predates
+    # aurora-distributions#125, which
+    # accepts the attestation only from this run's own Ubicloud image job.
+    runs-on: >-
+      ${{ vars.AURORA_UBICLOUD_ARM64 == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          github.ref == 'refs/heads/main' && inputs.channel != 'edge' &&
+          'ubicloud-standard-16-arm' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 180
     permissions:
       contents: read

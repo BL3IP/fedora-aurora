@@ -1,0 +1,16 @@
+#!/usr/bin/sh
+# Aurora: replaces iscsi-initiator-utils' /usr/lib/NetworkManager/dispatcher.d/04-iscsi
+# (a file of the same name in /etc takes precedence). It reloads iscsi.service when a
+# connection comes up, but only when the service is running. A reload queued for the
+# inactive unit waits for network-online.target, which iscsi.service is ordered after,
+# and remote-fs.target is ordered after iscsi.service: systemd-user-sessions and the
+# login screen then waited for NetworkManager-wait-online on every boot, about 5 s on
+# Wi-Fi. A running iscsi.service (configured iSCSI targets) is reloaded as before.
+case "$2" in
+	up|vpn-up)
+		if /usr/bin/systemctl -q is-active iscsi.service; then
+			/usr/bin/systemctl --no-block reload iscsi.service || :
+		fi
+		;;
+esac
+exit 0

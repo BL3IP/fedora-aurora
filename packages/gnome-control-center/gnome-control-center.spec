@@ -17,8 +17,8 @@
 %bcond malcontent %[!0%{?rhel}]
 
 Name:           gnome-control-center
-Version:        50.4
-Release:        1%{?dist}.aurora7
+Version:        50.5
+Release:        1%{?dist}.aurora1
 Summary:        Utilities to configure the GNOME desktop
 
 License:        GPL-2.0-or-later AND CC0-1.0
@@ -253,6 +253,9 @@ rm -rf $RPM_BUILD_ROOT%{_datadir}/gnome/cursor-fonts
 %dir %{_datadir}/gnome/wm-properties
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.5-1.aurora1
+- Update to 50.5.
+
 * Sat Dec 12 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.4-1.aurora3
 - Offer Light, Medium and Firm on host-controlled Force Touch trackpads
 

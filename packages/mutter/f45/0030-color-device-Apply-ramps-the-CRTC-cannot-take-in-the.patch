@@ -602,9 +602,9 @@ index 113d8fb..5046d1f 100644
 +  set_shader_gamma (view);
 +}
 +
- static void
- meta_renderer_view_get_property (GObject    *object,
-                                  guint       prop_id,
+ static gboolean
+ meta_renderer_view_is_painting_inhibited (ClutterStageView *clutter_view)
+ {
 @@ -193,6 +274,16 @@ meta_renderer_view_constructed (GObject *object)
      }
  

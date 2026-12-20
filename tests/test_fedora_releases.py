@@ -166,7 +166,7 @@ class ReleaseTests(unittest.TestCase):
         # Fedora 45 Mesa tracks the same aurora-wip pin as Fedora 44.
         self.assertEqual(new['mesa-aurora'], old['mesa-aurora'])
         self.assertEqual(new['mesa-aurora'], new['mesa-aurora-fex-guest'])
-        self.assertEqual(new['mutter']['version'], '51.1')
+        self.assertEqual(new['mutter']['version'], '51.2')
         for name in fedoralib.package_names(ROOT):
             spec = fedoralib.recipe_files(ROOT, name, 45)[name + '.spec']
             record = new.get(name)

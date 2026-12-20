@@ -28,10 +28,10 @@ Signed-off-by: Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
  1 file changed, 15 insertions(+), 1 deletion(-)
 
 diff --git a/src/backends/native/meta-onscreen-native.c b/src/backends/native/meta-onscreen-native.c
-index a3b40df..b90a939 100644
+index f645a0b..e7c6a30 100644
 --- a/src/backends/native/meta-onscreen-native.c
 +++ b/src/backends/native/meta-onscreen-native.c
-@@ -2396,8 +2396,22 @@ maybe_update_vrr (MetaOnscreenNative *onscreen_native,
+@@ -2197,8 +2197,22 @@ maybe_update_vrr (MetaOnscreenNative *onscreen_native,
    MetaKmsUpdate *kms_update;
    gboolean vrr_enabled = FALSE;
  
@@ -55,6 +55,7 @@ index a3b40df..b90a939 100644
  
    if (vrr_enabled != onscreen_native->vrr_enabled)
      {
+
 -- 
 2.50.1 (Apple Git-155)
 

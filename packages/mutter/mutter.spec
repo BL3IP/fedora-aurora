@@ -18,8 +18,8 @@
 %global tarball_version %%(echo %{version} | tr '~' '.')
 
 Name:          mutter
-Version:       50.6
-Release:       13%{?dist}.aurora
+Version:       50.7
+Release:       1%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -251,6 +251,9 @@ Viewer for nested mutter instances.
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Sat Dec 19 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.7-1.aurora
+- Update to 50.7, keeping the deferred cursor reschedule patch.
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.6-13.aurora
 - Reschedule deferred hardware cursor updates when an in-flight page flip
   completes instead of stranding them until the next pointer event.

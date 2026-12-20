@@ -22,8 +22,8 @@
 %define gnome_settings_daemon_version 3.37.1
 
 Name:           gnome-shell
-Version:        51.1
-Release:        1%{?dist}.aurora13
+Version:        51.2
+Release:        1%{?dist}.aurora1
 Summary:        Window management and application launching for GNOME
 
 License:        GPL-2.0-or-later
@@ -272,6 +272,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.gnome.Shell.Porta
 %{_datadir}/glib-2.0/schemas/*.xml
 
 %changelog
+* Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-1.aurora1
+- Update to 51.2.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora13
 - Ignore Stream/Input/Video consumer streams (such as camera-denoise input
   and app capture streams) when computing kernel camera ownership and fall

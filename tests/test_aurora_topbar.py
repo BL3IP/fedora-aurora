@@ -96,8 +96,11 @@ class AuroraTopBarTests(unittest.TestCase):
     def test_geometry_and_clock_splitting_in_node(self):
         node = shutil.which('node')
         self.assertIsNotNone(node, 'node is required to execute geometry.js unit tests')
-        geom_url = (PKG / 'aurora-topbar-geometry.js').resolve().as_uri()
-        script = f"""
+        with tempfile.TemporaryDirectory() as tmp:
+            geom_copy = Path(tmp) / 'aurora-topbar-geometry.mjs'
+            geom_copy.write_text((PKG / 'aurora-topbar-geometry.js').read_text())
+            geom_url = geom_copy.resolve().as_uri()
+            script = f"""
 import assert from 'node:assert/strict';
 import {{
     KERNEL_PRIVACY_MARGIN_PX,
@@ -416,7 +419,6 @@ assert.equal(readPanelGeometry(makeMockGio({{
     'card1-eDP-1': 'panel_width 2560\\npanel_height 1664\\nsafe_area_top_insets 34 34\\n',
 }}), 'eDP-1'), null);
 """
-        with tempfile.TemporaryDirectory() as tmp:
             test_file = Path(tmp) / 'run.mjs'
             test_file.write_text(script)
             res = subprocess.run([node, str(test_file)], capture_output=True, text=True)

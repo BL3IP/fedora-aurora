@@ -1,4 +1,4 @@
-%global commit ff856dd1b10b1cb9e487f07a34c029a606217626
+%global commit 6ef90e9804236a94800b40cb21bde70a5c65434f
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 # Like Fedora's own mesa.spec: upstream Mesa does not support LTO. Under
@@ -8,7 +8,7 @@
 %global _lto_cflags %{nil}
 Name: mesa-aurora
 Version: 27.0.0
-Release: 12%{?dist}.aurora
+Release: 13%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -272,6 +272,10 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-13
+- Track aurora-wip at 6ef90e980423 for FS2CS scratch spills, direct
+  barycentrics and G18G texture staging fixes.
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-12
 - Build without LTO, as Fedora's mesa.spec does; LTO-linking every unit
   test made the arm64 build take over two hours.

@@ -2,13 +2,17 @@
 Name: upower
 Epoch: 1
 Version: 1.91.5
-Release: 7%{?dist}.aurora
+Release: 8%{?dist}.aurora
 Summary: Power management service with Aurora macsmc battery estimates
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/upower
 Source0: upower-aurora-%{commit}.tar.gz
 Source1: upower-charge-limit-migrate
 Source2: upower-charge-limit-migrate.service
+# UPower 1.91.6 LED fixes. aurora-kbd-light writes brightness directly.
+Patch1: 0001-kbd-backlight-clamp-brightness.patch
+Patch2: 0002-kbd-backlight-external-changes.patch
+Patch3: 0003-kbd-backlight-init-fd.patch
 ExclusiveArch: aarch64
 BuildRequires: gcc redhat-rpm-config meson ninja-build gettext libxslt docbook-style-xsl
 BuildRequires: pkgconfig(glib-2.0) pkgconfig(gobject-2.0) pkgconfig(gio-unix-2.0)
@@ -45,7 +49,7 @@ Requires: %{name}-libs%{?_isa} = %{epoch}:%{version}-%{release}
 Headers, pkg-config metadata and introspection sources for UPower clients.
 
 %prep
-%autosetup -n upower-%{commit}
+%autosetup -p1 -n upower-%{commit}
 
 %build
 %meson -Dgtk-doc=false -Dman=true -Dinstalled_tests=false \
@@ -56,6 +60,7 @@ Headers, pkg-config metadata and introspection sources for UPower clients.
 
 %check
 meson test -C %{_vpath_builddir} --list > registered-tests.txt
+grep -q kbd-backlight-watch registered-tests.txt
 grep -q test_macsmc_kernel_time_at_zero_rate registered-tests.txt
 grep -q test_other_supply_ignores_kernel_time registered-tests.txt
 grep -q test_macsmc_kernel_time_charge_units registered-tests.txt
@@ -132,6 +137,10 @@ ln -s ../upower-charge-limit-migrate.service %{buildroot}%{_unitdir}/upower.serv
 %{_datadir}/dbus-1/interfaces/org.freedesktop.UPower*.xml
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 1:1.91.5-8.aurora
+- Follow external keyboard brightness changes and keep monitoring after an
+  out-of-range hardware event. Leave unopened hardware descriptors alone.
+
 * Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:1.91.5-7.aurora
 - On Fedora 45, run every test but test_wacom_dongle: umockdev's burst of
   uevents overflows the 10-datagram AF_UNIX queue of the Docker build

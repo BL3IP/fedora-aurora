@@ -263,6 +263,6 @@ class PackagingTests(unittest.TestCase):
 
     def test_the_upgrade_test_replaces_asahi_battery(self):
         test = (ROOT / 'scripts/test-upower-upgrade').read_text()
-        self.assertIn('dnf install -y python3-rpm asahi-battery "${packages[@]}"', test)
+        self.assertIn('dnf install -y python3-rpm asahi-battery "${packages[@]}" diffutils', test)
         self.assertIn('rpm -q asahi-battery', test)
         self.assertIn('/usr/lib/systemd/system/upower.service.wants/upower-charge-limit-migrate.service', test)

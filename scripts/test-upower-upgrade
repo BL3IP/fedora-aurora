@@ -4,7 +4,7 @@ set -euo pipefail
 candidate=${1:?directory containing upower RPMs}
 packages=(upower upower-libs upower-devel)
 # asahi-battery is the charge-limit helper the candidate replaces.
-dnf install -y python3-rpm asahi-battery "${packages[@]}"
+dnf install -y python3-rpm asahi-battery "${packages[@]}" diffutils
 rpm -q --qf '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' "${packages[@]}" > /tmp/upower-stock.txt
 cat /tmp/upower-stock.txt
 python3 - "$candidate" <<'PY'
@@ -22,14 +22,19 @@ for name in ('upower', 'upower-libs', 'upower-devel'):
     candidate = candidates[0]
     def evr(header):
         return (str(header['epoch'] or 0), header['version'], header['release'])
-    assert installed['version'] == '1.91.5', evr(installed)
+    assert installed['version'] in ('1.91.5', '1.91.6'), evr(installed)
     assert rpm.labelCompare(evr(candidate), evr(installed)) > 0, (name, evr(candidate), evr(installed))
 PY
 # Existing configuration and persisted user choice must survive both transactions.
-printf '\n# upgrade-test-preserved\n' >> /etc/UPower/UPower.conf
+conf=/etc/UPower/UPower.conf
+test ! -e "$conf.rpmsave"
+cp "$conf" /tmp/upower-stock.conf
+printf '\n# upgrade-test-preserved\n' >> "$conf"
+cp "$conf" /tmp/upower-edited.conf
+printf '[UPower]\nPercentageLow=25.0\n' > "$conf.d/90-local.conf"
 mkdir -p /var/lib/upower
 printf '1' > /var/lib/upower/charging-threshold-status
-sha256sum /etc/UPower/UPower.conf /var/lib/upower/charging-threshold-status > /tmp/upower-state.sha256
+sha256sum "$conf.d/90-local.conf" /var/lib/upower/charging-threshold-status > /tmp/upower-state.sha256
 rpms=("$candidate"/upower-1.91.5-*.aarch64.rpm "$candidate"/upower-libs-1.91.5-*.aarch64.rpm "$candidate"/upower-devel-1.91.5-*.aarch64.rpm)
 dnf install -y "${rpms[@]}"
 for package in "${packages[@]}"; do
@@ -41,6 +46,7 @@ if rpm -q asahi-battery; then exit 1; fi
 test -x /usr/libexec/aurora/upower-charge-limit-migrate
 test "$(readlink /usr/lib/systemd/system/upower.service.wants/upower-charge-limit-migrate.service)" = \
   ../upower-charge-limit-migrate.service
+cmp /tmp/upower-edited.conf "$conf"
 sha256sum --check /tmp/upower-state.sha256
 # The CLI version query requires a running system bus and daemon.
 # Runtime D-Bus behavior is covered by the full umockdev suite in %check.
@@ -49,3 +55,11 @@ dnf --repo=fedora --repo=updates distro-sync -y "${packages[@]}"
 rpm -q --qf '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' "${packages[@]}" > /tmp/upower-rollback.txt
 diff -u /tmp/upower-stock.txt /tmp/upower-rollback.txt
 sha256sum --check /tmp/upower-state.sha256
+# Stock 1.91.6 ships a different CriticalPowerAction default as %config
+# without noreplace. RPM then restores stock and saves the edited main
+# file alongside it. Local overrides and battery state must stay active.
+if ! cmp -s /tmp/upower-edited.conf "$conf"; then
+  test "$(rpm -q --qf '%{VERSION}' upower)" = 1.91.6
+  cmp /tmp/upower-stock.conf "$conf"
+  cmp /tmp/upower-edited.conf "$conf.rpmsave"
+fi

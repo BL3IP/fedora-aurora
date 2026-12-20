@@ -43,11 +43,11 @@ upower --version
 upower -d
 ```
 
-The expected Aurora EVR is `1:1.91.5-1.fc45.aurora`; all installed UPower
-subpackages must come from the same build. Epoch 1 outranks stock Fedora's
-Epoch 0 even when both use Version 1.91.5. The test workflow performs a real DNF
+The expected Aurora EVR is `1:1.91.5-8.fc45.aurora`. Install all UPower
+subpackages from the same build. Epoch 1 outranks stock Fedora's
+Epoch 0, including stock 1.91.6. The test workflow performs a real DNF
 upgrade from stock and a rollback in separate disposable Fedora 45 packaging
-state; it also checks configuration and persisted threshold choice survive.
+state and checks local overrides and the saved charge-limit choice.
 
 ## Read-only battery verification (all distributions)
 
@@ -89,10 +89,17 @@ rpm -q --qf '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}\n' upower upower-libs
 upower -d
 ```
 
-Review the transaction before accepting it. Stock must show Epoch 0. Config and
-`/var/lib/upower/charging-threshold-status` are retained. With an enabled Aurora
-repository, a future full upgrade selects the fork again; exclude these package
-names locally if remaining on stock is intentional. Do not package that choice.
+Review the transaction before accepting it. Stock must show Epoch 0.
+The charge-limit choice in `/var/lib/upower/charging-threshold-status` and
+local overrides in `/etc/UPower/UPower.conf.d/` stay active. Stock 1.91.6
+changes the critical battery action default. RPM can move your edited
+`/etc/UPower/UPower.conf` to `UPower.conf.rpmsave` in that directory.
+Compare it with the new file and copy the settings you want to keep under
+`[UPower]` in `/etc/UPower/UPower.conf.d/90-local.conf`, then restart
+`upower.service`.
+
+With an enabled Aurora repository, a future full upgrade selects the fork
+again. Exclude these packages locally if you want to stay on stock.
 
 ## Distribution parity
 

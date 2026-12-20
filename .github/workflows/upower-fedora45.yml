@@ -72,7 +72,7 @@ jobs:
               dnf install -y rpm-build dnf5-plugins python3 git tar gzip coreutils findutils
               AURORA_INSTALL_BUILDDEPS=1 AURORA_BUILD_JOBS=8 bash scripts/build-rpm upower-aurora
             ' 2>&1 | tee build-fedora45.log
-      - name: Upgrade from stock 1.91.5 and roll back to stock
+      - name: Upgrade from stock UPower and roll back to stock
         run: |
           set -euo pipefail
           docker run --rm --platform linux/arm64 -v "$PWD:/src:ro" \

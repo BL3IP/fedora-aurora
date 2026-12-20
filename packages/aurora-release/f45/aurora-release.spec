@@ -1,6 +1,6 @@
 Name: aurora-release
 Version: 45
-Release: 9%{?dist}
+Release: 10%{?dist}
 Summary: Aurora Fedora Remix release identity
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -17,6 +17,10 @@ Provides: fedora-release-identity-kde = 45
 Provides: fedora-release-workstation = 45
 Provides: fedora-release-kde = 45
 Conflicts: fedora-release-common fedora-release-identity-basic fedora-release-identity-workstation fedora-release-identity-kde
+# Fedora Asahi Remix's identity packages provide fedora-asahi-remix-release-identity
+# and own /usr/lib/os-release; without this the swap from Fedora Asahi Remix
+# fails in rpm with a file conflict instead of replacing them.
+Conflicts: fedora-asahi-remix-release-identity
 Requires: fedora-repos(45) fedora-gpg-keys
 # The Aurora repository, its key and the dnf vendor policies.
 Requires: aurora-repos
@@ -103,6 +107,11 @@ install -Dm644 %{SOURCE111} %{buildroot}%{_tmpfilesdir}/plasma-setup-xdg-autosta
 %{_tmpfilesdir}/plasma-setup-xdg-autostart.conf
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 45-10
+- Conflict with Fedora Asahi Remix's release identity packages, which own
+  /usr/lib/os-release; upgrading Fedora Asahi Remix to Aurora failed in rpm
+  with a file conflict on it.
+
 * Wed Nov 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 45-9
 - Carry the Fedora 44 fixes from 44-9 and 44-10, which Fedora 45 still
   needs (same Plasma 6.8.2, plasma-setup 6.8.2, and NetworkManager 1.58

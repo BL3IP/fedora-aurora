@@ -124,6 +124,14 @@ class SpecTests(unittest.TestCase):
         self.assertIn('%license breeze-COPYING-ICONS', files)
         self.assertIn('version 3 of the License, or (at your option) any later version', (d / 'breeze-COPYING-ICONS').read_text())
         self.assertIn('AuroraLogo-256.png %{buildroot}%{_datadir}/pixmaps/system-logo-white.png', text)
+    def test_release_replaces_fedora_asahi_remix_identity(self):
+        # fedora-asahi-remix-release-identity-* own /usr/lib/os-release and
+        # provide fedora-asahi-remix-release-identity, not Fedora's names, so
+        # the Fedora conflicts alone left rpm a file conflict on upgrade.
+        d = ROOT / 'packages' / 'aurora-release'
+        for spec in (d / 'aurora-release.spec', d / 'f45' / 'aurora-release.spec'):
+            with self.subTest(spec=str(spec.relative_to(ROOT))):
+                self.assertRegex(spec.read_text(), r'(?m)^Conflicts: fedora-asahi-remix-release-identity$')
     def test_release_presets_sshd_off_ahead_of_fedora_default(self):
         # Fedora's 90-default.preset enables sshd.service; the desktop
         # identities that turned it off are replaced by aurora-release.

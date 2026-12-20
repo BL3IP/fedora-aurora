@@ -1,6 +1,6 @@
 Name: aurora-release
 Version: 44
-Release:        12%{?dist}
+Release:        13%{?dist}
 Summary: Aurora Fedora Remix release identity
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -17,6 +17,10 @@ Provides: fedora-release-identity-kde = 44
 Provides: fedora-release-workstation = 44
 Provides: fedora-release-kde = 44
 Conflicts: fedora-release-common fedora-release-identity-basic fedora-release-identity-workstation fedora-release-identity-kde
+# Fedora Asahi Remix's identity packages provide fedora-asahi-remix-release-identity
+# and own /usr/lib/os-release; without this the swap from Fedora Asahi Remix
+# fails in rpm with a file conflict instead of replacing them.
+Conflicts: fedora-asahi-remix-release-identity
 Requires: fedora-repos(44) fedora-gpg-keys
 # The Aurora repository, its key and the dnf vendor policies.
 Requires: aurora-repos
@@ -111,6 +115,11 @@ install -Dm644 %{SOURCE113} %{buildroot}%{_unitdir}/systemd-binfmt.service.d/50-
 %{_unitdir}/systemd-binfmt.service.d/50-aurora-eager-mount.conf
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-13
+- Conflict with Fedora Asahi Remix's release identity packages, which own
+  /usr/lib/os-release; upgrading Fedora Asahi Remix to Aurora failed in rpm
+  with a file conflict on it.
+
 * Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-12
 - Mount binfmt_misc eagerly to avoid a ~1 s systemd-binfmt stall on sysinit.target.
 

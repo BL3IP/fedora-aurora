@@ -3,7 +3,13 @@ name: Auto-chain testing rollout
 #   publish.yml (testing deployed) -> 3x images.yml -> publish-payload.yml
 # Leaves dry-runs, unchanged publishes, legacy AUTO_IMAGES dispatches, and
 # non-testing (Edge / Stable) image runs untouched.
+# Nightly channel: a daily schedule dispatches the testing image builds once a
+# day without the opt-in variable, for profiles with no payload since the
+# newest testing snapshot of the target Fedora release; their image runs then
+# chain to payload publication (dispatched by github-actions[bot]).
 on:
+  schedule:
+    - cron: '30 15 * * *'
   workflow_run:
     workflows:
       - Publish signed testing repository
@@ -61,9 +67,50 @@ jobs:
           done
           echo "Dispatched Fedora $published testing images (fedora-minimal, fedora-kde, fedora-gnome) after publish run $RUN_ID." >> "$GITHUB_STEP_SUMMARY"
 
+  nightly-images:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch today's testing images for profiles without a current payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_RELEASE: ${{ vars.AUTO_BUILD_IMAGES_FEDORA_RELEASE || '45' }}
+        run: |
+          set -euo pipefail
+          case $TARGET_RELEASE in
+            45) snapshot_re='^testing-f45-[0-9]{8}\.[0-9]+$' ;;
+            44) snapshot_re='^testing-[0-9]{8}\.[0-9]+$' ;;
+            *) echo "Nightly needs one target Fedora release, not '$TARGET_RELEASE'." >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+          esac
+          releases=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,publishedAt,isDraft)
+          snapshot=$(jq -r --arg re "$snapshot_re" '
+            [.[] | select(.isDraft | not) | select(.tagName | test($re))] | max_by(.publishedAt) // empty
+            | "\(.publishedAt) \(.tagName)"' <<< "$releases")
+          if [[ -z $snapshot ]]; then
+            echo "Nightly: no published Fedora $TARGET_RELEASE testing snapshot." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          read -r since tag <<< "$snapshot"
+          dispatched=()
+          for profile in fedora-minimal fedora-kde fedora-gnome; do
+            current=$(jq -r --arg p "$profile" --arg since "$since" '
+              [.[] | select(.isDraft | not) | select(.tagName | test("^payload-" + $p + "-[0-9]+"))
+               | select(.publishedAt >= $since)] | length' <<< "$releases")
+            if (( current == 0 )); then
+              gh workflow run images.yml --repo "$GITHUB_REPOSITORY" --ref main \
+                -f profile="$profile" -f channel=testing -f fedora-release="$TARGET_RELEASE"
+              dispatched+=("$profile")
+            fi
+          done
+          echo "Nightly: $tag; dispatched ${dispatched[*]:-nothing (every profile has a payload since it)}." >> "$GITHUB_STEP_SUMMARY"
+
   dispatch-payload:
     if: >-
-      vars.AUTO_BUILD_IMAGES == 'true' &&
+      (vars.AUTO_BUILD_IMAGES == 'true' ||
+       github.event.workflow_run.triggering_actor.login == 'github-actions[bot]') &&
       github.event.workflow_run.name == 'Native Fedora Aurora images' &&
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04

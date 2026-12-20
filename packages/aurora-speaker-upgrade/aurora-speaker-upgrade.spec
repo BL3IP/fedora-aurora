@@ -1,10 +1,10 @@
-%global commit 92a20075735ce4d74a54af2d5d3cdc54eb91d4ad
+%global commit d08c18e319de955667de75700a77b5943127c8aa
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261219
+%global snapdate 20261220
 
 Name: aurora-speaker-upgrade
 Version: 0.1
-Release: 0.51.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.53.%{snapdate}git%{shortcommit}%{?dist}
 Summary: Move the speakers to speakerguardd v2 with this Mac's own tuning
 # The vendored installer collector (asahi_firmware) and the AEA range port
 # (from macos-firmware-extract) are MIT as well.
@@ -69,6 +69,12 @@ systemctl --no-reload --preset-mode=enable-only preset aurora-speaker-upgrade.se
 %{_presetdir}/50-aurora-speaker-upgrade.preset
 
 %changelog
+* Sun Dec 20 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 0.1-0.53.20261220gitd08c18e319de
+- Match the v2 daemon snapshot for microphone recovery and speaker wake.
+
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 0.1-0.52.20261219gitea155558d597
+- Use the same speakerguardd snapshot as the v2 daemon.
+
 * Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 0.1-0.51.20261219git92a20075735c
 - Run the speaker upgrade after multi-user.target without pulling in network-online.target.
 

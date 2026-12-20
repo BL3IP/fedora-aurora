@@ -236,10 +236,15 @@ class WifiRegdomTests(unittest.TestCase):
         self.assertIn('OnActiveSec=1min', timer)
         self.assertIn('OnUnitInactiveSec=1min', timer)
         self.assertNotIn('aurora-wifi-regdom.path', spec)
+        service = (PLATFORM / 'aurora-wifi-regdom.service').read_text().splitlines()
         self.assertIn(
             'ConditionFirmware=device-tree-compatible(apple,arm-platform)',
-            (PLATFORM / 'aurora-wifi-regdom.service').read_text(),
+            service,
         )
+        # Once a minute: the manager's per-run info lines stay out of the
+        # journal, the helper's diagnostics (warnings) stay in.
+        self.assertIn('LogLevelMax=notice', service)
+        self.assertIn('SyslogLevel=warning', service)
         self.assertIn(
             'SUBSYSTEM=="ieee80211"',
             (PLATFORM / '65-aurora-wifi-regdom.rules').read_text(),

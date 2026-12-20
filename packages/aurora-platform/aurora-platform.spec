@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 85%{?dist}
+Release: 86%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -487,6 +487,12 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-86
+- aurora-wifi-regdom.service: LogLevelMax=notice and SyslogLevel=warning.
+  Its timer runs it every minute, and each run logged three info lines from
+  the service manager (about 4300 a day); the helper's diagnostics are now
+  logged as warnings and kept.
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-85
 - Replace iscsi-initiator-utils' NetworkManager dispatcher script 04-iscsi
   with one that reloads iscsi.service only while it runs. Its unconditional

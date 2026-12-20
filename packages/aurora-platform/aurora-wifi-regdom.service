@@ -10,3 +10,9 @@ After=local-fs.target
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/aurora/aurora-wifi-regdom
+# aurora-wifi-regdom.timer runs this every minute. Keep the manager's own
+# info lines about each run (Starting, Finished, Deactivated: about 4300 a
+# day) out of the journal. The helper writes only diagnostics, logged as
+# warnings so the limit keeps them.
+SyslogLevel=warning
+LogLevelMax=notice

@@ -1,4 +1,4 @@
-%global commit eaa4888ea110be7d054c0d8c04de44b90971fc0d
+%global commit cd1edf5a51547f79ead4f414787a96422439e01e
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 75%{?dist}.aurora
+Release: 76%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -222,6 +222,14 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Sun Dec 20 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-76.aurora
+- Pin linux main at cd1edf5a5154: linux#6910 (drm/aurora M3+ default +
+  drm/asahi coexistence with CONFIG_DRM_AURORA=m and CONFIG_DRM_ASAHI=m),
+  linux#6997 (fw27 external swap latch), linux#7023 (T8152 S2R), linux#7025,
+  and linux#7026 (drm/aurora agx_stats sysfs telemetry).
+- Refresh kernel-aurora/config to set CONFIG_DRM_ASAHI=m and
+  CONFIG_DRM_AURORA=m matching arch/arm64/configs/asahi.config.
+
 * Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 7.3.0-75.aurora
 - Pin linux rtb-1 at eaa4888ea110: linux#6949 (T8152 M6 Mac mini: accept the
   Stage 2 SEP DART handoff, backport of #6911), linux#6802 (IOMFB surfaces on

@@ -1,5 +1,7 @@
-"""Authenticate native RPMs before signing and verify their recorded GCP producer."""
+"""Authenticate native RPMs before signing and verify their recorded managed-runner producer
+(GCP pool, Namespace or Ubicloud)."""
 import json
+import re
 import subprocess
 
 import updatelib as lib
@@ -7,6 +9,10 @@ import updatelib as lib
 WORKFLOW = '.github/workflows/rpms.yml'
 WORKFLOW_ID = 388336729
 GCP_LABEL = 'aurora-gcp-arm64'
+# Ubicloud registers one just-in-time runner per job in the repository's
+# Default group, named after its runner id and labelled with the requested size.
+UBICLOUD_LABELS = frozenset({'ubicloud-standard-16-arm', 'ubicloud-standard-30-arm'})
+UBICLOUD_RUNNER = re.compile(r'gr[0-9a-z]{24}')
 
 
 def attests(root, commit):
@@ -46,7 +52,11 @@ def gcp_build_invocations(metadata, repository, package, fedora, *, jobs=None, a
              or (package not in {'aurora-flatpak-gl', 'libva-v4l2-request-avd', 'mil-hwx-compiler'}
                  and job.get('runner_group_name') == 'Default' and job.get('runner_group_id') == 1
                  and job.get('labels') == ['namespace-profile-linux-arm64-8x16']
-                 and (job.get('runner_name') or '').startswith('nsc-runner-')))
+                 and (job.get('runner_name') or '').startswith('nsc-runner-'))
+             or (package not in {'aurora-flatpak-gl', 'libva-v4l2-request-avd', 'mil-hwx-compiler'}
+                 and job.get('runner_group_name') == 'Default' and job.get('runner_group_id') == 1
+                 and len(job.get('labels') or ()) == 1 and job['labels'][0] in UBICLOUD_LABELS
+                 and UBICLOUD_RUNNER.fullmatch(job.get('runner_name') or '') is not None))
         and type(job.get('run_attempt')) is int and job['run_attempt'] > 0
         and type(job.get('id')) is int and job['id'] > 0
     }

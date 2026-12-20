@@ -109,8 +109,16 @@ jobs:
     # Keep the privileged sandbox, toolchain exceptions and GStreamer group
     # (a row with a producer) on GitHub. The remaining packages share the
     # native container steps.
+    # AURORA_UBICLOUD_ARM64=on sends the same eligible rows to Ubicloud arm64
+    # (Mesa on 30 vCPUs); unset, the Namespace/hosted choice below is unchanged.
     runs-on: >-
-      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+      ${{ vars.AURORA_UBICLOUD_ARM64 == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          !matrix.producer &&
+          !contains(fromJSON('["aurora-flatpak-gl","libva-v4l2-request-avd","mil-hwx-compiler"]'), matrix.package) &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
+          (matrix.package == 'mesa-aurora' && 'ubicloud-standard-30-arm' || 'ubicloud-standard-16-arm') ||
+          vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           !matrix.producer &&
           !contains(fromJSON('["aurora-flatpak-gl","libva-v4l2-request-avd","mil-hwx-compiler"]'), matrix.package) &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
@@ -267,7 +275,11 @@ jobs:
     # Testing and Edge authenticate this display name in rpms.yml.
     name: rpm (${{ matrix.release }}, ${{ matrix.package }})
     runs-on: >-
-      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+      ${{ vars.AURORA_UBICLOUD_ARM64 == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
+          'ubicloud-standard-30-arm' ||
+          vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
           'namespace-profile-linux-arm64-8x16' || 'ubuntu-24.04-arm' }}
@@ -289,7 +301,10 @@ jobs:
       github.ref == 'refs/heads/main'
     name: F44 candidate (${{ matrix.package }})
     runs-on: >-
-      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+      ${{ vars.AURORA_UBICLOUD_ARM64 == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+          'ubicloud-standard-30-arm' ||
+          vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
           'namespace-profile-linux-arm64-8x16' || 'ubuntu-24.04-arm' }}
     strategy:

@@ -34,6 +34,19 @@ class TestRpmProvenance(unittest.TestCase):
         for delta in ({'labels': ['self-hosted']}, {'runner_group_id': 2}, {'runner_group_name': 'other'},
                       {'runner_name': 'unrecognized'}, {'conclusion': 'failure'}, {'run_id': 0}):
             self.assertFalse(verify(jobs=[managed | delta]))
+        ubicloud = JOB | {
+            'runner_group_name': 'Default', 'runner_group_id': 1, 'runner_name': 'gr' + 'a1' * 12,
+            'labels': ['ubicloud-standard-16-arm'],
+        }
+        self.assertEqual(verify(jobs=[ubicloud]), {URI: 73})
+        self.assertTrue(verify(jobs=[ubicloud | {'labels': ['ubicloud-standard-30-arm']}]))
+        for delta in ({'labels': ['ubicloud-standard-16-arm', 'self-hosted']}, {'labels': ['ubicloud-standard-16']},
+                      {'labels': ['self-hosted']}, {'runner_group_id': 2}, {'runner_group_name': 'other'},
+                      {'runner_name': 'gr' + 'a1' * 11}, {'runner_name': 'GR' + 'A1' * 12},
+                      {'runner_name': 'nsc-runner-example'}, {'runner_name': None}, {'conclusion': 'failure'}):
+            self.assertFalse(verify(jobs=[ubicloud | delta]))
+        self.assertFalse(provenance.gcp_build_invocations(
+            META, REPO, 'aurora-flatpak-gl', 44, jobs=[ubicloud | {'name': 'rpm (44, aurora-flatpak-gl)'}]))
         self.assertEqual(provenance.gcp_build_invocations(META, REPO, 'aura', 44, jobs=[JOB]), {URI: 73})
         self.assertFalse(provenance.gcp_build_invocations(META, REPO, 'aura', 45, jobs=[JOB]))
         self.assertFalse(provenance.gcp_build_invocations(META, REPO, 'firefox', 44, jobs=[JOB]))

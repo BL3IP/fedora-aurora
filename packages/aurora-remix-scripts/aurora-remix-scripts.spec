@@ -1,6 +1,6 @@
 Name: aurora-remix-scripts
 Version: 44
-Release: 8%{?dist}
+Release: 9%{?dist}
 Summary: Aurora Fedora Remix first-boot integration
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -26,6 +26,8 @@ install -Dm644 %{SOURCE5} %{buildroot}%{_unitdir}/display-manager.service.d/auro
 %{_unitdir}/display-manager.service.d/aurora-plasma-setup.conf
 
 %changelog
+* Sat Dec 19 2026 Aurora Silicon <hey@djdev.me> - 44-9
+- Skip Python startup at the greeter when there is no Plasma Setup login to retire.
 * Mon Nov 02 2026 Aurora Silicon <hey@djdev.me> - 44-8
 - Drop the first-boot swap and extras units. They only disabled
   themselves, and the presets systemd applies on the first boot turn

@@ -22,8 +22,10 @@ Publish from `main`, using the previous immutable snapshot for unchanged package
 gh workflow run publish.yml --ref main -f deploy=yes
 ```
 
-With no `build-run`, the workflow picks the newest qualifying build of every package and the newest
-snapshot as the base; the explicit `build-run`, `base-release` and `release-tag` inputs still work.
+With no `build-run`, the workflow uses the newest snapshot as its base. It keeps signed RPMs when
+the recipe tree, source pins and shared build tools match that snapshot. For changed inputs it
+selects the newest qualifying build. Assembly still checks source versions and rejects conflicting
+payloads at the same version. Use `build-run` to select specific runs for explicit validation.
 By default a release leaves the live feed alone. Set `AUTO_DEPLOY_TESTING=true` for all automatic Testing
 deployments or `AUTO_DEPLOY_TESTING=allowlist` to restrict them to the space-separated binary RPM names in
 `AUTO_DEPLOY_TESTING_PACKAGES`. This applies to both Fedora releases. The latter mode checks every added,

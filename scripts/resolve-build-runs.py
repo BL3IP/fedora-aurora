@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Choose, for every Fedora package, the newest native build that may be published.
+"""Choose native builds for changed Fedora packages.
 
 A build qualifies under import-rpm-build.py's rules: a successful push or
 manual rpms.yml run whose commit is merged, with the package recipe, its
 source pin and the shared build tooling unchanged since. The newest
-qualifying run with an unexpired artifact wins for each package. Packages
-without one are carried from the base snapshot by assemble-repository.py,
-which still requires the current spec's exact source NVR. Nothing is
+qualifying run with an unexpired artifact wins for each required build.
+Keep the signed base for unchanged inputs. assemble-repository.py still
+requires the current spec's exact source NVR. Nothing is
 downloaded here.
 
 `action` is `missing` if a current recipe has neither an eligible build nor
@@ -70,6 +70,9 @@ def eligible_packages(root, run, repository):
         return set()
     current = json.loads((root / 'sources.json').read_text())
     unchanged = unchanged_recipes(root, commit)
+    # scripts/build-rpm embeds a GL repository built from the Mesa pin.
+    if previous.get('mesa-aurora') != current.get('mesa-aurora'):
+        unchanged.discard('aurora-flatpak-gl')
     return {name for name in packages(root)
             if name in unchanged and previous.get(name) == current.get(name)}
 
@@ -135,6 +138,8 @@ def changed_snapshot_recipes(root, snapshot, fedora):
                 previous.update(lib.json_at(root, base, path))
     current = fedoralib.sources(root, fedora)
     changed = {name for name in previous.keys() | current.keys() if previous.get(name) != current.get(name)}
+    if 'mesa-aurora' in changed:
+        changed.add('aurora-flatpak-gl')
     paths = lib.git(root, 'diff', '--name-only', '--no-renames', '-z', base, 'HEAD', '--', 'packages')
     for path in paths.split('\0'):
         parts = path.split('/')
@@ -152,12 +157,21 @@ def resolve(root, repository, runs, artifacts_for, published=frozenset(), base_r
     if base_release:
         fedoralib.snapshot(base_release, fedora)
     wanted = packages(root)
+    changed = changed_snapshot_recipes(root, base_release, fedora) & set(wanted) if base_release else set(wanted)
+    candidates = set(wanted)
+    if base_release and candidates != changed:
+        base = f'refs/tags/{base_release}'
+        # A full rebuild can change bytes without changing the version. Avoid
+        # importing it when the recipe tree, pins and build tools still match.
+        # A changed input must go through the normal payload checks.
+        if not lib.git(root, 'diff', '--name-only', base, 'HEAD', '--', *importer.SHARED):
+            candidates -= unchanged_recipes(root, base) - changed
     chosen = {}
     for run in runs:
-        pending = [name for name in wanted if name not in chosen]
+        pending = candidates - chosen.keys()
         if not pending:
             break
-        names = eligible_packages(root, run, repository) & set(pending)
+        names = eligible_packages(root, run, repository) & pending
         if not names:
             continue
         artifacts = artifacts_for(run['id'])
@@ -166,7 +180,6 @@ def resolve(root, repository, runs, artifacts_for, published=frozenset(), base_r
             if artifact:
                 chosen[name] = {'run': run['id'], 'head_sha': run['head_sha'], 'artifact': artifact['id'],
                                 'digest': artifact['digest'], 'bytes': artifact['size_in_bytes']}
-    changed = changed_snapshot_recipes(root, base_release, fedora) & set(wanted) if base_release else set(wanted)
     rebuild = sorted(changed - chosen.keys())
     carried = [name for name in wanted if name not in chosen and name not in changed]
     if rebuild:

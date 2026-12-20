@@ -314,14 +314,16 @@ jobs:
           REBUILD: ${{ needs.collect.outputs.rebuild || needs.plan.outputs.rebuild }}
         run: |
           set -euo pipefail
-          active=$("$GITHUB_WORKSPACE/scripts/gh-retry" api "repos/$GITHUB_REPOSITORY/actions/workflows/rpms.yml/runs?branch=main&per_page=20" \
-            --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          # Only another recovery for this release shares the dispatch queue.
+          active=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/rpms.yml/runs?branch=main&event=workflow_dispatch&per_page=100" |
+            jq -e --arg title "Testing recovery F$FEDORA_RELEASE" '
+              [.workflow_runs[] | select(.display_title == $title and .status != "completed")] | length')
           if (( active )); then
-            echo "A main RPM build is already running; publication waits for it." >> "$GITHUB_STEP_SUMMARY"
+            echo "Testing recovery for Fedora $FEDORA_RELEASE is already active." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           gh workflow run rpms.yml --repo "$GITHUB_REPOSITORY" --ref main \
-            -f packages="$REBUILD" -f releases="$FEDORA_RELEASE"
+            -f packages="$REBUILD" -f releases="$FEDORA_RELEASE" -f recovery=true
           echo "Requested Fedora $FEDORA_RELEASE builds on main: ${REBUILD:-all packages}" >> "$GITHUB_STEP_SUMMARY"
 
   sign:

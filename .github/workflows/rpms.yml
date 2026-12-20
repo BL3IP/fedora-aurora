@@ -1,4 +1,5 @@
 name: Fedora RPM builds
+run-name: ${{ inputs.recovery && format('Testing recovery F{0}', inputs.releases) || '' }}
 on:
   push:
     branches: [main]
@@ -9,6 +10,10 @@ on:
       packages:
         description: Space-separated packages; empty builds the entire set
         default: ''
+      recovery:
+        description: Recover missing Testing builds on a separate queue for this release
+        type: boolean
+        default: false
       f44_candidate:
         description: Build only the Fedora 44 Mesa and kernel candidates
         type: boolean
@@ -22,7 +27,8 @@ defaults:
   run:
     shell: bash
 concurrency:
-  group: rpm-${{ github.ref }}
+  # A recovery must neither wait behind nor replace a pending main push.
+  group: ${{ inputs.recovery && format('rpm-recovery-{0}-{1}', github.ref, inputs.releases) || format('rpm-{0}', github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   plan:

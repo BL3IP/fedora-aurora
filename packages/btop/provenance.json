@@ -1,0 +1,6 @@
+{
+  "fedora_spec_url": "https://src.fedoraproject.org/rpms/btop/raw/f45/f/btop.spec",
+  "fedora_spec_sha256": "dcfe2b1b5a06f02bdc4aeb6b6d2b171bb735a65908d79c0b49466a0eae712e2e",
+  "upstream_mapping_reference": "https://github.com/aurora-silicon/alarm-aurora/tree/main/packages/btop",
+  "adaptations": "Fedora's f45 spec at upstream 1.4.8 with alarm-aurora's Apple Silicon patch series (0001-0002 from omacom/omarchy-pkgs 8048e57e, 0003-0009 Aurora) vendored unchanged; %check builds and runs btop_test, aurora_test and ane_test with CMake against system GTest; EL toolset branches dropped. Fedora dependencies, AMD GPU conditional and file layout retained."
+}

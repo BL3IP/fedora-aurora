@@ -19,8 +19,8 @@ on:
         type: boolean
         default: false
       releases:
-        description: Fedora releases to build, space-separated (a push builds both)
-        default: '44 45'
+        description: Fedora releases to build, space-separated. Fedora 44 is frozen; a push builds 45 only
+        default: '45'
 permissions:
   contents: read
 defaults:
@@ -68,7 +68,7 @@ jobs:
           PACKAGES: ${{ steps.plan.outputs.packages }}
           X86_PACKAGES: ${{ steps.plan.outputs.x86_packages }}
           HEAVY_PACKAGES: ${{ steps.plan.outputs.heavy_packages }}
-          RELEASES: ${{ inputs.releases || '44 45' }}
+          RELEASES: ${{ inputs.releases || '45' }}
         run: |
           python3 - <<'PYCODE' >> "$GITHUB_OUTPUT"
           import json, os, sys

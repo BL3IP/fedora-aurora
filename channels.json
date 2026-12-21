@@ -11,15 +11,25 @@
     },
     "testing": {
       "actor": "DjDeveloperr",
-      "commit": "1bc5bea571bf9e300380e0f53861755a2643c189",
-      "deployed_at": "2026-12-21T02:10:19Z",
+      "commit": "276d12c4d7544512f8c69e16bb5d49101dc3b657",
+      "deployed_at": "2026-12-21T03:43:10Z",
       "provenance": "verified",
-      "released_at": "2026-12-21T01:20:59Z",
-      "run_id": "50708212964",
-      "tag": "testing-20261221.2"
+      "released_at": "2026-12-21T03:08:25Z",
+      "run_id": "50719432806",
+      "tag": "testing-20261221.3"
     }
   },
   "history": [
+    {
+      "actor": "DjDeveloperr",
+      "channel": "testing",
+      "commit": "276d12c4d7544512f8c69e16bb5d49101dc3b657",
+      "deployed_at": "2026-12-21T03:43:10Z",
+      "provenance": "verified",
+      "released_at": "2026-12-21T03:08:25Z",
+      "run_id": "50719432806",
+      "tag": "testing-20261221.3"
+    },
     {
       "actor": "github-actions[bot]",
       "channel": "45/testing",

@@ -9,6 +9,10 @@ import updatelib as lib
 WORKFLOW = '.github/workflows/rpms.yml'
 WORKFLOW_ID = 388336729
 GCP_LABEL = 'aurora-gcp-arm64'
+NAMESPACE_LABEL = 'namespace-profile-linux-arm64-8x16'
+# The kernel uses the 32-vCPU size when Ubicloud is switched off. The 8-vCPU
+# label stays valid for kernels built before that.
+NAMESPACE_KERNEL_LABEL = 'nscloud-ubuntu-24.04-arm64-32x64'
 # Ubicloud registers one just-in-time runner per job in the repository's
 # Default group, named after its runner id and labelled with the requested size.
 UBICLOUD_LABELS = frozenset({'ubicloud-standard-16-arm', 'ubicloud-standard-30-arm'})
@@ -38,6 +42,7 @@ def gcp_build_invocations(metadata, repository, package, fedora, *, jobs=None, a
         # Pages of 100 jobs from re-run attempts can fail with HTTP 502.
         pages = fetch(f'repos/{repository}/actions/runs/{run}/jobs?filter=all&per_page=50', paginate=True)
         jobs = (job for page in pages for job in page['jobs'])
+    ns_labels = {NAMESPACE_LABEL, NAMESPACE_KERNEL_LABEL} if package == 'kernel-aurora' else {NAMESPACE_LABEL}
     names = {f'rpm ({fedora}, {package})'}
     if fedora == 44:
         names.add(f'F44 candidate ({package})')
@@ -51,7 +56,7 @@ def gcp_build_invocations(metadata, repository, package, fedora, *, jobs=None, a
         and ((job.get('runner_group_name') == GCP_LABEL and GCP_LABEL in (job.get('labels') or ()))
              or (package not in {'aurora-flatpak-gl', 'libva-v4l2-request-avd', 'mil-hwx-compiler'}
                  and job.get('runner_group_name') == 'Default' and job.get('runner_group_id') == 1
-                 and job.get('labels') == ['namespace-profile-linux-arm64-8x16']
+                 and len(job.get('labels') or ()) == 1 and job['labels'][0] in ns_labels
                  and (job.get('runner_name') or '').startswith('nsc-runner-'))
              or (package not in {'aurora-flatpak-gl', 'libva-v4l2-request-avd', 'mil-hwx-compiler'}
                  and job.get('runner_group_name') == 'Default' and job.get('runner_group_id') == 1

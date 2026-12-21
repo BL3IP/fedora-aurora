@@ -1,7 +1,7 @@
-%global commit 38081795d4e95d262f5117be8a36fadcccb5af99
+%global commit 62075a898a1cbf44a6de28a6c561a82421c84870
 Name: aurora-xart
 Version: 0.2.0
-Release: 3%{?dist}
+Release: 4%{?dist}
 Summary: Inspect and manage the Linux side of the Secure Enclave and xART state
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-xart
@@ -39,6 +39,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_mandir}/man8/aurora-xart.8*
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.2.0-4
+- Recognize the Secure Enclave on M3 Pro and M3 Max Macs.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.2.0-3
 - Refresh aurora-xart pin to aurora-silicon/aurora-xart 38081795d4.
 

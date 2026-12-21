@@ -1,4 +1,4 @@
-%global commit 5670561c7f709cf58e34a267923aead85db3c018
+%global commit 72289a971afd19e46f26927716ca9b37c805b2cd
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 # Like Fedora's own mesa.spec: upstream Mesa does not support LTO. Under
@@ -8,7 +8,7 @@
 %global _lto_cflags %{nil}
 Name: mesa-aurora
 Version: 27.0.0
-Release: 16%{?dist}.aurora
+Release: 17%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -272,6 +272,9 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-17
+- Track aurora-wip at 72289a971afd (139 commits ahead of 5670561c7f70): Wave 5A/5B & Wave 6F/6G/6H RT/compiler optimizations (mesa#3418, mesa#3421, mesa#3422, mesa#3474, mesa#3480, mesa#3495, mesa#3504), Wave 18A/19A/20A FTZ/cmpsel/cf-binding/D3D NaN passes (mesa#3484-#3489, mesa#3492-#3494), scheduler/liveness/ILP register-budget & fragment cache reuse (mesa#3473, mesa#3475, mesa#3479, mesa#3481-#3483, mesa#3487), per-kernel CLC opt (mesa#3372), and Gallium batch/fence/BO-cache opts (mesa#3490, mesa#3496-#3503).
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-16
 - Rebuild in step with mesa-aurora-fex-guest (x86 expat fix).
 

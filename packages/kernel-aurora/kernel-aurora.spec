@@ -1,4 +1,4 @@
-%global commit 14684aee7579824f311c42ad54018e6d62ac089a
+%global commit 9a11280f695cde2d6983f5cec28c5d0b5bcfba08
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 81%{?dist}.aurora
+Release: 83%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,11 +249,17 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
-* Mon Dec 21 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-81.aurora
+* Tue Dec 22 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-83.aurora
 - Enable KASLR, MGLRU, sched_ext, crash dumps, livepatch, fs-verity,
   memory-failure handling, AF_XDP, I/O latency cgroups and hardened usercopy
   in fedora.config, matching Fedora's kernel and aurora_defconfig.
   validate-config.py now fails the build if Kconfig drops any of them.
+
+* Tue Dec 22 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-82.aurora
+- Pin linux at 9a11280f695c, the last tested 7.3 main (a8f87bd4b157)
+  with SME hidden by default again. Electron apps older than version 45
+  crash at start on M4 and newer Macs when SME is shown. External
+  monitors on the MacBook Neo work with the default graphics driver.
 
 * Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-80.aurora
 - Pin linux at 14684aee7579. Drop linux#7095. It froze the screen under

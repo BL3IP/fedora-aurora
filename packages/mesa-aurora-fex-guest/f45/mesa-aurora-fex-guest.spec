@@ -11,9 +11,9 @@
 #            --define 'host_release 0.12.aurora.borealis.<12-hex>%%{?dist}' ...
 # Both lines provide mesa-dri-drivers and mesa-vulkan-drivers at their own
 # version-release, which is what this package requires.
-%{!?commit:%global commit 72289a971afd19e46f26927716ca9b37c805b2cd}
+%{!?commit:%global commit 5670561c7f709cf58e34a267923aead85db3c018}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 17%{?dist}.aurora}
+%{!?host_release:%global host_release 16%{?dist}.aurora}
 %{!?host_epoch:%global host_epoch 1}
 %global debug_package %{nil}
 # Fedora's x86_64 build flags carry -m64 and would turn the i686 build into a
@@ -240,9 +240,6 @@ fi
 %{_presetdir}/80-aurora-fex-mesa.preset
 
 %changelog
-* Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-17
-- Follow host Mesa at 72289a971afd (Wave 5/6/18-20 RT, compiler, and Gallium optimizations).
-
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-16
 - Ship the builder's x86 expat in the FEX guest layer: x86 OpenGL failed
   to load on images with an older expat (LIBEXPAT_2.9.0 missing).

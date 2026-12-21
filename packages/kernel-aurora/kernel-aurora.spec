@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 79%{?dist}.aurora
+Release: 80%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,6 +249,12 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Mon Dec 21 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-80.aurora
+- Enable KASLR, MGLRU, sched_ext, crash dumps, livepatch, fs-verity,
+  memory-failure handling, AF_XDP, I/O latency cgroups and hardened usercopy
+  in fedora.config, matching Fedora's kernel and aurora_defconfig.
+  validate-config.py now fails the build if Kconfig drops any of them.
+
 * Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-79.aurora
 - Pin linux main at 5d87fa79150a. Fix the M1/M2 GPU stall under sustained
   compute (linux#7126), the brcmfmac flowring use-after-free (linux#7109),

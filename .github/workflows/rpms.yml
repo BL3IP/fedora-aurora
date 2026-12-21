@@ -431,7 +431,12 @@ jobs:
     # Recipes that ship x86 code for FEX guests (marked "# aurora-builder: x86_64").
     needs: plan
     if: needs.plan.outputs.x86-builds != '[]'
-    runs-on: ubuntu-24.04
+    # rpm_provenance.py accepts the Namespace x86 label for these recipes only.
+    runs-on: >-
+      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
+          'namespace-profile-linux-amd64-build' || 'ubuntu-24.04' }}
     timeout-minutes: 180
     permissions:
       contents: read

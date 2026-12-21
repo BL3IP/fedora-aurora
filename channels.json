@@ -3,11 +3,11 @@
     "45/testing": {
       "actor": "github-actions[bot]",
       "commit": "c6883c401e32dbd34c6103582402c367d0d36d2f",
-      "deployed_at": "2026-12-21T00:49:11Z",
+      "deployed_at": "2026-12-21T01:43:00Z",
       "provenance": "verified",
       "released_at": "2026-12-21T00:03:28Z",
-      "run_id": "50699773033",
-      "tag": "testing-f45-20261221.1"
+      "run_id": "50706349921",
+      "tag": "testing-f45-20261221.2"
     },
     "testing": {
       "actor": "RyanTheTide",
@@ -20,6 +20,16 @@
     }
   },
   "history": [
+    {
+      "actor": "github-actions[bot]",
+      "channel": "45/testing",
+      "commit": "c6883c401e32dbd34c6103582402c367d0d36d2f",
+      "deployed_at": "2026-12-21T01:43:00Z",
+      "provenance": "verified",
+      "released_at": "2026-12-21T00:03:28Z",
+      "run_id": "50706349921",
+      "tag": "testing-f45-20261221.2"
+    },
     {
       "actor": "RyanTheTide",
       "channel": "testing",

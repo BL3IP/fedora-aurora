@@ -19,7 +19,7 @@
 # runtimes (or consumes AURORA_FLATPAK_GL_REPO_TAR). Never publish settings alone.
 %{!?commit:%global commit 6ef90e9804236a94800b40cb21bde70a5c65434f}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 13%{?dist}.aurora}
+%{!?host_release:%global host_release 14%{?dist}.aurora}
 %global shortcommit %{sub %{commit} 1 12}
 %global debug_package %{nil}
 %global __requires_exclude_from ^%{_datadir}/aurora-flatpak-gl/
@@ -102,6 +102,9 @@ fi
 %{_datadir}/aurora-flatpak-gl/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 27.0.0-14
+- Package the shared Mesa build when it is available; same Mesa source.
+
 * Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-13
 - Follow host Mesa at 6ef90e980423.
 

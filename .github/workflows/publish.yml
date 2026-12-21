@@ -39,12 +39,16 @@ permissions: {}
 defaults:
   run:
     shell: bash
+# GitHub keeps one waiting run per group and cancels it when a newer one arrives.
+# Each Fedora release has its own group, so a busy main can't keep cancelling
+# the Fedora 45 publication. Uploads and deployments still run one at a time.
 concurrency:
   group: >-
     ${{ (github.event_name != 'workflow_run' ||
          github.event.workflow_run.conclusion == 'success' ||
          (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'failure')) &&
-        'repository-publication' || format('repository-publication-skipped-{0}', github.run_id) }}
+        format('repository-publication-{0}', inputs.fedora-release || '44') ||
+        format('repository-publication-skipped-{0}', github.run_id) }}
   cancel-in-progress: false
 env:
   FEDORA_RELEASE: ${{ inputs.fedora-release || '44' }}
@@ -459,6 +463,10 @@ jobs:
 
   release:
     needs: [plan, sign]
+    # Two uploads at once would share GitHub's limit on creating content.
+    concurrency:
+      group: repository-release-upload
+      cancel-in-progress: false
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: write

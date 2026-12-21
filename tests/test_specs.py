@@ -732,6 +732,18 @@ class SpecTests(unittest.TestCase):
                           '%{buildroot}/usr/lib/asahi-boot/u-boot-nodtb.bin\n', uboot, rel)
             self.assertIn('/usr/lib/aurora-boot/u-boot-nodtb.bin\n', uboot, rel)
 
+    def test_aura_requires_its_minimum_uboot(self):
+        # 2026.07-33 is the first e03891d1 build on Fedora 44 and 45; update-aura checks the same source.
+        aura = (ROOT / 'packages/aura/aura.spec').read_text()
+        self.assertIn('Requires: uboot-aurora >= 2026.07-33\n', aura)
+        self.assertIsNone(re.search(r'(?m)^Requires:.*\buboot-aurora(?! >=)', aura))
+        self.assertIn("'20261220091928', 'e03891d1dcb8'",
+                      (ROOT / 'packages/update-aura/bootchain.py').read_text())
+        for rel in ('packages/uboot-aurora/uboot-aurora.spec', 'packages/uboot-aurora/f45/uboot-aurora.spec'):
+            uboot = (ROOT / rel).read_text()
+            self.assertIn('\nVersion: 2026.07\n', uboot, rel)
+            self.assertGreaterEqual(int(re.search(r'(?m)^Release: (\d+)', uboot)[1]), 33, rel)
+
     def test_uboot_carries_the_source_key_update_aura_orders_by(self):
         # update-aura's uboot_source() reads -aurora-src.<UTC commit time>-g<commit> from the banner.
         for rel in ('packages/uboot-aurora/uboot-aurora.spec', 'packages/uboot-aurora/f45/uboot-aurora.spec'):

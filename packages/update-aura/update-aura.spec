@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 29%{?dist}.aurora
+Release: 30%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -249,6 +249,10 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-30
+- Keep the live Stage 2 when the installed U-Boot is older than the installed
+  aura needs (aura 1.0.0b23: e03891d1), and say which package to upgrade.
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-29
 - Refuse to arm or write a Stage 2 when the running kernel command line pins
   apple_sep.os_uuid_hi/lo but no SEP diag/os_identity exists (older kernel or

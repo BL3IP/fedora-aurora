@@ -213,6 +213,12 @@ next boot uses the configured Stage 2.
 inspect the retained candidate and receipt before making any manual recovery change. A new package
 transaction does not remove a fallback kernel or reset a recorded trial attempt.
 
+Each aura release has a minimum U-Boot source (`UBOOT_MINIMUMS` in `bootchain.py`); the aura
+package guards the same pairing with a versioned `uboot-aurora` dependency. Aura 1.0.0b23 needs `e03891d1`: with a U-Boot from before the MTP live handoff,
+the J516s has no built-in keyboard or trackpad. If a partial upgrade left an older U-Boot installed,
+the updater keeps the live Stage 2, arms no trial and names both sources; upgrade the whole system.
+`sudo update-aura --allow-downgrade` overrides this once.
+
 ## Speaker protection on existing installs
 
 An ordinary `dnf upgrade` delivers amp nodes through the kernel's DTBs. The

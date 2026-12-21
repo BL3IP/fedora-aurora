@@ -10,7 +10,7 @@
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b23
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
@@ -28,7 +28,11 @@ Provides: m1n1 = 1.6.1
 Conflicts: m1n1
 # A Mach-O Mac needs the update-aura that leaves boot.bin alone.
 Requires: update-aura >= 20261107
-Requires: aurora-stage2-ctxr-slot uboot-aurora
+Requires: aurora-stage2-ctxr-slot
+# 2026.07-33 is the first build of e03891d1. A U-Boot from before the MTP live
+# handoff leaves the J516s without its built-in keyboard and trackpad.
+# UBOOT_MINIMUMS in update-aura's bootchain.py is the same minimum.
+Requires: uboot-aurora >= 2026.07-33
 %if %{monitor_free}
 Requires: aurora-ctxr-execmem
 %endif
@@ -111,6 +115,10 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 %{_datadir}/aura/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b23-3
+- Require uboot-aurora >= 2026.07-33 (e03891d1), so a partial upgrade cannot pair
+  this aura with a U-Boot from before the MTP live handoff.
+
 * Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 1.0.0~b23-2
 - Enable the validated J614s ISP handoff on the 27.2 stub in Stage 2 (#895).
 

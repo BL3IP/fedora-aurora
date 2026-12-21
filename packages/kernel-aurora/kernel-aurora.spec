@@ -1,4 +1,4 @@
-%global commit 9e644d8c8d067413fb42a91ca4613e436794a53e
+%global commit 5d87fa79150ac61d161df0f5e2408d04d9a296c8
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 78%{?dist}.aurora
+Release: 79%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,6 +249,12 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-79.aurora
+- Pin linux main at 5d87fa79150a. Fix the M1/M2 GPU stall under sustained
+  compute (linux#7126), the brcmfmac flowring use-after-free (linux#7109),
+  stale GPU page lists after reclaim (linux#7105) and the queue slot race on
+  M1/M2 with drm_aurora (linux#7160). Also linux#7163 and linux#7164.
+
 * Sun Dec 20 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-78.aurora
 - Pin linux main at 9e644d8c8d06: J700 external 4K60 DP PIODMA + legacy
   DTB fallback (linux#7060), Classic agx_stats freq telemetry (linux#7064),

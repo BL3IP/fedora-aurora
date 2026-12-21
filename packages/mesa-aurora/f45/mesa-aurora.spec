@@ -275,9 +275,11 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 
 %changelog
 * Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-14
-- Track aurora-wip at 59875a98d8ef (mesa#3287, #3330, #3343, #3348, #3356):
-  HAL200/G16G perf, M3 RT fix, Tier 1 serialized NIR reopt, preamble
-  batching fix, and CDM read-ahead after ray launch slots.
+- Track aurora-wip at 59875a98d8ef (mesa#3276, #3287, #3330, #3343, #3348,
+  #3356): Borealis now reports Apple vendor ID 0x106b instead of 0x10005
+  (one-time Vulkan pipeline cache rebuild; MESA_VK_DEVICE_SELECT=10005:
+  stops matching), plus HAL200/G16G perf, M3 RT fix, Tier 1 serialized
+  NIR reopt, preamble batching fix, and CDM read-ahead after ray slots.
 
 * Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-13
 - Track aurora-wip at 6ef90e980423 for FS2CS scratch spills, direct

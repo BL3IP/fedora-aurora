@@ -1,7 +1,7 @@
-%global commit e3cd2ed8b5f059b7c815fe4814878168666b9e39
+%global commit c60c367ca4cf3431469acec467d167aa22605bdc
 Name: aurora-audio
 Version: 4.1
-Release: 34%{?dist}
+Release: 35%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -102,6 +102,7 @@ grep -qF 'Apple[JK][0-9][0-9][0-9][a-z]?Mic,0' "$wp"
 test -s check-root/usr/share/wireplumber/scripts/device/asahi-headphone-law.lua
 test -s check-root/usr/share/wireplumber/scripts/lib/asahi-headphone-utils.lua
 test -s check-root/usr/share/wireplumber/scripts/default-nodes/aurora-network-sinks.lua
+test -s check-root/usr/share/wireplumber/scripts/default-nodes/aurora-raw-speakers.lua
 test -s check-root/usr/share/wireplumber/scripts/node/aurora-speaker-default.lua
 grep -qF 'device.routes.default-sink-volume = 0.125' "$wp"
 test -s check-root/usr/share/asahi-audio/j714/headphones.json
@@ -151,6 +152,11 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-35
+- Move to asahi-audio c60c367c: the raw speaker PCM is never the default sink
+  or a stream's fallback target before speakerguardd v2 owns the speakers
+  (asahi-audio#72).
+
 * Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 4.1-34
 - Keep the running speaker stack active when staging a switch with --no-switch.
 

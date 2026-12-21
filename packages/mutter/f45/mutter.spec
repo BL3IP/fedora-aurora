@@ -20,7 +20,7 @@
 
 Name:          mutter
 Version:       51.2
-Release:       2%{?dist}.aurora
+Release:       6%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -113,6 +113,18 @@ Patch66:       0066-kms-impl-device-Reschedule-deferred-cursor-updates-after-pag
 
 # A redraw forced by a CTM change must not set the VRR cursor cadence.
 Patch67:       0067-kms-Keep-CTM-only-redraws-out-of-VRR-history.patch
+
+# Follow org.gnome.desktop.interface color-scheme in Wayland server-side decorations.
+Patch68:       0068-compositor-Follow-color-scheme-in-Wayland-server-sid.patch
+
+# Round top corners of floating Wayland server-side decoration titlebars.
+Patch69:       0069-compositor-Round-top-corners-of-floating-Wayland-SSD.patch
+
+# Add drop shadows to floating Wayland server-side decorated windows.
+Patch70:       0070-compositor-Add-drop-shadows-to-floating-Wayland-SSD-.patch
+
+# Match dark SSD outer border pixel to libadwaita.
+Patch71:       0071-compositor-Match-dark-SSD-outer-border-pixel-to-liba.patch
 
 BuildRequires: cvt
 BuildRequires: desktop-file-utils
@@ -359,6 +371,23 @@ xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --nu
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Sun Dec 20 2026 Cameron VanNatta <33290963+Noremacam@users.noreply.github.com> - 51.2-6.aurora
+- Match dark SSD outer border pixel to libadwaita (rgba(0,0,0,0.27)
+  instead of rgba(255,255,255,0.14)).
+
+* Sun Dec 20 2026 Cameron VanNatta <33290963+Noremacam@users.noreply.github.com> - 51.2-5.aurora
+- Add libadwaita-style 9-slice drop shadows to floating Wayland SSD
+  windows (ambient + contact shadow, lighter in backdrop/light mode).
+
+* Sun Dec 20 2026 Cameron VanNatta <33290963+Noremacam@users.noreply.github.com> - 51.2-4.aurora
+- Round top corners of floating Wayland SSD titlebars (12 px radius,
+  4x4 supersampled corner textures) while keeping maximized and tiled
+  windows square.
+
+* Sun Dec 20 2026 Cameron VanNatta <33290963+Noremacam@users.noreply.github.com> - 51.2-3.aurora
+- Follow org.gnome.desktop.interface color-scheme in MetaWindowDecoration
+  so Wayland server-side titlebars switch live between light and dark mode.
+
 * Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 51.2-2.aurora
 - Keep Ambient White Point redraws out of the VRR cursor timing history.
 

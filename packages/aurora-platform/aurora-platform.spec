@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 90%{?dist}
+Release: 92%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -491,6 +491,16 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-92
+- aurora-gnome-topbar: load the extension in GNOME Initial Setup (session
+  mode initial-setup) too. It is the first screen of a new install and its
+  top bar ran without the notch split and corner inset.
+
+* Tue Dec 22 2026 DjDeveloperr <hey@djdev.me> - 44-91
+- Stop arming wake-on-anything WoWLAN in aurora-wake-for-network for Wi-Fi
+  drivers without magic-packet support (fixes immediate s2idle wakeups on AC
+  with Apple Centauri N1), and disarm any stale any trigger left armed.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-90
 - aurora-gnome-topbar: don't wait forever when a user's monitors.xml is a
   named pipe, which could keep the login screen from starting.

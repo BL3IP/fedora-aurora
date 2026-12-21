@@ -186,6 +186,26 @@ jobs:
           sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
           df -h "$RUNNER_TEMP"
           test "$(df --output=avail -B1 "$RUNNER_TEMP" | tail -1)" -ge 21474836480
+      # aurora-silicon/mesa builds the extension once for every distribution.
+      # Without a verified payload the package builds it from source.
+      - name: Fetch the shared Flatpak GL build
+        if: matrix.package == 'aurora-flatpak-gl'
+        timeout-minutes: 60
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
+        run: |
+          set -euo pipefail
+          pins=$(python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, 'scripts')
+          import fedoralib
+          sources = fedoralib.sources('.', int(os.environ['RELEASE']))
+          print(sources['mesa-aurora']['commit'], sources['libva-v4l2-request-avd']['commit'])
+          PY
+          )
+          read -r mesa libva <<< "$pins"
+          python3 scripts/fetch-flatpak-gl.py "$mesa" out/flatpak-gl-shared.tar --libva "$libva"
       - name: Build Fedora ${{ matrix.release }} RPMs natively
         env:
           RPM_PRODUCER: ${{ matrix.producer }}
@@ -219,7 +239,9 @@ jobs:
             registry.fedoraproject.org/fedora:${{ matrix.release }} bash -euo pipefail -c '
               dnf install -y rpm-build dnf5-plugins python3 git tar gzip coreutils findutils
               if [[ -n ${CCACHE_DIR:-} ]]; then dnf install -y ccache; fi
-              if [[ $1 == aurora-flatpak-gl ]]; then
+              if [[ $1 == aurora-flatpak-gl && -f out/flatpak-gl-shared.tar ]]; then
+                export AURORA_FLATPAK_GL_REPO_TAR=/src/out/flatpak-gl-shared.tar
+              elif [[ $1 == aurora-flatpak-gl ]]; then
                 dnf install -y flatpak flatpak-builder ostree
                 useradd -m glbuilder
                 mkdir -p /src/out/flatpak-gl

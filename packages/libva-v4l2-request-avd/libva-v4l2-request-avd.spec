@@ -1,7 +1,7 @@
-%global commit 961df5dfeb9ebd7756106eb42edd12ebd584a5a2
+%global commit 50a08c741eb22a7cc155b65d0c06b017fa70e506
 Name: libva-v4l2-request-avd
 Version: 1.3.r11
-Release: 7%{?dist}.aurora
+Release: 8%{?dist}.aurora
 Summary: VA-API driver for the AVD V4L2 Request decoder and AVE V4L2 M2M encoder
 License: GPL-3.0-or-later
 URL: https://github.com/aurora-silicon/libva-v4l2_request
@@ -64,6 +64,9 @@ install -Dm644 %{SOURCE2} %{buildroot}%{_sysconfdir}/profile.d/aurora-vaapi.sh
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-vaapi.sh
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.3.r11-8
+- Refresh AV1 film grain handling, multi-plane encoding and bitrate updates.
+
 * Tue Dec 15 2026 Dj <dj@aurorasilicon.org> - 1.3.r11-7
 - Install aurora-agx_drv_video.so alias so libva auto-discovers AVD VA-API on
   drm/aurora kernels (driver name "aurora-agx") without LIBVA_DRIVER_NAME.

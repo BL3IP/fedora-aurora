@@ -132,6 +132,50 @@ class SpecTests(unittest.TestCase):
         for spec in (d / 'aurora-release.spec', d / 'f45' / 'aurora-release.spec'):
             with self.subTest(spec=str(spec.relative_to(ROOT))):
                 self.assertRegex(spec.read_text(), r'(?m)^Conflicts: fedora-asahi-remix-release-identity$')
+    def test_release_gives_desktops_fedoras_firewalld_defaults(self):
+        # firewalld picks its desktop configuration from VARIANT_ID, which is
+        # aurora here; in the public zone AirPlay receivers cannot reach us.
+        d = ROOT / 'packages' / 'aurora-release'
+        for spec in (d / 'aurora-release.spec', d / 'f45' / 'aurora-release.spec'):
+            with self.subTest(spec=str(spec.relative_to(ROOT))):
+                self.assertRegex(spec.read_text(), r'(?m)^%posttrans\n%\{_libexecdir\}/aurora-release/firewalld-desktop-defaults \|\| :$')
+        standard, workstation = 'firewalld-standard.conf', 'firewalld-workstation.conf'
+        cases = (  # default target, firewalld.conf before, after
+            ('graphical.target', standard, workstation),
+            ('graphical.target', None, workstation),
+            ('graphical.target', 'firewalld-server.conf', 'firewalld-server.conf'),
+            ('graphical.target', 'a local file', 'a local file'),
+            ('graphical.target', 'edited', standard),  # another zone set behind the link
+            ('multi-user.target', standard, standard))
+        for target, before, after in cases:
+            with self.subTest(target=target, before=before), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                etc, actions, rules, commands = (root / n for n in ('etc/firewalld', 'actions', 'rules.d', 'bin'))
+                for directory in (etc, actions, rules, commands):
+                    directory.mkdir(parents=True)
+                for name in (standard, workstation, 'firewalld-server.conf'):
+                    (etc / name).write_text('DefaultZone=drop\n' if before == 'edited' else 'DefaultZone=public\n')
+                prefix = 'org.fedoraproject.FirewallD1'
+                for path in (actions / f'{prefix}.desktop.policy.choice', actions / f'{prefix}.server.policy.choice',
+                             rules / f'{prefix}.desktop.rules.choice'):
+                    path.write_text('')
+                (actions / f'{prefix}.policy').symlink_to(f'{prefix}.server.policy.choice')
+                conf = etc / 'firewalld.conf'
+                if before == 'a local file':
+                    conf.write_text(before)
+                elif before:
+                    conf.symlink_to(standard if before == 'edited' else before)
+                (commands / 'systemctl').write_text(f'#!/bin/sh\n[ "$1" = get-default ] && echo {target}\n')
+                (commands / 'systemctl').chmod(0o755)
+                script = (d / 'firewalld-desktop-defaults').read_text()
+                for real, fake in (('/etc/firewalld', etc), ('/usr/share/polkit-1/actions', actions),
+                                   ('/usr/share/polkit-1/rules.d', rules)):
+                    script = script.replace(real, str(fake))
+                subprocess.run(['sh', '-c', script], check=True,
+                               env={**os.environ, 'PATH': f'{commands}:{os.environ["PATH"]}'})
+                self.assertEqual(os.readlink(conf) if conf.is_symlink() else conf.read_text(), after)
+                self.assertEqual(os.readlink(actions / f'{prefix}.policy') == f'{prefix}.desktop.policy.choice',
+                                 after == workstation)
     def test_release_presets_sshd_off_ahead_of_fedora_default(self):
         # Fedora's 90-default.preset enables sshd.service; the desktop
         # identities that turned it off are replaced by aurora-release.

@@ -1,6 +1,6 @@
 Name: aurora-release
 Version: 44
-Release:        13%{?dist}
+Release:        14%{?dist}
 Summary: Aurora Fedora Remix release identity
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -39,6 +39,7 @@ Source110: nm-dispatcher-persist.conf
 Source111: plasma-setup-xdg-autostart.conf
 Source112: rsyslog-ordering.conf
 Source113: binfmt-eager-mount.conf
+Source114: firewalld-desktop-defaults
 
 %description
 Aurora Fedora Remix release identity.
@@ -86,6 +87,14 @@ install -Dm644 %{SOURCE110} %{buildroot}%{_unitdir}/NetworkManager-dispatcher.se
 install -Dm644 %{SOURCE111} %{buildroot}%{_tmpfilesdir}/plasma-setup-xdg-autostart.conf
 install -Dm644 %{SOURCE112} %{buildroot}%{_unitdir}/rsyslog.service.d/50-aurora-ordering.conf
 install -Dm644 %{SOURCE113} %{buildroot}%{_unitdir}/systemd-binfmt.service.d/50-aurora-eager-mount.conf
+install -Dm755 %{SOURCE114} %{buildroot}%{_libexecdir}/aurora-release/firewalld-desktop-defaults
+
+# Fedora's firewalld picks the desktop configuration (FedoraWorkstation zone,
+# desktop polkit policy) from VARIANT_ID, which Aurora's identity does not
+# match; make the same choice for graphical systems. Runs on every update so
+# installed systems get it too; a local firewalld.conf is left alone.
+%posttrans
+%{_libexecdir}/aurora-release/firewalld-desktop-defaults || :
 
 
 %files
@@ -100,6 +109,8 @@ install -Dm644 %{SOURCE113} %{buildroot}%{_unitdir}/systemd-binfmt.service.d/50-
 /etc/redhat-release
 /etc/system-release
 /etc/system-release-cpe
+%dir %{_libexecdir}/aurora-release
+%{_libexecdir}/aurora-release/firewalld-desktop-defaults
 
 %files -n aurora-system-fixes
 %dir %{_unitdir}/malcontent-*.service.d
@@ -115,6 +126,13 @@ install -Dm644 %{SOURCE113} %{buildroot}%{_unitdir}/systemd-binfmt.service.d/50-
 %{_unitdir}/systemd-binfmt.service.d/50-aurora-eager-mount.conf
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-14
+- Give graphical systems Fedora's desktop firewalld defaults (FedoraWorkstation
+  zone, desktop polkit policy). firewalld chose them from VARIANT_ID, which is
+  aurora here, so Aurora desktops got the public zone and AirPlay speakers
+  could not reach the sender's timing port and never played. A local
+  firewalld.conf is kept; minimal systems keep the standard configuration.
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-13
 - Conflict with Fedora Asahi Remix's release identity packages, which own
   /usr/lib/os-release; upgrading Fedora Asahi Remix to Aurora failed in rpm

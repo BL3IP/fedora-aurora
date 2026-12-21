@@ -1,0 +1,53 @@
+#!/bin/sh
+# Give a graphical Aurora system the firewalld defaults that Fedora's desktop
+# editions get.
+#
+# firewalld's %posttrans picks its configuration and polkit policy from
+# VARIANT_ID in os-release: Fedora Workstation and KDE (workstation, kde,
+# silverblue, kinoite) get firewalld-workstation.conf, whose default zone
+# FedoraWorkstation admits unsolicited traffic to ports 1025-65535, and the
+# desktop polkit policy. Aurora's one release identity has VARIANT_ID=aurora,
+# so every Aurora image got the standard configuration instead: the public
+# zone (ssh, mdns, dhcpv6-client only) and the server policy. That drops what
+# desktop features need to receive, such as an AirPlay receiver's timing
+# requests to the sender's UDP ports 6001/6002, so AirPlay speakers never
+# start playing.
+#
+# Only firewalld's own untouched choice is replaced: a firewalld.conf that is
+# a real file (firewall-cmd --set-default-zone writes one), points elsewhere or
+# names another zone is a local choice and stays. Systems that do
+# not boot to graphical.target (the minimal image) keep the standard
+# configuration, as Fedora Server and minimal do.
+conf=/etc/firewalld/firewalld.conf
+actions=/usr/share/polkit-1/actions
+rules=/usr/share/polkit-1/rules.d
+
+[ "$(systemctl get-default 2>/dev/null)" = graphical.target ] || exit 0
+[ -e /etc/firewalld/firewalld-workstation.conf ] || exit 0
+
+if [ -L "$conf" ]; then
+    [ "$(readlink "$conf")" = firewalld-standard.conf ] || exit 0
+    # an administrator may have edited the file behind the link
+    grep -qx 'DefaultZone=public' "$conf" || exit 0
+elif [ -e "$conf" ]; then
+    exit 0
+fi
+ln -sfn firewalld-workstation.conf "$conf" || exit 0
+
+policy="$actions/org.fedoraproject.FirewallD1.policy"
+if [ -e "$actions/org.fedoraproject.FirewallD1.desktop.policy.choice" ] &&
+   { [ ! -e "$policy" ] ||
+     [ "$(readlink "$policy")" = org.fedoraproject.FirewallD1.server.policy.choice ]; }; then
+    ln -sfn org.fedoraproject.FirewallD1.desktop.policy.choice "$policy"
+    if [ -e "$rules/org.fedoraproject.FirewallD1.desktop.rules.choice" ]; then
+        ln -sfn org.fedoraproject.FirewallD1.desktop.rules.choice \
+            "$rules/org.fedoraproject.FirewallD1.rules"
+    fi
+fi
+
+# A running firewalld moves the interfaces it put in the old default zone to
+# the new one on reload.
+if systemctl -q is-active firewalld.service 2>/dev/null; then
+    firewall-cmd --reload >/dev/null 2>&1 || :
+fi
+exit 0

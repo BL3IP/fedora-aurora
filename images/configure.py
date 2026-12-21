@@ -338,6 +338,17 @@ if [[ "$(systemctl get-default)" != @DEFAULT_TARGET@ ]]; then
     echo 'The image must boot to @DEFAULT_TARGET@' >&2
     exit 1
 fi
+# The default target is set only now, after aurora-release's %posttrans ran,
+# so give a desktop image Fedora's desktop firewalld defaults here
+# (FedoraWorkstation zone: AirPlay, DLNA and other desktop features receive).
+if [[ -e /etc/firewalld/firewalld-workstation.conf ]]; then
+    /usr/libexec/aurora-release/firewalld-desktop-defaults
+    if [[ "$(systemctl get-default)" == graphical.target &&
+          "$(readlink /etc/firewalld/firewalld.conf)" != firewalld-workstation.conf ]]; then
+        echo 'Desktop images must use the FedoraWorkstation firewalld zone' >&2
+        exit 1
+    fi
+fi
 if [[ -e /etc/xdg/autostart/imsettings-start.desktop ]]; then
     echo 'imsettings would fail to start on every login' >&2
     exit 1

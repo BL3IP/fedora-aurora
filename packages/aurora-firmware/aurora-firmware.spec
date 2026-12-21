@@ -1,6 +1,6 @@
 Name: aurora-firmware
 Version: 44
-Release: 10%{?dist}
+Release: 11%{?dist}
 Summary: Aurora device firmware and peripheral ordering
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -49,6 +49,11 @@ install -Dm644 %{_sourcedir}/90-aurora-peripherals.preset %{buildroot}/usr/lib/s
 /usr/lib/systemd/system-preset/90-aurora-peripherals.preset
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-11
+- Load the AOP driver after root firmware extraction even when the Neo's light
+  sensor calibration is missing: its speakers, headphone jack and microphone
+  need it.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-10
 - Accept MT7932 27.2 (26B123) Bluetooth B1 firmware and stable unversioned
   bt-{b0,b1}.bin / bt-ptb.ptx aliases in peripheral admission.

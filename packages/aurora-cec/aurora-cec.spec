@@ -1,8 +1,8 @@
-%global commit 0d7bb188f8818ce4d53e786d2b58d196804aa431
+%global commit 3ef4cd0df1703c17966f24f92a19431f85c492e9
 
 Name: aurora-cec
 Version: 0.1.13
-Release: 3%{?dist}
+Release: 4%{?dist}
 Summary: HDMI-CEC TV power, input switch, and volume control for the built-in HDMI port
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -53,6 +53,9 @@ EOF
 %{_datadir}/doc/aurora-cec/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-4
+- Refresh the aurora-platform source to 3ef4cd0df170. The CEC files are unchanged.
+
 * Wed Dec 16 2026 Aurora Silicon <hey@djdev.me> - 0.1.13-3
 - Follow aurora-firstboot to aurora-platform 0d7bb188f881.
 

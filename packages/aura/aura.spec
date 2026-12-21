@@ -1,9 +1,9 @@
 %global debug_package %{nil}
-%global commit 11f47bfdc777da4dbbc44524ffe83883099c4c5e
-# Stage 2 is b23 plus Patch0. aura commit b63959a9fb6a (branch pkg/1.0.0b23-j614s-isp)
-# is that exact tree, so use the label aura's version.sh gives it. Installed
-# update-aura versions can order it; they cannot order a +suffix.
-%global release_tag v1.0.0b23-1-gb63959a9
+%global commit 0941b16483614897eaa40525ea19d15421e9be48
+# Stage 2 is b23.1 plus Patch0. aura commit 839d69868f6d (branch pkg/1.0.0b23.1-j614s-isp,
+# b23.1 + a cherry-pick of b63959a9) is that exact tree, so use its describe label.
+# Installed update-aura versions can order it; they cannot order a +suffix.
+%global release_tag v1.0.0b23.1-1-g839d6986
 # Isolate the Stage 1 build and its tools even when the release pins match.
 %global stage1_commit 11f47bfdc777da4dbbc44524ffe83883099c4c5e
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
@@ -11,8 +11,8 @@
 # CONFIG_ARM64_CTXR_EXECMEM, which kernel-aurora-core provides as aurora-ctxr-execmem.
 %global monitor_free 1
 Name: aura
-Version: 1.0.0~b23
-Release: 4%{?dist}
+Version: 1.0.0~b23.1
+Release: 1%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
@@ -43,7 +43,7 @@ Requires: aurora-ctxr-execmem
 Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -p1 -n aura-11f47bfdc777da4dbbc44524ffe83883099c4c5e
+%autosetup -p1 -n aura-0941b16483614897eaa40525ea19d15421e9be48
 mkdir -p ../stage1-src
 tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
 rm -rf ../stage1-release
@@ -117,6 +117,13 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 %{_datadir}/aura/
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b23.1-1
+- Build Stage 2 from v1.0.0b23.1 (0941b164): v1.0.0b23 plus the ASCWrap-v8 SEP
+  mailbox nodes (aura#944, #945) and a bounded proxy wait after a failed T8152
+  trial (aura#993). Patch0 (J614s ISP handoff) still applies; label Stage 2
+  1.0.0b23.1-1-g839d6986, the aura commit of b23.1 plus that patch. Stage 1, its tools
+  and the published Stage 1 binaries stay at v1.0.0b23 (11f47bfd).
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b23-4
 - Label Stage 2 1.0.0b23-1-gb63959a9 instead of 1.0.0b23-dirty. It is b23 plus
   the J614s camera patch (#948); the code is unchanged.

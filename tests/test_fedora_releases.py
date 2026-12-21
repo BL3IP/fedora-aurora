@@ -9,6 +9,7 @@ import os
 import re
 import tarfile
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -121,6 +122,8 @@ def pages_fixture(site):
             target = destination / f'{release}/{channel}/aarch64'
             target.mkdir(parents=True)
             (target / 'repomd.fixture').write_text(tag)
+            (target / 'repodata').mkdir()
+            (target / 'repodata/repomd.xml').write_text('<repomd/>')
             return 'verified'
 
         output = io.StringIO()
@@ -308,6 +311,8 @@ class ReleaseTests(unittest.TestCase):
                     target = destination / f'{release}/{channel}/aarch64'
                     target.mkdir(parents=True)
                     (target / 'repomd.fixture').write_text(tag)
+                    (target / 'repodata').mkdir()
+                    (target / 'repodata/repomd.xml').write_text('<repomd/>')
                     return 'verified'
 
                 with patch.object(site.lib, 'load_channels', return_value=state), \
@@ -325,6 +330,46 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(result['channels']['stable'], state['channels']['stable'])
         with self.assertRaises(ValueError):
             site.channel_key('stable', 45)
+
+    def test_a_withdrawn_previous_snapshot_does_not_block_its_replacement(self):
+        site = module('channel-site')
+        state = updatelib.record_channel(updatelib.empty_channels('aurora-silicon/fedora-aurora'), 'testing',
+                                         {'tag': 'testing-old.1'})
+
+        def assemble(root, error):
+            args = SimpleNamespace(repository=state['repository'], fedora_release=44, channel='testing',
+                                   tag='testing-new.1', min_soak_hours=0, site=str(root / 'site'),
+                                   work=str(root / 'work'), state_out=str(root / 'state'),
+                                   site_url='https://example.invalid', allow_downgrade=False)
+
+            def fetch(repository, tag, channel, destination, work, home, fingerprint, release=44):
+                if tag == 'testing-old.1':
+                    raise error
+                target = destination / f'{release}/{channel}/aarch64'
+                (target / 'repodata').mkdir(parents=True)
+                (target / 'repodata/repomd.xml').write_text('<repomd/>')
+                return 'verified'
+
+            output = io.StringIO()
+            with patch.object(site.lib, 'load_channels', return_value=state), \
+                 patch.object(site, 'keyring', return_value=(root, 'fingerprint')), \
+                 patch.object(site, 'fetch_snapshot', side_effect=fetch), \
+                 patch.object(site, 'live_repository', return_value=None), \
+                 patch.object(site.lib, 'gh_api', return_value={'target_commitish': 'main', 'created_at': 'fixture'}), \
+                 contextlib.redirect_stdout(output):
+                site.assemble(args)
+            return output.getvalue()
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            printed = assemble(root, RuntimeError('gh release download testing-old.1 failed: release not found'))
+            self.assertIn('::warning::testing-old.1 could not be downloaded', printed)
+            self.assertTrue((root / 'site/44/testing/aarch64/repodata/repomd.xml').is_file())
+            self.assertEqual(json.loads((root / 'state').read_text())['channels']['testing']['tag'], 'testing-new.1')
+        for error in (ValueError('metadata is not signed'), subprocess.CalledProcessError(2, ['gpg'])):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as temporary, \
+                    self.assertRaises(type(error)):
+                assemble(Path(temporary), error)
 
     def test_f45_history_does_not_evict_the_f44_promotion_history(self):
         state = updatelib.empty_channels('aurora-silicon/fedora-aurora')

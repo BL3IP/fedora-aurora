@@ -170,6 +170,27 @@ def fetch_snapshot(repository, tag, channel, site, work, home, fingerprint, fedo
     return provenance
 
 
+def keep_previous_metadata(previous, target):
+    """Add the metadata files that previous's repomd.xml lists to target; return the names added.
+
+    Public caches serve repomd.xml for up to ten minutes after a deployment.
+    Without these files a client that gets the old index finds nothing behind
+    it, and dnf fails. The names carry the checksum, so nothing is replaced.
+    """
+    kept = []
+    for data in ET.parse(previous / 'repodata/repomd.xml').getroot().findall(f'{REPOMD_NS}data'):
+        href = data.find(f'{REPOMD_NS}location').get('href')
+        checksum = data.find(f'{REPOMD_NS}checksum').text.strip()
+        if not re.fullmatch(rf'repodata/{re.escape(checksum)}-[A-Za-z0-9_.-]+', href):
+            raise ValueError(f'{href}: the previous metadata is not named by its checksum')
+        if hashlib.sha256((previous / href).read_bytes()).hexdigest() != checksum:
+            raise ValueError(f'{href} does not match the previous repomd.xml')
+        if not (target / href).exists():
+            shutil.copyfile(previous / href, target / href)
+            kept.append(href)
+    return kept
+
+
 def verified_edge_sources(work, fedora):
     path = work / f'{fedora}-edge-download/edge-sources.json'
     sources = json.loads(path.read_text())
@@ -233,6 +254,19 @@ def assemble(args, *, auto_deploy_packages=None):
     for slot, (fedora, channel) in SLOTS.items():
         if target[slot]:
             provenance[slot] = fetch_snapshot(repository, target[slot], channel, site, work, home, fingerprint, fedora)
+    kept = []
+    if current[key] and current[key] != tag:
+        earlier = work / 'previous'
+        served_path = f'{args.fedora_release}/{args.channel}/aarch64'
+        try:
+            fetch_snapshot(repository, current[key], args.channel, earlier / 'site', earlier, home, fingerprint,
+                           args.fedora_release)
+        except RuntimeError as error:
+            # Only a failed download raises this. A withdrawn snapshot must not
+            # block its replacement; a bad signature or checksum still does.
+            print(f'::warning::{current[key]} could not be downloaded, so its metadata files are not kept: {error}')
+        else:
+            kept = keep_previous_metadata(earlier / 'site' / served_path, site / served_path)
     if args.channel == 'edge':
         record = json.loads(Path(args.edge_train).read_text())
         named = ((record.get('distributions') or {}).get('fedora') or {}).get('snapshot')
@@ -286,6 +320,8 @@ def assemble(args, *, auto_deploy_packages=None):
     Path(args.state_out).write_text(json.dumps(new_state, indent=2) + '\n')
     lines = [f'## {key}: {current[key] or "(none)"} -> {tag}', '']
     lines += [f'- {c}: `{target[c]}` (attestation: {provenance[c]})' for c in SLOTS if target[c]]
+    if kept:
+        lines += [f'- {len(kept)} metadata files of {current[key]} stay available for caches']
     lines += ['', '```', report.strip() or 'no live repository to compare', '```']
     print('\n'.join(lines))
 

@@ -93,5 +93,41 @@ class Served(unittest.TestCase):
             site_module.served(self.work / 'nothing', URL, wait=0)
 
 
+
+class KeepPrevious(unittest.TestCase):
+    """A cache may serve the old index after a deployment; what it lists must still be there."""
+
+    def setUp(self):
+        self.work = Path(tempfile.mkdtemp(prefix='aurora-previous-'))
+        self.addCleanup(shutil.rmtree, self.work, ignore_errors=True)
+        for name in ('old', 'new'):
+            repodata(self.work, name, name)
+        self.old, self.new = self.work / 'old', self.work / 'new'
+
+    def test_the_old_index_still_finds_its_files_and_the_new_metadata_is_unchanged(self):
+        before = {path.name: path.read_bytes() for path in (self.new / 'repodata').iterdir()}
+        kept = site_module.keep_previous_metadata(self.old, self.new)
+        listed = [path for path in (self.old / 'repodata').iterdir() if 'primary' in path.name]
+        self.assertEqual(kept, [f'repodata/{path.name}' for path in listed])
+        after = {path.name: path.read_bytes() for path in (self.new / 'repodata').iterdir()}
+        self.assertEqual(after, {**before, listed[0].name: listed[0].read_bytes()})
+
+    def test_the_same_snapshot_adds_nothing(self):
+        shutil.copytree(self.old, self.work / 'same')
+        self.assertEqual(site_module.keep_previous_metadata(self.old, self.work / 'same'), [])
+
+    def test_changed_or_oddly_named_files_are_refused(self):
+        primary = next(path for path in (self.old / 'repodata').iterdir() if 'primary' in path.name)
+        content = primary.read_bytes()
+        primary.write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            site_module.keep_previous_metadata(self.old, self.new)
+        primary.write_bytes(content)
+        index = self.old / 'repodata/repomd.xml'
+        index.write_text(index.read_text().replace(f'repodata/{primary.name}', 'repodata/repomd.xml.asc'))
+        with self.assertRaisesRegex(ValueError, 'not named by its checksum'):
+            site_module.keep_previous_metadata(self.old, self.new)
+
+
 if __name__ == '__main__':
     unittest.main()

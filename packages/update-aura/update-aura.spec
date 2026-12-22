@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 31%{?dist}.aurora
+Release: 33%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -204,6 +204,9 @@ if [ -d /run/systemd/system ]; then
     systemctl --no-block start aurora-kernel-install-repair.service || :
 else
     %{_libexecdir}/aurora/kernel-install-repair || :
+    # An image build. The Mac that boots it gets another machine ID, so the
+    # boot entries are due for a check there.
+    touch /var/lib/update-aura/repair-pending || :
 fi
 if [ -r %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh ]; then
     (AURORA_OFFER_FORCE=1 . %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh) || :
@@ -249,6 +252,11 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Tue Dec 22 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 20261124-33
+- kernel-install-repair: give the image kernel's boot entry this Mac's machine
+  ID on first boot and on existing installs, so GRUB lists kernels newest
+  first and a removed kernel takes its entry with it (#1049).
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-31
 - kernel-install-repair: take a kernel's name from its vmlinuz path instead of
   the package version, so it also finds the kernel that is built once for

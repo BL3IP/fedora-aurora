@@ -48,8 +48,8 @@ class UniversalKernelConfig(unittest.TestCase):
         # Fedora's kernel and aurora_defconfig enable these; validate-config.py
         # then fails the build if Kconfig drops one.
         fragment = (KERNEL / 'fedora.config').read_text().splitlines()
-        for option in ('RANDOMIZE_BASE', 'LRU_GEN', 'LRU_GEN_ENABLED', 'SCHED_CLASS_EXT',
-                       'CRASH_DUMP', 'LIVEPATCH', 'FS_VERITY', 'MEMORY_FAILURE',
+        for option in ('RANDOMIZE_BASE', 'ARM64_E0PD', 'LRU_GEN', 'LRU_GEN_ENABLED',
+                       'SCHED_CLASS_EXT', 'CRASH_DUMP', 'LIVEPATCH', 'FS_VERITY', 'MEMORY_FAILURE',
                        'XDP_SOCKETS', 'BLK_CGROUP_IOLATENCY', 'HARDENED_USERCOPY'):
             with self.subTest(option=option):
                 self.assertIn(f'CONFIG_{option}=y', fragment)

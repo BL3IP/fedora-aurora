@@ -1,4 +1,4 @@
-%global commit 94f58732cb79117754645fb77f3030b9629fbf6b
+%global commit 461837dc60917e21843ca9e27cdceb3bd1bb6315
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 85%{?dist}.aurora
+Release: 87%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,11 +249,17 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
-* Tue Dec 22 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-85.aurora
+* Tue Dec 22 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-87.aurora
 - Enable KASLR, MGLRU, sched_ext, crash dumps, livepatch, fs-verity,
   memory-failure handling, AF_XDP, I/O latency cgroups and hardened usercopy
   in fedora.config, matching Fedora's kernel and aurora_defconfig.
-  validate-config.py now fails the build if Kconfig drops any of them.
+  validate-config.py now fails the build if Kconfig drops any of them, or
+  E0PD, which keeps KASLR from turning page table isolation on.
+
+* Tue Dec 22 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-86.aurora
+- Pin linux at 461837dc6091. 14- and 16-inch MacBook Pro with M4 Pro: the
+  Mac goes into deep sleep with the lid closed or when told to sleep. A
+  USB-C hub or monitor no longer keeps it from going to sleep.
 
 * Tue Dec 22 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-84.aurora
 - Pin linux at 94f58732cb79. MacBook Pro, Mac mini, Mac Studio and Mac

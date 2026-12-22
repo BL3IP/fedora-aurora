@@ -4,6 +4,9 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import shutil
+import subprocess
+import tarfile
 import unittest
 from unittest.mock import patch
 
@@ -495,3 +498,44 @@ class SignatureTests(unittest.TestCase):
         output = '    Header OpenPGP V4 EdDSA/SHA512 signature, key fingerprint: abc: OK\n'
         with patch.object(assembly.subprocess, 'check_output', return_value=output):
             assembly.verify_signature(Path('package.rpm'), Path('keydb'))
+
+class FlatpakRepoIdentityTests(unittest.TestCase):
+    """The same extension built twice differs only by the build date in its manifest."""
+    REF = 'runtime/org.freedesktop.Platform.GL.aurora/aarch64/26.08'
+
+    def repository(self, date, driver=b'driver', name='libvulkan_aurora.so', branch='26.08'):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        files = root / 'tree/files'
+        files.mkdir(parents=True)
+        (files / name).write_bytes(driver)
+        (files / 'manifest.json').write_text(json.dumps({'branch': branch, 'source-date-epoch': date}))
+        subprocess.run(['ostree', f'--repo={root}/repo', 'init', '--mode=archive'], check=True, capture_output=True)
+        subprocess.run(['ostree', f'--repo={root}/repo', 'commit', '-b', self.REF, '--owner-uid=0', '--owner-gid=0',
+                        '--no-xattrs', f'--timestamp=@{date}', str(root / 'tree')], check=True, capture_output=True)
+        with tarfile.open(root / 'repo.tar', 'w') as tar:
+            tar.add(root / 'repo', 'repo')
+        return root / 'repo.tar'
+
+    @unittest.skipUnless(shutil.which('ostree'), 'needs ostree')
+    def test_only_the_build_date_is_left_out(self):
+        identity = assembly.flatpak_repo_identity(self.repository(1797907909))
+        self.assertRegex(identity, '^[0-9a-f]{64}$')
+        self.assertEqual(assembly.flatpak_repo_identity(self.repository(1797951822)), identity)
+        for change in ({'driver': b'drives'}, {'name': 'libvulkan_other.so'}, {'branch': '25.08'}):
+            with self.subTest(change=change):
+                self.assertNotEqual(assembly.flatpak_repo_identity(self.repository(1797951822, **change)), identity)
+
+    def test_an_unreadable_repository_has_no_identity(self):
+        # The caller then compares the archive's own checksum, as for any other source file.
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / 'repo.tar'
+            archive.write_bytes(b'not a tar')
+            self.assertIsNone(assembly.flatpak_repo_identity(archive))
+
+    def test_the_publisher_has_the_tools(self):
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/publish.yml').read_text()
+        install = workflow.split('scripts/assemble-repository.py', 1)[0].rsplit('dnf install', 1)[1]
+        self.assertIn(' cpio ostree ', install)
+

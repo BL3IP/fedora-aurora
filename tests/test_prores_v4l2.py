@@ -20,7 +20,7 @@ FFMPEG = ['0001-avcodec-v4l2_buffers-use-the-driver-s-strides-for-si.patch',
 
 class ProResV4l2Tests(unittest.TestCase):
     def test_ffmpeg_applies_the_patches_and_builds_the_codecs(self):
-        for fedora, release in ((44, '3'), (45, '4')):
+        for fedora, release in ((44, '3'), (45, '1')):
             files = fedoralib.recipe_files(ROOT, 'ffmpeg', fedora)
             spec = files['ffmpeg.spec'].read_text()
             with self.subTest(fedora=fedora):

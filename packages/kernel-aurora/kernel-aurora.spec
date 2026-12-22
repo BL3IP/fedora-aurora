@@ -1,4 +1,4 @@
-%global commit 461837dc60917e21843ca9e27cdceb3bd1bb6315
+%global commit ecade607cd56e743f4e6bb733fad46c7d9b37754
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 86%{?dist}.aurora
+Release: 87%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,6 +249,18 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-87.aurora
+- Pin linux at ecade607cd56. 80 fixes that Linux released for 7.3 up to
+  7.3.10, against data loss, crashes and security problems in file
+  systems, networking, Bluetooth and memory management. A Mac with a USB
+  disk in use now sleeps lightly instead of cutting the disk off. MacBook
+  Neo: Wi-Fi joins networks more reliably. M4 Macs and external monitors:
+  dark colours no longer turn black while the pointer is visible. M4 Pro
+  Macs no longer restart in deep sleep when the security chip driver is
+  missing. A crash in the graphics driver is fixed. The hardware video
+  decoder refuses broken H.264 and AV1 streams. Normal users can no longer
+  load BPF programs.
+
 * Tue Dec 22 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-86.aurora
 - Pin linux at 461837dc6091. 14- and 16-inch MacBook Pro with M4 Pro: the
   Mac goes into deep sleep with the lid closed or when told to sleep. A

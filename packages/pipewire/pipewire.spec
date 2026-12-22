@@ -74,7 +74,7 @@ Version:        %{majorversion}.%{minorversion}.%{microversion}
 # Fedora's release plus a suffix, so this sorts above the Fedora 1.6.12 build
 # it replaces (1.fc44 < 1.fc44.aurora1). Hold it with a versionlock: a newer
 # Fedora PipeWire would replace it and drop these patches.
-Release:        %{baserelease}%{?snapdate:.%{snapdate}git%{shortcommit}}%{?dist}.aurora2
+Release:        %{baserelease}%{?snapdate:.%{snapdate}git%{shortcommit}}%{?dist}.aurora3
 Vendor:         Aurora Silicon
 # PipeWire is generally MIT but includes plugins using libraries under other licenses.
 # See the module specific License for details.
@@ -153,6 +153,17 @@ Patch1015:      1015-filter-graph-let-a-volume-control-carry-the-mute-sof.patch
 Patch1016:      1016-impl-node-preserve-async-slot-parity-on-driver-change.patch
 # Let screen recorders try the next pipeline on a caps mismatch (#935).
 Patch1018:      1018-gst-report-incompatible-source-caps.patch
+# module-rtp: upstream 593bfe23 and 7d6224c6 (master only). 1.6 stamps the
+# packets of an AirPlay session minutes ahead of the start time it announced,
+# which a receiver may play late or not at all. Drop with the first release
+# that has them.
+Patch1019:      1019-module-rtp-fix-the-sender-timestamp-alignment.patch
+# raop-discover: a speaker is announced once per interface and IP protocol;
+# losing one of those entries removed its sink. To be sent upstream.
+Patch1020:      1020-module-raop-discover-keep-a-sink-while-any-mDNS-entr.patch
+# raop: retry a receiver that refuses this sender every 10 minutes, not every
+# minute (refines Patch1001, 1003 and 1004).
+Patch1021:      1021-module-raop-back-off-from-a-receiver-that-refuses-th.patch
 
 ## upstream patches
 
@@ -1011,6 +1022,14 @@ systemctl --no-reload preset --global pipewire.socket >/dev/null 2>&1 || :
 %{_datadir}/pipewire/pipewire.conf.d/50-raop.conf
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.6.12-1.aurora3
+- Stamp AirPlay packets with the start time the session announced, not minutes
+  after it (Patch1019, upstream backport)
+- Keep an AirPlay speaker while any network interface still announces it
+  (Patch1020)
+- Retry a receiver that refuses this computer every 10 minutes instead of every
+  minute, and name the one that wants a password (Patch1021)
+
 * Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 1.6.12-1.aurora2
 - Fail incompatible GStreamer source caps promptly during screencast fallback.
 

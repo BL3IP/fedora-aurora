@@ -258,14 +258,9 @@ def prepare(source, destination, profile, repository_url, key, fingerprint, lock
             node.set("from", "this://./repositories/aurora.xml")
     write_xml(tree, destination / "config.xml")
 
-    packages_by_component = PACKAGES.copy()
-    if lock["fedora_release"] == "45":
-        component = "components/desktop-environments.xml"
-        desktop_profile, desktop_packages = packages_by_component[component]
-        packages_by_component[component] = (desktop_profile, [*desktop_packages, "aurora-mpv-defaults"])
     additions = [
         *((name, selected_profile, packages, "package", False)
-          for name, (selected_profile, packages) in packages_by_component.items()),
+          for name, (selected_profile, packages) in PACKAGES.items()),
         *((name, selected_profile, packages, "package", True)
           for name, groups in PROFILE_PACKAGES.items()
           for selected_profile, packages in groups),
@@ -462,7 +457,7 @@ exit 0
                    "boot_manager": "grub2", "initramfs": "dracut"},
         "packages": {
             name: [*packages, *(pkg for _, extra in PROFILE_PACKAGES.get(name, []) for pkg in extra)]
-            for name, (_, packages) in packages_by_component.items()
+            for name, (_, packages) in PACKAGES.items()
         },
         "excluded_packages": {name: packages for name, (_, packages) in EXCLUDED.items()},
         "build_command": ["kiwi-ng", "--target-arch=aarch64", "--type=oem", f"--profile={PROFILES[profile]}",

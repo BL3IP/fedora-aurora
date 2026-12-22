@@ -248,7 +248,7 @@ jobs:
           check=(--old base-rpms --new complete-rpms)
           [[ $ALLOW_DOWNGRADE != true ]] || check+=(--allow-downgrade)
           if docker run --rm --env FEDORA_RELEASE -v "$PWD:/src" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
-              dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build python3 zstd >/dev/null
+              dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build python3 zstd cpio ostree >/dev/null
               python3 scripts/assemble-repository.py --fedora-release "$FEDORA_RELEASE" "$@" --candidates input-build/rpms --output complete-rpms \
                 --srpms-output complete-srpms --missing-output missing-packages.txt
             ' assemble "${options[@]}"; then

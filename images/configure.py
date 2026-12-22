@@ -145,6 +145,14 @@ def write_xml(tree, path):
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
+# KIWI writes its own dnf5 configuration and ignores the host's, so a mirror
+# that sends 1 kB/s would keep the build waiting. KIWI runs this script on the
+# file it writes for each Fedora repository; dnf5 then changes to another mirror.
+REPOSITORY_SPEED = "repository-speed.sh"
+REPOSITORY_SPEED_SCRIPT = """#!/bin/bash
+set -euo pipefail
+printf 'minrate=200k\\ntimeout=15\\n' >> "$1"
+"""
 EDGE_REPOSITORY_URL = "https://aurorasilicon.org/fedora-aurora/$releasever/edge/aarch64"
 
 
@@ -211,6 +219,7 @@ def prepare(source, destination, profile, repository_url, key, fingerprint, lock
     with fstab_script.open("a") as script:
         script.write(ESP_FSCK)
 
+    (destination / REPOSITORY_SPEED).write_text(REPOSITORY_SPEED_SCRIPT)
     # No Asahi kernel, bootloader or branding repository can replace Aurora RPMs.
     (destination / "repositories/asahi.xml").unlink()
     for path in destination.rglob("*.xml"):
@@ -232,6 +241,7 @@ def prepare(source, destination, profile, repository_url, key, fingerprint, lock
                     raise ValueError(f"upstream repository {parent.get('alias')} has no signing key; "
                                      "review the integration")
                 parent.set("package_gpgcheck", "true")
+                parent.set("customize", REPOSITORY_SPEED)
             for node in list(parent):
                 if node.tag == "package" and node.get("name") in REPLACED | set(STOCK_FIRMWARE):
                     parent.remove(node)

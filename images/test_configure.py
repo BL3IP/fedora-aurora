@@ -311,6 +311,8 @@ class ConfigureTests(unittest.TestCase):
         for alias, node in repositories.items():
             with self.subTest(alias=alias):
                 self.assertEqual(node.get("package_gpgcheck"), "true")
+                self.assertEqual(node.get("customize"),
+                                 None if alias == configure.BUILD_REPOSITORY_ALIAS else configure.REPOSITORY_SPEED)
                 self.assertIsNotNone(node.find("source/signing"))
         self.assertEqual(repositories["fedora"].find("source/signing").get("key"),
                          "file:///usr/share/distribution-gpg-keys/fedora/RPM-GPG-KEY-fedora-$releasever-primary")

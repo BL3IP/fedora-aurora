@@ -155,7 +155,8 @@ Patch1016:      1016-impl-node-preserve-async-slot-parity-on-driver-change.patch
 Patch1018:      1018-gst-report-incompatible-source-caps.patch
 # module-rtp: upstream 593bfe23 and 7d6224c6 (master only). 1.6 stamps the
 # packets of an AirPlay session minutes ahead of the start time it announced,
-# so the speaker stays silent. Drop with the first release that has them.
+# which a receiver may play late or not at all. Drop with the first release
+# that has them.
 Patch1019:      1019-module-rtp-fix-the-sender-timestamp-alignment.patch
 # raop-discover: a speaker is announced once per interface and IP protocol;
 # losing one of those entries removed its sink. To be sent upstream.
@@ -1022,9 +1023,8 @@ systemctl --no-reload preset --global pipewire.socket >/dev/null 2>&1 || :
 
 %changelog
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.6.12-1.aurora3
-- Stamp AirPlay packets with the start time the session announced, so speakers
-  no longer stay silent once audio has been running for a while (Patch1019,
-  upstream backport)
+- Stamp AirPlay packets with the start time the session announced, not minutes
+  after it (Patch1019, upstream backport)
 - Keep an AirPlay speaker while any network interface still announces it
   (Patch1020)
 - Retry a receiver that refuses this computer every 10 minutes instead of every

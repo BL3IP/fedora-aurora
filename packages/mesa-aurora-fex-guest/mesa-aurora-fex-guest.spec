@@ -10,9 +10,9 @@
 #            --define 'host_release 0.12.aurora.borealis.<12-hex>%%{?dist}' ...
 # Both lines provide mesa-dri-drivers and mesa-vulkan-drivers at their own
 # version-release, which is what this package requires.
-%{!?commit:%global commit 5670561c7f709cf58e34a267923aead85db3c018}
+%{!?commit:%global commit ede6b1ff5d1eeb4d61f5219af67cbf8d30f9dca9}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 16%{?dist}.aurora}
+%{!?host_release:%global host_release 17%{?dist}.aurora}
 %global debug_package %{nil}
 # Fedora's x86_64 build flags carry -m64 and would turn the i686 build into a
 # second x86_64 one; meson's release buildtype sets the optimisation instead.
@@ -237,6 +237,10 @@ fi
 %{_presetdir}/80-aurora-fex-mesa.preset
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-17
+- Pin Mesa at ede6b1ff5d1e. 3D games: cut-out textures such as leaves
+  and fences no longer show wrong colours in the gaps.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-16
 - Ship the builder's x86 expat in the FEX guest layer: x86 OpenGL failed
   to load on images with an older expat (LIBEXPAT_2.9.0 missing).

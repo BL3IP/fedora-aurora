@@ -29,6 +29,10 @@ class HardwareMuxTests(unittest.TestCase):
                 self.assertNotIn('ffmpeg-upstream-empty-flush.patch', spec)
             for name in shared:
                 with self.subTest(release=release, patch=name):
+                    # FFmpeg 8.1.4 includes this fix, so Fedora 44 must not apply it again.
+                    if release == 44 and name == 'ffmpeg-upstream-empty-flush.patch':
+                        self.assertNotIn(name, spec)
+                        continue
                     self.assertEqual(files[name], ROOT / 'packages' / 'ffmpeg' / name)
                     numbers = re.findall(rf'(?m)^Source(\d+):\s+{re.escape(name)}$', spec)
                     self.assertEqual(len(numbers), 1)

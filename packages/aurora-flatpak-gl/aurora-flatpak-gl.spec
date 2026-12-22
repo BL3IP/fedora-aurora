@@ -17,9 +17,9 @@
 #
 # Source10 is mandatory. scripts/build-rpm builds it for both supported
 # runtimes (or consumes AURORA_FLATPAK_GL_REPO_TAR). Never publish settings alone.
-%{!?commit:%global commit 5670561c7f709cf58e34a267923aead85db3c018}
+%{!?commit:%global commit ede6b1ff5d1eeb4d61f5219af67cbf8d30f9dca9}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 16%{?dist}.aurora}
+%{!?host_release:%global host_release 17%{?dist}.aurora}
 %global shortcommit %{sub %{commit} 1 12}
 %global debug_package %{nil}
 %global __requires_exclude_from ^%{_datadir}/aurora-flatpak-gl/
@@ -104,6 +104,10 @@ fi
 %{_datadir}/aurora-flatpak-gl/
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-17
+- Pin Mesa at ede6b1ff5d1e. 3D games: cut-out textures such as leaves
+  and fences no longer show wrong colours in the gaps.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-16
 - Rebuild in step with mesa-aurora-fex-guest (x86 expat fix).
 

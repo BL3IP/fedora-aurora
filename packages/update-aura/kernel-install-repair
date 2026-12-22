@@ -63,7 +63,8 @@ is_machine_id() {
 
 # Point GRUB's saved default and one-shot entry from entry $1 to entry $2.
 move_grub_choice() {
-    grub2-editenv - list 2>/dev/null | { status=0; while IFS='=' read -r key value; do
+    choices=$(grub2-editenv - list 2>/dev/null) || return 1
+    printf '%s\n' "$choices" | { status=0; while IFS='=' read -r key value; do
         case "$key" in saved_entry|next_entry) ;; *) continue ;; esac
         [ "$value" = "$1" ] || continue
         grub2-editenv - set "$key=$2" || status=1
@@ -71,8 +72,8 @@ move_grub_choice() {
 }
 
 # <other machine ID>-<kernel>.conf becomes <this Mac's>-<kernel>.conf, unless
-# that exists. The new name is there before the old one goes, and a second run
-# finishes one that was interrupted.
+# that exists. The new name is on disk before GRUB's choice names it, and that
+# before the old one goes. A second run finishes one that was interrupted.
 rename_failed=
 machine_id=
 { read -r machine_id < "${AURORA_MACHINE_ID:-/etc/machine-id}"; } 2>/dev/null || :
@@ -85,9 +86,9 @@ if is_machine_id "$machine_id"; then
             new="$entries/$machine_id-$krel.conf"
             is_machine_id "$id" && [ "$id" != "$machine_id" ] || continue
             if [ -e "$new" ] || [ -L "$new" ]; then
-                [ "$old" -ef "$new" ] || continue
+                [ ! -L "$new" ] && [ "$old" -ef "$new" ] || continue
             fi
-            if { [ -e "$new" ] || ln "$old" "$new"; } &&
+            if { [ -e "$new" ] || ln "$old" "$new"; } && sync &&
                 move_grub_choice "$id-$krel" "$machine_id-$krel" && sync && rm -f -- "$old"; then
                 echo "update-aura: the boot entry for kernel $krel now has this Mac's machine ID" >&2
             else

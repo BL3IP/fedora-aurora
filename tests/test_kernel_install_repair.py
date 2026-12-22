@@ -31,7 +31,7 @@ class KernelInstallRepairTests(unittest.TestCase):
         self.grubenv = self.root / 'grubenv'
         self.stub('grub2-editenv', f'''[ "$1" = - ] || exit 1
 case "$2" in
-list) cat {self.grubenv} 2>/dev/null ;;
+list) [ ! -e {self.grubenv} ] || cat {self.grubenv} ;;
 set) key=${{3%%=*}}; {{ grep -v "^$key=" {self.grubenv}; echo "$3"; }} > {self.grubenv}.new; mv {self.grubenv}.new {self.grubenv} ;;
 esac
 ''')
@@ -401,7 +401,9 @@ esac
         self.image_entry(both, self.MAC_ID)
         self.image_entry('7.3.0-53.fc45.aurora.aarch64')   # not installed
         self.image_entry('0-rescue')
-        self.image_entry(both, 'custom')
+        custom = '7.3.0-78.fc45.aurora.aarch64'     # its only entry has a name of the user's own
+        self.kernel(custom)
+        self.image_entry(custom, 'custom')
         before = self.entry_names()
         self.run_repair()
         self.assertEqual(self.entry_names(), before)
@@ -416,6 +418,28 @@ esac
                     self.machine_id.write_text(value)
                 self.run_repair()
                 self.assertEqual(self.entry_names(), before)
+
+    def test_a_link_to_the_old_name_is_left_alone(self):
+        # Following the link would remove the file that it points to.
+        self.machine_id.write_text(self.MAC_ID + '\n')
+        krel = '7.3.0-78.fc45.aurora.aarch64'
+        self.kernel(krel)
+        old = self.image_entry(krel)
+        (self.entries / f'{self.MAC_ID}-{krel}.conf').symlink_to(old.name)
+        before = self.entry_names()
+        self.run_repair()
+        self.assertEqual(self.entry_names(), before)
+        self.assertTrue(old.is_file())
+
+    def test_a_saved_default_that_cannot_be_read_keeps_the_old_entry(self):
+        self.machine_id.write_text(self.MAC_ID + '\n')
+        krel = '7.3.0-78.fc45.aurora.aarch64'
+        self.kernel(krel)
+        old = self.image_entry(krel)
+        self.stub('grub2-editenv', 'exit 1\n')
+        self.run_repair(args=('--after-transaction',), returncode=1)
+        self.assertTrue(old.exists())
+        self.assertTrue(self.marker_left)
 
     def test_a_saved_default_that_cannot_be_written_keeps_the_old_entry(self):
         self.machine_id.write_text(self.MAC_ID + '\n')

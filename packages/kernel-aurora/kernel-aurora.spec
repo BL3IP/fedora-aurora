@@ -1,4 +1,4 @@
-%global commit ad6dc4f47178648360be068abb3b4529fc669796
+%global commit 97e6863748acd7516f61c81fd59a2125e1e99534
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 88%{?dist}.aurora
+Release: 89%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,6 +249,13 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-89.aurora
+- Pin linux at 97e6863748ac. With KDE on a MacBook Air with M4, the
+  display could fail at the login screen and the Mac restart; this should
+  no longer happen. The keyboard light no longer gets brighter than under
+  macOS, and the 14-inch MacBook Pro with M4 no longer drives its screen
+  above 600 nits. Nothing else changes.
+
 * Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-88.aurora
 - Pin linux at ad6dc4f47178. The MacBook Neo keeps its Wi-Fi when the
   wireless country changes during a connection, for example when Australia

@@ -217,13 +217,28 @@ def source_rpm(directory, source):
     return None
 
 
+def without_download_origin(value):
+    """A flatpak-builder manifest without where its checksummed sources came from.
+
+    The same archive may be downloaded by flatpak-builder (url) or handed to it
+    as a file (path). Its sha256 stays in, so another archive still counts.
+    """
+    if isinstance(value, list):
+        return [without_download_origin(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    origin = {'url', 'path', 'dest-filename'} if value.get('sha256') and value.get('type') == 'archive' else set()
+    return {key: without_download_origin(item) for key, item in value.items() if key not in origin}
+
+
 def flatpak_repo_identity(archive):
     """What a Flatpak repository tar holds, or None if ostree can't read it.
 
     Building the same extension twice gives two repositories: flatpak-builder
     writes the build date into files/manifest.json, and with it every checksum
     above that file changes. So list each runtime's files with their modes and
-    checksums, and leave out that one date.
+    checksums, and leave out that one date and where the build got its
+    checksummed source archives from.
     """
     with tempfile.TemporaryDirectory(prefix='aurora-flatpak-') as temporary:
         try:
@@ -242,7 +257,7 @@ def flatpak_repo_identity(archive):
                     if kind == '-' and path == '/files/manifest.json':
                         manifest = json.loads(ostree('cat', ref, path))
                         manifest.pop('source-date-epoch', None)
-                        line = 'manifest ' + json.dumps(manifest, sort_keys=True)
+                        line = 'manifest ' + json.dumps(without_download_origin(manifest), sort_keys=True)
                     elif kind == 'd':
                         # mode, owner, group, size, checksum of the contents, checksum of the metadata, path
                         fields = line.split(None, 6)

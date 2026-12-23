@@ -502,15 +502,18 @@ class SignatureTests(unittest.TestCase):
 class FlatpakRepoIdentityTests(unittest.TestCase):
     """The same extension built twice differs only by the build date in its manifest."""
     REF = 'runtime/org.freedesktop.Platform.GL.aurora/aarch64/26.08'
+    DOWNLOADED = {'type': 'archive', 'sha256': 'a' * 64, 'url': 'https://example.org/mesa.tar.gz', 'dest-filename': 'mesa.tar.gz'}
+    HANDED_OVER = {'type': 'archive', 'sha256': 'a' * 64, 'path': '/var/tmp/gl-work/mesa.tar.gz'}
 
-    def repository(self, date, driver=b'driver', name='libvulkan_aurora.so', branch='26.08'):
+    def repository(self, date, driver=b'driver', name='libvulkan_aurora.so', branch='26.08', source=None):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
         files = root / 'tree/files'
         files.mkdir(parents=True)
         (files / name).write_bytes(driver)
-        (files / 'manifest.json').write_text(json.dumps({'branch': branch, 'source-date-epoch': date}))
+        (files / 'manifest.json').write_text(json.dumps(
+            {'branch': branch, 'modules': [{'name': 'mesa', 'sources': [source or self.DOWNLOADED]}], 'source-date-epoch': date}))
         subprocess.run(['ostree', f'--repo={root}/repo', 'init', '--mode=archive'], check=True, capture_output=True)
         subprocess.run(['ostree', f'--repo={root}/repo', 'commit', '-b', self.REF, '--owner-uid=0', '--owner-gid=0',
                         '--no-xattrs', f'--timestamp=@{date}', str(root / 'tree')], check=True, capture_output=True)
@@ -526,6 +529,18 @@ class FlatpakRepoIdentityTests(unittest.TestCase):
         for change in ({'driver': b'drives'}, {'name': 'libvulkan_other.so'}, {'branch': '25.08'}):
             with self.subTest(change=change):
                 self.assertNotEqual(assembly.flatpak_repo_identity(self.repository(1797951822, **change)), identity)
+
+    @unittest.skipUnless(shutil.which('ostree'), 'needs ostree')
+    def test_the_same_source_archive_may_come_from_elsewhere(self):
+        identity = assembly.flatpak_repo_identity(self.repository(1797907909))
+        self.assertEqual(assembly.flatpak_repo_identity(self.repository(1797951822, source=self.HANDED_OVER)), identity)
+        for source in (dict(self.HANDED_OVER, sha256='b' * 64), dict(self.DOWNLOADED, **{'strip-components': 0})):
+            with self.subTest(source=source):
+                self.assertNotEqual(assembly.flatpak_repo_identity(self.repository(1797951822, source=source)), identity)
+
+    def test_a_source_without_a_checksum_keeps_its_origin(self):
+        source = {'type': 'git', 'url': 'https://example.org/mesa', 'commit': 'c' * 40}
+        self.assertEqual(assembly.without_download_origin({'sources': [source]}), {'sources': [source]})
 
     def test_an_unreadable_repository_has_no_identity(self):
         # The caller then compares the archive's own checksum, as for any other source file.

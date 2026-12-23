@@ -1384,7 +1384,8 @@ class SpecTests(unittest.TestCase):
         names = lists[0]
         self.assertEqual(names, sorted(set(names)))
         self.assertFalse([n for n in names if set(n) & set('*?[],')])
-        for fork in ['NetworkManager', 'gnome-control-center', 'gnome-settings-daemon', 'libavcodec-free', 'abrt']:
+        for fork in ['NetworkManager', 'gnome-control-center', 'gnome-settings-daemon', 'libavcodec-free', 'abrt',
+                     'plasma-desktop', 'sddm-breeze', 'liblsp-audio-pipewire']:
             self.assertIn(fork, names)
         # Aurora's own packages and renamed forks never collide with Fedora's names.
         self.assertFalse([n for n in names if n.startswith(('aurora-', 'kernel', 'mesa'))])

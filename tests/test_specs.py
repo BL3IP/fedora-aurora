@@ -1327,7 +1327,8 @@ class SpecTests(unittest.TestCase):
         for releasever in ('44', '45'):
             self.assertIn(f'baseurl=https://aurorasilicon.org/fedora-aurora/{releasever}/testing/aarch64\n',
                           repo.replace('$releasever', releasever))
-        for line in ['gpgcheck=1', 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-aurora', 'skip_if_unavailable=False']:
+        for line in ['gpgcheck=1', 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-aurora', 'skip_if_unavailable=False',
+                     'metadata_expire=6h']:
             self.assertIn('\n' + line + '\n', repo)
         self.assertNotIn('repo_gpgcheck', repo)
         # The metadata signature is checked too. auto_import_local_keys

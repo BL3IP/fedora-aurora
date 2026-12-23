@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit d1c688d19b534e82222de69eaff5ac45b0bc6e01
+%global commit e4210140203277a7bed9546da5e958fd53d15e81
 Name: uboot-aurora
 Version: 2026.07
-Release: 34%{?dist}
+Release: 35%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -20,7 +20,7 @@ BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openss
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-d1c688d19b534e82222de69eaff5ac45b0bc6e01
+%autosetup -n u-boot-e4210140203277a7bed9546da5e958fd53d15e81
 
 %build
 # update-aura orders U-Boot images by source, never by build time: put the
@@ -53,6 +53,12 @@ ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nod
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-35
+- 14-inch and 16-inch MacBook Pro with M2 Max: the built-in keyboard and
+  trackpad no longer stop working in Linux. They no longer work in the
+  boot menu there; a USB keyboard does (U-Boot e42101402032: d1c688d19b53
+  plus u-boot#163).
+
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-34
 - Fix a reset on every boot of the M5 Ultra Mac Studio: map the registers of
   its second die (U-Boot d1c688d19b53: e03891d1dcb8 plus u-boot#156).

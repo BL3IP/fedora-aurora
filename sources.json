@@ -9,11 +9,11 @@
   },
   "kernel-aurora": {
     "repository": "https://github.com/aurora-silicon/linux",
-    "commit": "ecade607cd56e743f4e6bb733fad46c7d9b37754",
+    "commit": "ad6dc4f47178648360be068abb3b4529fc669796",
     "version": "7.3.0",
-    "source_url": "https://codeload.github.com/aurora-silicon/linux/tar.gz/ecade607cd56e743f4e6bb733fad46c7d9b37754",
-    "archive_root": "linux-ecade607cd56e743f4e6bb733fad46c7d9b37754",
-    "sha256": "6e363013b17e1e7c98c781630e9b12bc68811abff70a08f8969035fb65be64aa",
+    "source_url": "https://codeload.github.com/aurora-silicon/linux/tar.gz/ad6dc4f47178648360be068abb3b4529fc669796",
+    "archive_root": "linux-ad6dc4f47178648360be068abb3b4529fc669796",
+    "sha256": "951758b133f0b4ae0a09f8a188894dd74cbe153a68993779c8dca77caeafa0e1",
     "extra_sources": {
       "apfs": {
         "repository": "https://github.com/aurora-silicon/apfs",
@@ -631,19 +631,19 @@
   },
   "aurora-speaker-upgrade": {
     "repository": "https://github.com/aurora-silicon/speakerguardd",
-    "commit": "df588214db03b80352a68f583dd4e88cff57d99e",
+    "commit": "2bf3e5ed9dc91cd5b550046af8b17669a11a199d",
     "version": "0.1",
-    "source_url": "https://codeload.github.com/aurora-silicon/speakerguardd/tar.gz/df588214db03b80352a68f583dd4e88cff57d99e",
-    "archive_root": "speakerguardd-df588214db03b80352a68f583dd4e88cff57d99e",
-    "sha256": "ec655a9c8ddd946d5b2f8425aee150d5ab6e67cfec6247602a64a09b4420a286"
+    "source_url": "https://codeload.github.com/aurora-silicon/speakerguardd/tar.gz/2bf3e5ed9dc91cd5b550046af8b17669a11a199d",
+    "archive_root": "speakerguardd-2bf3e5ed9dc91cd5b550046af8b17669a11a199d",
+    "sha256": "17169d20c049794bcc04b56df79389dec9ac8a4ec314da9f4c02013f0518fde6"
   },
   "speakerguardd-v2": {
     "repository": "https://github.com/aurora-silicon/speakerguardd",
-    "commit": "df588214db03b80352a68f583dd4e88cff57d99e",
+    "commit": "2bf3e5ed9dc91cd5b550046af8b17669a11a199d",
     "version": "1.0.0-alpha.2",
-    "source_url": "https://codeload.github.com/aurora-silicon/speakerguardd/tar.gz/df588214db03b80352a68f583dd4e88cff57d99e",
-    "archive_root": "speakerguardd-df588214db03b80352a68f583dd4e88cff57d99e",
-    "sha256": "ec655a9c8ddd946d5b2f8425aee150d5ab6e67cfec6247602a64a09b4420a286"
+    "source_url": "https://codeload.github.com/aurora-silicon/speakerguardd/tar.gz/2bf3e5ed9dc91cd5b550046af8b17669a11a199d",
+    "archive_root": "speakerguardd-2bf3e5ed9dc91cd5b550046af8b17669a11a199d",
+    "sha256": "17169d20c049794bcc04b56df79389dec9ac8a4ec314da9f4c02013f0518fde6"
   },
   "aurora-sep-luks": {
     "repository": "https://github.com/aurora-silicon/aurora-sep-userspace",
@@ -1005,11 +1005,11 @@
   },
   "libinput": {
     "repository": "https://github.com/aurora-silicon/alarm-aurora",
-    "commit": "5f938d181f975a4deae014a0cbcbd6082494b8e7",
+    "commit": "be012da2ee6d1a734b73100db87d07a0ed69a33e",
     "version": "1.33.1",
-    "source_url": "https://codeload.github.com/aurora-silicon/alarm-aurora/tar.gz/5f938d181f975a4deae014a0cbcbd6082494b8e7",
-    "archive_root": "alarm-aurora-5f938d181f975a4deae014a0cbcbd6082494b8e7",
-    "sha256": "ca40dff086d395794d9d6af13495d9ee21f629486953e5db6e501d5c2a0a5eca",
+    "source_url": "https://codeload.github.com/aurora-silicon/alarm-aurora/tar.gz/be012da2ee6d1a734b73100db87d07a0ed69a33e",
+    "archive_root": "alarm-aurora-be012da2ee6d1a734b73100db87d07a0ed69a33e",
+    "sha256": "7091f20d71a2647aa0657ab81cf570b0f5e3a9836e15ca035d586704b09254e9",
     "extra_sources": {
       "libinput-upstream": {
         "commit": "1.33.1",

@@ -1,4 +1,4 @@
-%global commit df588214db03b80352a68f583dd4e88cff57d99e
+%global commit 2bf3e5ed9dc91cd5b550046af8b17669a11a199d
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
 %global snapdate 20261223
 %global selinuxtype targeted
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.92.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.93.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,6 +256,9 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.93.20261223git2bf3e5ed9dc9
+- Use only the controls that the sound driver created (speakerguardd#485).
+
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.92.20261223gitdf588214db03
 - Hold and ramp the speakers back in when protection is granted again in the
   middle of playback, instead of resuming abruptly (speakerguardd#459).

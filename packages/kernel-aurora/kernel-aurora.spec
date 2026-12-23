@@ -1,4 +1,4 @@
-%global commit ecade607cd56e743f4e6bb733fad46c7d9b37754
+%global commit ad6dc4f47178648360be068abb3b4529fc669796
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 88%{?dist}.aurora
+Release: 89%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,12 +249,21 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
-* Wed Dec 23 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-88.aurora
+* Wed Dec 23 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-89.aurora
 - Enable KASLR, MGLRU, sched_ext, crash dumps, livepatch, fs-verity,
   memory-failure handling, AF_XDP, I/O latency cgroups and hardened usercopy
   in fedora.config, matching Fedora's kernel and aurora_defconfig.
   validate-config.py now fails the build if Kconfig drops any of them, or
   E0PD, which keeps KASLR from turning page table isolation on.
+
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-88.aurora
+- Pin linux at ad6dc4f47178. The MacBook Neo keeps its Wi-Fi when the
+  wireless country changes during a connection, for example when Australia
+  is chosen as the time zone. On the M2 Mac mini the driver no longer
+  sends the request after which the display firmware sometimes crashed at
+  start and left the HDMI monitor dark.
+  On the M4 Pro and M4 Max a USB 3 dock can no longer get into a loop of
+  resets when link power saving is on. Nothing else changes.
 
 * Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-87.aurora
 - Pin linux at ecade607cd56. 80 fixes that Linux released for 7.3 up to

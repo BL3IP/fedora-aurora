@@ -132,6 +132,17 @@ class SpecTests(unittest.TestCase):
         for spec in (d / 'aurora-release.spec', d / 'f45' / 'aurora-release.spec'):
             with self.subTest(spec=str(spec.relative_to(ROOT))):
                 self.assertRegex(spec.read_text(), r'(?m)^Conflicts: fedora-asahi-remix-release-identity$')
+    def test_release_protects_the_desktop_from_removal(self):
+        # Fedora's Workstation and KDE identities do this in their own
+        # /etc/dnf/protected.d files; aurora-release replaces both.
+        d = ROOT / 'packages' / 'aurora-release'
+        self.assertEqual((d / 'aurora-desktop-protected.conf').read_text(), 'gnome-shell\nplasma-desktop\n')
+        for spec in (d / 'aurora-release.spec', d / 'f45' / 'aurora-release.spec'):
+            with self.subTest(spec=str(spec.relative_to(ROOT))):
+                text = spec.read_text()
+                self.assertRegex(text, r'(?m)^Source118: aurora-desktop-protected\.conf$')
+                self.assertIn('install -Dm644 %{SOURCE118} %{buildroot}%{_sysconfdir}/dnf/protected.d/aurora-desktop.conf\n', text)
+                self.assertIn('\n%config(noreplace) %{_sysconfdir}/dnf/protected.d/aurora-desktop.conf\n', text.split('%files', 1)[1])
     def test_fedora44_tells_each_user_once_to_upgrade(self):
         d = ROOT / 'packages' / 'aurora-release'
         self.assertIn('fedora45-notice', (d / 'aurora-release.spec').read_text())

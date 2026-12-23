@@ -1,4 +1,4 @@
-%global commit 97e6863748acd7516f61c81fd59a2125e1e99534
+%global commit bcdb2948b321e1aed32d4e27f441e6279fa453c2
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 89%{?dist}.aurora
+Release: 91%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,6 +249,12 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-91.aurora
+- Pin linux at bcdb2948b321. On the 14-inch and 16-inch MacBook Pro with
+  M4 Pro, the keyboard and trackpad could stop working after a deep sleep
+  until the Mac was switched off; this should no longer happen. The
+  16-inch MacBook Pro with M5 Pro gets graphics acceleration.
+
 * Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-89.aurora
 - Pin linux at 97e6863748ac. With KDE on a MacBook Air with M4, the
   display could fail at the login screen and the Mac restart; this should

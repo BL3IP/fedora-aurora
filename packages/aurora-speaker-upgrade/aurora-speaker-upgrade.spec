@@ -1,10 +1,10 @@
-%global commit 2bf3e5ed9dc91cd5b550046af8b17669a11a199d
+%global commit f0fb8c1485c06b6731fe08159d87db87dde746ef
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
 %global snapdate 20261223
 
 Name: aurora-speaker-upgrade
 Version: 0.1
-Release: 0.59.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.60.%{snapdate}git%{shortcommit}%{?dist}
 Summary: Move the speakers to speakerguardd v2 with this Mac's own tuning
 # The vendored installer collector (asahi_firmware) and the AEA range port
 # (from macos-firmware-extract) are MIT as well.
@@ -69,6 +69,10 @@ systemctl --no-reload --preset-mode=enable-only preset aurora-speaker-upgrade.se
 %{_presetdir}/50-aurora-speaker-upgrade.preset
 
 %changelog
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.60.20261223gitf0fb8c1485c0
+- Keep the upgrade helper on the same source as speakerguardd-v2; the helper
+  itself is unchanged.
+
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.59.20261223git2bf3e5ed9dc9
 - Try a refused Mac again when any program that judged it changes
   (speakerguardd#481).

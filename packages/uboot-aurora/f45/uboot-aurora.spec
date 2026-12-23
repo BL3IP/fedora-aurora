@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit e03891d1dcb80f94cd7c6f3c7221678547e7c1d2
+%global commit d1c688d19b534e82222de69eaff5ac45b0bc6e01
 Name: uboot-aurora
 Version: 2026.07
-Release: 33%{?dist}
+Release: 34%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -20,7 +20,7 @@ BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openss
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-e03891d1dcb80f94cd7c6f3c7221678547e7c1d2
+%autosetup -n u-boot-d1c688d19b534e82222de69eaff5ac45b0bc6e01
 
 %build
 # update-aura orders U-Boot images by source, never by build time: put the
@@ -53,6 +53,10 @@ ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nod
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-34
+- Fix a reset on every boot of the M5 Ultra Mac Studio: map the registers of
+  its second die (U-Boot d1c688d19b53: e03891d1dcb8 plus u-boot#156).
+
 * Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-33
 - Boot only this installation's ESP on every Mac; USB boots on request
   (run aurora_usb) (U-Boot e03891d1dcb8, u-boot#145, u-boot#146).

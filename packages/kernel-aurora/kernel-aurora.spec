@@ -1,4 +1,4 @@
-%global commit ad6dc4f47178648360be068abb3b4529fc669796
+%global commit 97e6863748acd7516f61c81fd59a2125e1e99534
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 89%{?dist}.aurora
+Release: 90%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,12 +249,19 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
-* Wed Dec 23 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-89.aurora
+* Wed Dec 23 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-90.aurora
 - Enable KASLR, MGLRU, sched_ext, crash dumps, livepatch, fs-verity,
   memory-failure handling, AF_XDP, I/O latency cgroups and hardened usercopy
   in fedora.config, matching Fedora's kernel and aurora_defconfig.
   validate-config.py now fails the build if Kconfig drops any of them, or
   E0PD, which keeps KASLR from turning page table isolation on.
+
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-89.aurora
+- Pin linux at 97e6863748ac. With KDE on a MacBook Air with M4, the
+  display could fail at the login screen and the Mac restart; this should
+  no longer happen. The keyboard light no longer gets brighter than under
+  macOS, and the 14-inch MacBook Pro with M4 no longer drives its screen
+  above 600 nits. Nothing else changes.
 
 * Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-88.aurora
 - Pin linux at ad6dc4f47178. The MacBook Neo keeps its Wi-Fi when the

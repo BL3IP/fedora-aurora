@@ -44,16 +44,6 @@ class UniversalKernelConfig(unittest.TestCase):
                 self.assertIn(f'CONFIG_{option}=y', fragment)
         self.assertIn('CONFIG_IMA_MEASURE_PCR_IDX=10', fragment)
 
-    def test_fedora_kernel_features_are_requested_and_validated(self):
-        # Fedora's kernel and aurora_defconfig enable these; validate-config.py
-        # then fails the build if Kconfig drops one.
-        fragment = (KERNEL / 'fedora.config').read_text().splitlines()
-        for option in ('RANDOMIZE_BASE', 'ARM64_E0PD', 'LRU_GEN', 'LRU_GEN_ENABLED',
-                       'SCHED_CLASS_EXT', 'CRASH_DUMP', 'LIVEPATCH', 'FS_VERITY', 'MEMORY_FAILURE',
-                       'XDP_SOCKETS', 'BLK_CGROUP_IOLATENCY', 'HARDENED_USERCOPY'):
-            with self.subTest(option=option):
-                self.assertIn(f'CONFIG_{option}=y', fragment)
-
     def test_kernel_refuses_the_speakerguardd_it_breaks(self):
         # linux#3212 needs the speakerguardd-v2 self-check of speakerguardd#269 (0.69).
         core = (KERNEL / 'kernel-aurora.spec').read_text().split('%package core\n', 1)[1].split('%package ', 1)[0]

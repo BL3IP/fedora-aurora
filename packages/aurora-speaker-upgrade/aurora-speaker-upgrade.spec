@@ -1,10 +1,10 @@
-%global commit 8fda6b077471fb1fe02e2220e36f876709d23da2
+%global commit 2be6c1831cd503a1f8ff9d3e816c35935c02aeaa
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261221
+%global snapdate 20261224
 
 Name: aurora-speaker-upgrade
 Version: 0.1
-Release: 0.56.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.62.%{snapdate}git%{shortcommit}%{?dist}
 Summary: Move the speakers to speakerguardd v2 with this Mac's own tuning
 # The vendored installer collector (asahi_firmware) and the AEA range port
 # (from macos-firmware-extract) are MIT as well.
@@ -16,7 +16,7 @@ BuildArch: noarch
 BuildRequires: make systemd-rpm-macros python3 python3-cryptography lzfse-libs
 Requires: python3 python3-cryptography lzfse-libs util-linux alsa-utils systemd
 # The switch needs speakerguardd v2, the only speaker stack.
-Requires: speakerguardd-v2 >= 1.0.0~alpha.2-0.90
+Requires: speakerguardd-v2 >= 1.0.0~alpha.2-0.96
 %{?systemd_requires}
 
 %description
@@ -69,6 +69,39 @@ systemctl --no-reload --preset-mode=enable-only preset aurora-speaker-upgrade.se
 %{_presetdir}/50-aurora-speaker-upgrade.preset
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.62.20261224git2be6c1831cd5
+- Prepare the speakers while the first setup screen is still open, and try
+  again after 30 seconds instead of at the next start (speakerguardd#498).
+
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.61.20261224git44cb645c152a
+- The speakers work in the first session after setup, without logging in
+  again (speakerguardd#494).
+
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.60.20261223gitf0fb8c1485c0
+- Keep the upgrade helper on the same source as speakerguardd-v2; the helper
+  itself is unchanged.
+
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.59.20261223git2bf3e5ed9dc9
+- Try a refused Mac again when any program that judged it changes
+  (speakerguardd#481).
+- An audio system that is still starting is no lasting refusal
+  (speakerguardd#482).
+- A missing lzfse package is no lasting refusal (speakerguardd#483).
+
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.58.20261223gitdf588214db03
+- Run the silent self-check on kernels with only the v2 speaker interface when
+  no record exists yet, so the first try after a fresh install completes, and
+  say why a self-check cannot run (speakerguardd#466).
+- Retry by itself when the network comes up, reuse tuning that is already
+  stored, and stop waiting minutes for an address that does not answer
+  (speakerguardd#469, #475).
+- A login during the switch or a stalled live check is no lasting refusal
+  (speakerguardd#471, #472).
+
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.57.20261223git476fea54b0df
+- Keep the upgrade helper on the same source as speakerguardd-v2; the
+  helper itself is unchanged.
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.56.20261221git8fda6b077471
 - Let the switch to v2 pass on Macs without a sense node and on a second try,
   and report success only once v2 has the speakers (speakerguardd#463).

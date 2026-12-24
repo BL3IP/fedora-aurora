@@ -132,6 +132,17 @@ class SpecTests(unittest.TestCase):
         for spec in (d / 'aurora-release.spec', d / 'f45' / 'aurora-release.spec'):
             with self.subTest(spec=str(spec.relative_to(ROOT))):
                 self.assertRegex(spec.read_text(), r'(?m)^Conflicts: fedora-asahi-remix-release-identity$')
+    def test_release_protects_the_desktop_from_removal(self):
+        # Fedora's Workstation and KDE identities do this in their own
+        # /etc/dnf/protected.d files; aurora-release replaces both.
+        d = ROOT / 'packages' / 'aurora-release'
+        self.assertEqual((d / 'aurora-desktop-protected.conf').read_text(), 'gnome-shell\nplasma-desktop\n')
+        for spec in (d / 'aurora-release.spec', d / 'f45' / 'aurora-release.spec'):
+            with self.subTest(spec=str(spec.relative_to(ROOT))):
+                text = spec.read_text()
+                self.assertRegex(text, r'(?m)^Source118: aurora-desktop-protected\.conf$')
+                self.assertIn('install -Dm644 %{SOURCE118} %{buildroot}%{_sysconfdir}/dnf/protected.d/aurora-desktop.conf\n', text)
+                self.assertIn('\n%config(noreplace) %{_sysconfdir}/dnf/protected.d/aurora-desktop.conf\n', text.split('%files', 1)[1])
     def test_fedora44_tells_each_user_once_to_upgrade(self):
         d = ROOT / 'packages' / 'aurora-release'
         self.assertIn('fedora45-notice', (d / 'aurora-release.spec').read_text())
@@ -1296,7 +1307,7 @@ class SpecTests(unittest.TestCase):
         self.assertIn('%{_mandir}/man8/aurora-speaker-stack.8*', audio)
         self.assertIn('aurora-speaker-stack migrate --on-upgrade', audio)
         upgrade = (ROOT / 'packages/aurora-speaker-upgrade/aurora-speaker-upgrade.spec').read_text()
-        self.assertRegex(upgrade, r'(?m)^Requires: speakerguardd-v2 >= 1\.0\.0~alpha\.2-0\.90$')
+        self.assertRegex(upgrade, r'(?m)^Requires: speakerguardd-v2 >= 1\.0\.0~alpha\.2-0\.96$')
         self.assertIn('%{_presetdir}/50-aurora-speaker-upgrade.preset', upgrade)
         preset = (ROOT / 'packages/aurora-speaker-upgrade/50-aurora-speaker-upgrade.preset').read_text()
         self.assertRegex(preset, r'(?m)^enable aurora-speaker-upgrade\.service$')
@@ -1327,7 +1338,8 @@ class SpecTests(unittest.TestCase):
         for releasever in ('44', '45'):
             self.assertIn(f'baseurl=https://aurorasilicon.org/fedora-aurora/{releasever}/testing/aarch64\n',
                           repo.replace('$releasever', releasever))
-        for line in ['gpgcheck=1', 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-aurora', 'skip_if_unavailable=False']:
+        for line in ['gpgcheck=1', 'gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-aurora', 'skip_if_unavailable=False',
+                     'metadata_expire=6h']:
             self.assertIn('\n' + line + '\n', repo)
         self.assertNotIn('repo_gpgcheck', repo)
         # The metadata signature is checked too. auto_import_local_keys
@@ -1372,7 +1384,8 @@ class SpecTests(unittest.TestCase):
         names = lists[0]
         self.assertEqual(names, sorted(set(names)))
         self.assertFalse([n for n in names if set(n) & set('*?[],')])
-        for fork in ['NetworkManager', 'gnome-control-center', 'gnome-settings-daemon', 'libavcodec-free', 'abrt']:
+        for fork in ['NetworkManager', 'gnome-control-center', 'gnome-settings-daemon', 'libavcodec-free', 'abrt',
+                     'plasma-desktop', 'sddm-breeze', 'liblsp-audio-pipewire']:
             self.assertIn(fork, names)
         # Aurora's own packages and renamed forks never collide with Fedora's names.
         self.assertFalse([n for n in names if n.startswith(('aurora-', 'kernel', 'mesa'))])

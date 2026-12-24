@@ -1,4 +1,4 @@
-%global commit 461837dc60917e21843ca9e27cdceb3bd1bb6315
+%global commit ecd83d78d58a70bf88fe002b3defbcd6675d9f55
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 86%{?dist}.aurora
+Release: 95%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,6 +249,67 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Thu Dec 24 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-95.aurora
+- Enable KASLR, MGLRU, sched_ext, crash dumps, livepatch, fs-verity,
+  memory-failure handling, AF_XDP, I/O latency cgroups and hardened usercopy
+  in fedora.config, matching Fedora's kernel and aurora_defconfig.
+  validate-config.py now fails the build if Kconfig drops any of them, or
+  E0PD, which keeps KASLR from turning page table isolation on.
+
+* Thu Dec 24 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-94.aurora
+- Pin linux at ecd83d78d58a. The fans start earlier under load on many
+  Macs that got very hot, among them the 14-inch MacBook Pro and the Mac
+  mini with M4 and the Mac mini with M6. On Macs with the base M5, a
+  program less often loses its picture when another one draws at the same
+  time.
+
+* Thu Dec 24 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-93.aurora
+- Pin linux at 81b8fa8119c8. Security fixes from Linux for network,
+  Bluetooth, USB input and sound. Please install all updates and restart.
+
+* Thu Dec 24 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-92.aurora
+- Pin linux at 2da6454c36e9. The left-back USB-C port of the 14-inch
+  MacBook Pro with M5 Pro works. Wrong or missing parts of the picture on
+  Macs with M3 and M4 and graphics crashes on Macs with M5 should no
+  longer happen. Macs with M5 Pro could restart when another computer on
+  the USB-C cable restarted twice during one sleep. On the Mac mini with
+  M6, the picture on HDMI stays on at start.
+  A MacBook that was started with its lid closed can sleep.
+
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-91.aurora
+- Pin linux at bcdb2948b321. On the 14-inch and 16-inch MacBook Pro with
+  M4 Pro, the keyboard and trackpad could stop working after a deep sleep
+  until the Mac was switched off; this should no longer happen. The
+  16-inch MacBook Pro with M5 Pro gets graphics acceleration.
+
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-89.aurora
+- Pin linux at 97e6863748ac. With KDE on a MacBook Air with M4, the
+  display could fail at the login screen and the Mac restart; this should
+  no longer happen. The keyboard light no longer gets brighter than under
+  macOS, and the 14-inch MacBook Pro with M4 no longer drives its screen
+  above 600 nits. Nothing else changes.
+
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-88.aurora
+- Pin linux at ad6dc4f47178. The MacBook Neo keeps its Wi-Fi when the
+  wireless country changes during a connection, for example when Australia
+  is chosen as the time zone. On the M2 Mac mini the driver no longer
+  sends the request after which the display firmware sometimes crashed at
+  start and left the HDMI monitor dark.
+  On the M4 Pro and M4 Max a USB 3 dock can no longer get into a loop of
+  resets when link power saving is on. Nothing else changes.
+
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-87.aurora
+- Pin linux at ecade607cd56. 80 fixes that Linux released for 7.3 up to
+  7.3.10, against data loss, crashes and security problems in file
+  systems, networking, Bluetooth and memory management. A Mac with a USB
+  disk in use now sleeps lightly instead of cutting the disk off. MacBook
+  Neo: Wi-Fi joins networks more reliably. M4 Macs and external monitors:
+  dark colours no longer turn black while the pointer is visible. M4 Pro
+  Macs no longer restart in deep sleep when the security chip driver is
+  missing. A crash in the graphics driver is fixed. The hardware video
+  decoder refuses broken H.264 and AV1 streams. Normal users can no longer
+  load BPF programs.
+
 * Tue Dec 22 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-86.aurora
 - Pin linux at 461837dc6091. 14- and 16-inch MacBook Pro with M4 Pro: the
   Mac goes into deep sleep with the lid closed or when told to sleep. A

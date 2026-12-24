@@ -219,6 +219,18 @@ def prepare(source, destination, profile, repository_url, key, fingerprint, lock
     with fstab_script.open("a") as script:
         script.write(ESP_FSCK)
 
+    # KIWI runs this in the image root last, after every package is installed.
+    last = destination / "pre_disk_sync.sh"
+    text = last.read_text()
+    if text.count("\nexit 0\n") != 1:
+        raise ValueError("upstream final image script changed; review the integration")
+    last.write_text(text.replace("\nexit 0\n", """
+# aurora-install-keys makes the BrlAPI key on each Mac at its first boot.
+rm -f /etc/brlapi.key
+
+exit 0
+"""))
+
     (destination / REPOSITORY_SPEED).write_text(REPOSITORY_SPEED_SCRIPT)
     # No Asahi kernel, bootloader or branding repository can replace Aurora RPMs.
     (destination / "repositories/asahi.xml").unlink()
@@ -373,6 +385,25 @@ if [[ -f /usr/lib/systemd/system/gdm.service &&
       ! -f /usr/share/gnome-session/sessions/gnome-initial-setup.session ]]; then
     echo 'GNOME images must create the owner with GNOME Initial Setup' >&2
     exit 1
+fi
+# GDM gives GNOME Initial Setup a temporary user and needs only its group, which
+# is all GNOME's own package adds. Fedora's adds a real user of the same name:
+# the first session then runs with the wrong user ID and fails, and the text
+# console shows until GDM has started a second one.
+if grep -Eqs '^u!? +gnome-initial-setup ' /usr/lib/sysusers.d/gnome-initial-setup.conf; then
+    mkdir -p /etc/sysusers.d /etc/tmpfiles.d
+    echo 'g gnome-initial-setup -' >/etc/sysusers.d/gnome-initial-setup.conf
+    echo 'd /var/lib/gnome-initial-setup 0755 root gnome-initial-setup -' \
+        >/etc/tmpfiles.d/gnome-initial-setup.conf
+    if grep -q '^gnome-initial-setup:' /etc/passwd; then
+        userdel gnome-initial-setup
+    fi
+    systemd-sysusers gnome-initial-setup.conf
+    if grep -q '^gnome-initial-setup:' /etc/passwd ||
+       ! grep -q '^gnome-initial-setup:' /etc/group; then
+        echo 'GNOME Initial Setup must have a group and no user of its own' >&2
+        exit 1
+    fi
 fi
 if [[ -f /usr/lib/systemd/system/gdm.service ]] && ! rpm -q gnome-extensions-app >/dev/null; then
     echo 'GNOME images must ship gnome-extensions-app' >&2

@@ -1,7 +1,7 @@
-%global commit feb9450765b62ccd9b762edf98f971bd35a0dae9
+%global commit 3f043377f356aea704b4f393d6e276401c6e2da9
 
 Name: aurora-control
-Version: 1.0
+Version: 1.2
 Release: 1%{?dist}
 Summary: Change Aurora settings of this Mac, such as the notch area
 License: MIT
@@ -15,7 +15,9 @@ Requires: python3 polkit systemd
 "aurora-control notch on" uses the whole built-in screen, including the area
 beside the notch; "aurora-control notch off" keeps the desktop below it. The
 change is immediate and is kept after a restart. The person at the Mac needs
-no password; over ssh an administrator password is needed.
+no password; over ssh an administrator password is needed. "aurora-control
+privacy" does the same for the on-screen camera and microphone indicator;
+turning that off always needs an administrator and a restart.
 
 %prep
 %autosetup -p1 -n aurora-platform-%{commit}
@@ -35,12 +37,23 @@ make install-control DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_libexecdir}/aurora/aurora-control-helper
 %{_datadir}/polkit-1/actions/org.aurorasilicon.control.policy
 %{_unitdir}/aurora-control-restore.service
-%{_unitdir}/graphical.target.wants/aurora-control-restore.service
+%{_unitdir}/multi-user.target.wants/aurora-control-restore.service
 %dir %{_unitdir}/plasmalogin.service.d
 %{_unitdir}/plasmalogin.service.d/zz-aurora-control.conf
 %{_datadir}/doc/aurora-control/
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.2-1
+- Restore the saved settings on systems without a desktop too, and say there
+  that the text console always stays below the notch.
+
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.1-1
+- Turn the on-screen camera and microphone indicator on or off and choose its
+  style with "aurora-control privacy".
+
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0-2
+- Do not write the notch setting again at login when it is right already.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0-1
 - Package aurora-control from aurora-platform: show or hide the notch area of
   the built-in screen with one command.

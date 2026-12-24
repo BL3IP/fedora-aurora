@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 33%{?dist}.aurora
+Release: 39%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -21,6 +21,8 @@ Source13: mount-system-esp.sh
 Source14: aurora-kernel-install-repair.service
 Source15: aurora-upgrade-offer.sh
 Source16: 94-aurora-trial.install
+Source17: stage2-notice
+Source18: aurora-stage2-notice.desktop
 Provides: aurora-stage2-ctxr-slot = 1
 Provides: update-m1n1 = %{version}-%{release}
 Obsoletes: update-m1n1 < %{version}
@@ -73,6 +75,8 @@ install -Dm644 %{SOURCE9} %{buildroot}%{_presetdir}/90-aurora-stage2.preset
 # looks for this marker before it builds a Stage 1 that refuses unsigned Stage 2s.
 install -Dm644 /dev/null %{buildroot}%{_datadir}/aurora/stage2-sign-hook
 install -Dm644 %{SOURCE15} %{buildroot}%{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
+install -Dm755 %{SOURCE17} %{buildroot}%{_libexecdir}/aurora/stage2-notice
+install -Dm644 %{SOURCE18} %{buildroot}%{_sysconfdir}/xdg/autostart/aurora-stage2-notice.desktop
 
 %pre
 # The old RPM's removal disables its units and moves modified legacy sysconfig
@@ -237,6 +241,8 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %{_libexecdir}/aurora/bootchain.py
 %{_libexecdir}/aurora/aurora-stage2-commit
 %{_libexecdir}/aurora/kernel-install-repair
+%{_libexecdir}/aurora/stage2-notice
+%{_sysconfdir}/xdg/autostart/aurora-stage2-notice.desktop
 %{_unitdir}/aurora-stage2-commit.service
 %{_unitdir}/aurora-stage2-guard.service
 %{_unitdir}/aurora-stage2-guard.timer
@@ -252,6 +258,37 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 20261124-39
+- Updates no longer print "Stage 1 lacks CTXR pin support": no released boot
+  loader has it, and nothing is wrong.
+
+* Thu Dec 24 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 20261124-38
+- Check each distinct device tree once per run, eight at a time. An update
+  checked every tree in up to four passes, one after the other, which took
+  14 of the 20 seconds an Omarchy Mac spends before its first login.
+
+* Wed Dec 23 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 20261124-37
+- kernel-install-repair: after an update, also finish a kernel that came in the
+  same update and has no boot entry
+- kernel-install-repair: wait for rpm's transaction lock itself; an rpm query
+  succeeds during a transaction, so the wait ended too early
+
+* Wed Dec 23 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 20261124-36
+- 15-update-aura.install: on systems that came from Fedora Asahi Remix, let new
+  Aurora kernels become the GRUB default (DEFAULTKERNEL was kernel-16k-core)
+
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-35
+- Try a Stage 2 update once more by itself when its first start was cut short,
+  such as a Mac switched off at the disk password. Not after a recorded crash,
+  failed checks or the guard's restart.
+- Say so in the terminal and on the desktop when an update did not finish.
+- Let a second update before the restart replace the waiting one. It was
+  refused, and nothing staged it later.
+
+* Tue Dec 22 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 20261124-34
+- Sync the new boot.bin before its directory, so a power cut right after a Stage 2
+  update leaves the old image or the new one.
+
 * Tue Dec 22 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 20261124-33
 - kernel-install-repair: give the image kernel's boot entry this Mac's machine
   ID on first boot and on existing installs, so GRUB lists kernels newest

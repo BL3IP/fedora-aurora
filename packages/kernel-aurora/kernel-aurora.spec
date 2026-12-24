@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 94%{?dist}.aurora
+Release: 95%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,6 +249,13 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Thu Dec 24 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-95.aurora
+- Enable KASLR, MGLRU, sched_ext, crash dumps, livepatch, fs-verity,
+  memory-failure handling, AF_XDP, I/O latency cgroups and hardened usercopy
+  in fedora.config, matching Fedora's kernel and aurora_defconfig.
+  validate-config.py now fails the build if Kconfig drops any of them, or
+  E0PD, which keeps KASLR from turning page table isolation on.
+
 * Thu Dec 24 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-94.aurora
 - Pin linux at ecd83d78d58a. The fans start earlier under load on many
   Macs that got very hot, among them the 14-inch MacBook Pro and the Mac

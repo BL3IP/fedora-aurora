@@ -1,6 +1,6 @@
 Name:    kwin
 Version: 6.8.4
-Release: 3%{?dist}.aurora6
+Release: 3%{?dist}.aurora7
 Summary: KDE Window manager
 
 License: BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only) AND MIT
@@ -39,6 +39,8 @@ Patch6: 0006-drm-bound-presentation-repair.patch
 Patch7: 0007-drm-adaptive-async-commit-safety-margin.patch
 # Brightness steps on built-in panels that look even
 Patch8: 0008-perceived-brightness.patch
+# A saved HDR setting on an output that doesn't offer HDR: keep brightness control
+Patch9: 0009-hdr-not-offered.patch
 
 
 # Base
@@ -319,6 +321,10 @@ sed -i \
 
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.4-3.aurora7
+- Keep the brightness keys and slider working when HDR was switched on and the
+  display doesn't offer it any more, instead of staying at full brightness
+
 * Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.4-3.aurora6
 - Make the brightness slider and keys change built-in panels in steps that look
   even; the first key press no longer jumps from 1 to 25 nits

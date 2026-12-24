@@ -1,4 +1,4 @@
-%global commit 2da6454c36e98be189f29fcc0728a1083b5e942e
+%global commit ecd83d78d58a70bf88fe002b3defbcd6675d9f55
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 93%{?dist}.aurora
+Release: 95%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,12 +249,23 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
-* Thu Dec 24 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-93.aurora
+* Thu Dec 24 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-95.aurora
 - Enable KASLR, MGLRU, sched_ext, crash dumps, livepatch, fs-verity,
   memory-failure handling, AF_XDP, I/O latency cgroups and hardened usercopy
   in fedora.config, matching Fedora's kernel and aurora_defconfig.
   validate-config.py now fails the build if Kconfig drops any of them, or
   E0PD, which keeps KASLR from turning page table isolation on.
+
+* Thu Dec 24 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-94.aurora
+- Pin linux at ecd83d78d58a. The fans start earlier under load on many
+  Macs that got very hot, among them the 14-inch MacBook Pro and the Mac
+  mini with M4 and the Mac mini with M6. On Macs with the base M5, a
+  program less often loses its picture when another one draws at the same
+  time.
+
+* Thu Dec 24 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-93.aurora
+- Pin linux at 81b8fa8119c8. Security fixes from Linux for network,
+  Bluetooth, USB input and sound. Please install all updates and restart.
 
 * Thu Dec 24 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-92.aurora
 - Pin linux at 2da6454c36e9. The left-back USB-C port of the 14-inch

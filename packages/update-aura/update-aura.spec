@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 38%{?dist}.aurora
+Release: 39%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -258,6 +258,10 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 20261124-39
+- Updates no longer print "Stage 1 lacks CTXR pin support": no released boot
+  loader has it, and nothing is wrong.
+
 * Thu Dec 24 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 20261124-38
 - Check each distinct device tree once per run, eight at a time. An update
   checked every tree in up to four passes, one after the other, which took

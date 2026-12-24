@@ -2,7 +2,7 @@
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 24%{?dist}
+Release: 25%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -74,6 +74,24 @@ Boot variable seed, moves the Stage 2 key the installer left on the EFI
 partition into the encrypted root, and reports the state of the boot chain.
 Use aurora-dma-audit to check DMA isolation on the running system.
 
+%package -n aurora-attestation-client
+Summary: On-demand Aurora SEP and TPM attestation quote collector
+Requires: python3 >= 3.11
+Suggests: tpm2-tools
+
+%description -n aurora-attestation-client
+Opt-in attestation collector tools (aurora-attest-collect and aurora-quote).
+Does not enable a TPM, enroll keys, install boot hooks, or change boot policy.
+
+%package -n aurora-attestation-verifier
+Summary: Aurora reference attestation verifier, CoRIM, and Keylime policy tools
+Requires: python3 >= 3.11 python3-cbor2 python3-cryptography openssl
+
+%description -n aurora-attestation-verifier
+Opt-in reference verification library and loopback WSGI services for Aurora
+measured-boot quotes, SEP CSR logs, CoRIM reference values, and Keylime
+measured-boot policy evaluation. Does not start any service by default.
+
 %prep
 %autosetup -p1 -n aurora-platform-%{commit}
 
@@ -108,6 +126,7 @@ make install-secboot install-selinux-secboot DESTDIR=%{buildroot} PREFIX=%{_pref
 install -Dm644 /dev/stdin %{buildroot}/usr/lib/systemd/system-preset/90-aurora-secboot.preset <<'EOF'
 enable aurora-secboot-adopt.service
 EOF
+make install-attestation-client install-attestation-stage1 DESTDIR=%{buildroot} PREFIX=%{_prefix}
 
 %post -n aurora-power-budget
 %systemd_post aurora-power-budget.service aurora-power-modes.service
@@ -236,7 +255,21 @@ fi
 %{_datadir}/doc/aurora-secboot/
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
+%files -n aurora-attestation-client
+%license LICENSE
+%{_bindir}/aurora-quote
+%{_bindir}/aurora-attest-collect
+
+%files -n aurora-attestation-verifier
+%license LICENSE
+%{_prefix}/lib/aurora-attestation/
+%{_datadir}/doc/aurora-attestation/
+
 %changelog
+* Fri Dec 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-25
+- Add opt-in aurora-attestation-client and aurora-attestation-verifier
+  subpackages from the pinned aurora-platform source. No change to default
+  images, presets, or boot hooks.
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-24
 - Do not hide the notch at login when 'aurora-control notch on' is saved, and
   leave a notch that is hidden already alone.

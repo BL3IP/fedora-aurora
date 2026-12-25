@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 99%{?dist}
+Release: 101%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -501,6 +501,14 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Thu Dec 24 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 44-101
+- aurora-platform-kdump: keep the crash kernel at 512 MiB. kdump-utils wrote
+  its own default over every boot entry when it was installed or updated, and
+  into the entry of each new kernel, so Macs below 64 GB got 320 MiB, which
+  saved nothing on the M1 Pro. aurora-kdump-setup now sets
+  auto_reset_crashkernel no in /etc/kdump.conf when it adds crashkernel=512M,
+  and sets it back to yes when the package is removed.
+
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-99
 - aurora-wifi-regdom: don't set the Wi-Fi country while Wi-Fi is connected or
   joining. On the MacBook Neo that ended the connection, for example after

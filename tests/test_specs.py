@@ -604,8 +604,13 @@ class SpecTests(unittest.TestCase):
                 (bindir / tool).write_text(f'#!/bin/sh\necho {tool} "$@" >> "{log}"\n')
                 (bindir / tool).chmod(0o755)
             cmdline, state = root / 'cmdline', root / 'state' / 'kdump-crashkernel-added'
+            conf = root / 'kdump.conf'
+            # As kdump-utils ships it: the comment names the option too.
+            stock = ('# auto_reset_crashkernel <yes|no>\n#           - whether to reset\n'
+                     'auto_reset_crashkernel yes\npath /var/crash\n')
+            conf.write_text(stock)
             env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", AURORA_KDUMP_STATE=str(state),
-                       AURORA_KERNEL_CMDLINE=str(cmdline))
+                       AURORA_KERNEL_CMDLINE=str(cmdline), AURORA_KDUMP_CONF=str(conf))
             run = lambda *a: subprocess.run(['sh', str(script), *a], env=env, capture_output=True, text=True)
             # An owner's crashkernel= is kept on enable and on disable.
             cmdline.write_text('root=UUID=x ro crashkernel=512M\n')
@@ -616,6 +621,7 @@ class SpecTests(unittest.TestCase):
             run('disable')
             self.assertEqual(log.read_text(), 'systemctl disable --quiet kdump.service\n')
             self.assertEqual(cmdline.read_text(), 'root=UUID=x ro crashkernel=512M\n')
+            self.assertEqual(conf.read_text(), stock)
             # Without one, enable sets kdump-utils' default and disable removes it.
             log.write_text('')
             cmdline.write_text('root=UUID=x ro\n')
@@ -623,12 +629,33 @@ class SpecTests(unittest.TestCase):
             self.assertEqual(log.read_text(), 'systemctl enable --quiet kdump.service\ngrubby --update-kernel=ALL --args=crashkernel=512M\n')
             self.assertEqual(cmdline.read_text(), 'root=UUID=x ro crashkernel=512M\n')
             self.assertTrue(state.exists())
+            # kdump-utils must not write its 320 MiB default over the 512M.
+            self.assertEqual(conf.read_text(), stock.replace('crashkernel yes\n', 'crashkernel no\n'))
             cmdline.write_text('root=UUID=x ro crashkernel=512M quiet\n')
             log.write_text('')
             run('disable')
             self.assertEqual(log.read_text(), 'systemctl disable --quiet kdump.service\ngrubby --update-kernel=ALL --remove-args=crashkernel\n')
             self.assertEqual(cmdline.read_text(), 'root=UUID=x ro quiet\n')
             self.assertFalse(state.exists())
+            self.assertEqual(conf.read_text(), stock)
+            # An owner's "no" stays on disable. Without the line kdump-utils resets
+            # (as with yes), so enable adds "no" and disable turns it into "yes".
+            for before, after in (('path /var/crash\nauto_reset_crashkernel no\n',) * 2,
+                                  ('path /var/crash\n', 'path /var/crash\nauto_reset_crashkernel yes\n')):
+                conf.write_text(before)
+                cmdline.write_text('root=UUID=x ro\n')
+                run('enable')
+                self.assertIn('auto_reset_crashkernel no\n', conf.read_text())
+                run('disable')
+                self.assertEqual(conf.read_text(), after)
+            # Without kdump.conf the memory is still reserved, and the missing step is named.
+            conf.unlink()
+            cmdline.write_text('root=UUID=x ro\n')
+            result = run('enable')
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("set 'auto_reset_crashkernel no' there", result.stderr)
+            self.assertEqual(cmdline.read_text(), 'root=UUID=x ro crashkernel=512M\n')
+            run('disable')
             self.assertEqual(run().returncode, 2)
             # A failed enable or disable is reported, not hidden; the rest still runs.
             for tool in ('systemctl', 'grubby'):

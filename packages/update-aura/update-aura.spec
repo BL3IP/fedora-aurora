@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 39%{?dist}.aurora
+Release: 40%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -258,6 +258,16 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Thu Dec 24 2026 DjDeveloperr <hey@djdev.me> - 20261124-40
+- bootchain: record CTXR kernel/selection mismatch refusals so subsequent boots
+  report the actual reason once instead of repeating the LUKS --retry hint, and
+  retire leftover spent trial candidates when update-aura verifies the live
+  Stage 2 already matches. update-aura --retry stages a retired candidate again
+  once its kernel is selected; nothing rearms it automatically.
+- bootchain: never write a candidate whose trial did not commit directly over the
+  live Stage 2, and keep the attempt record of a withdrawn trial that was, or in a
+  receipt from before this version may have been, a retry.
+
 * Thu Dec 24 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 20261124-39
 - Updates no longer print "Stage 1 lacks CTXR pin support": no released boot
   loader has it, and nothing is wrong.
